@@ -1,53 +1,49 @@
 # COD Godmode
 
-**PL** · Tryb gry, nakładka i tracker wydajności dla Call of Duty (Steam: Call of Duty HQ – Modern Warfare / Warzone) na Windows.
-**EN** · Game mode, overlay and performance tracker for Call of Duty (Steam: Call of Duty HQ – Modern Warfare / Warzone) on Windows. *English below.*
+**EN** · Game mode, overlay and performance tracker for Call of Duty (Steam: Call of Duty HQ – Modern Warfare / Warzone) on Windows. Interface in **English** and **Polish**.
+**PL** · Tryb gry, nakładka i tracker wydajności dla Call of Duty (Steam: Call of Duty HQ) na Windows. Interfejs **po polsku** i **po angielsku**. *Opis po polsku niżej.*
 
-> Wersja 1.15 jest jeszcze dostrojona do laptopa Lenovo Legion z kartą NVIDIA. Wersja ogólna (dowolny komputer) i interfejs po angielsku są w przygotowaniu.
-> Version 1.15 is still tuned for a Lenovo Legion laptop with an NVIDIA GPU. A general version (any PC) and an English interface are in progress.
+<p align="center"><img src="docs/panel_gotowosc.png" width="380" alt="Ready to play panel"> <img src="docs/panel_koniec.png" width="380" alt="Session ended panel"></p>
 
-## Pobieranie
+## Download
 
-Najnowszy instalator: **[Releases → COD_Godmode_Setup.exe](https://github.com/kuchar511-commits/cod-godmode/releases/latest)**
+Latest installer: **[Releases → COD_Godmode_Setup.exe](https://github.com/kuchar511-commits/cod-godmode/releases/latest)**
 
-Instalator nie jest jeszcze podpisany cyfrowo, więc Windows może pokazać „System Windows ochronił ten komputer”. Kliknij **Więcej informacji → Uruchom mimo to**. Sumę SHA-256 pliku pokazuje strona wydania.
+The installer is not code-signed yet, so Windows SmartScreen may warn – choose **More info → Run anyway**. The SHA-256 of each file is on the release page. No administrator rights are needed (except one prompt for frame measurement – PresentMon). New versions are offered automatically with an **Install** button.
 
-Instalacja nie wymaga uprawnień administratora (wyjątek: jednorazowa zgoda na pomiar klatek – PresentMon). Kolejne wersje program pobiera sam: powiadomienie z przyciskiem **Zainstaluj**.
+## What it does
 
-## Wymagania
+- **Tray icon – Ready to play:** game settings vs. your saved template, driver, ping, Windows Update, game update, power; one-click fixes.
+- **Game mode:** launches the game through Steam, pauses OneDrive and other apps you choose for the session, restores everything after the game. A game started from Steam is detected automatically.
+- **Tracker:** FPS, 1% lows, stutters, real frames with frame generation, PC latency (Reflex), time at your FPS cap, GPU, CPU, ping; light and heavy matches.
+- **Session report (offline HTML):** sessions, weeks, hour map, driver comparison (A/B), game stability, benchmarks.
+- **Windows notifications** with buttons, and **automatic updates** from this page.
+- **Optional:** Lenovo Legion Toolkit (Legion power mode, fans) and Starlink (dish statistics) – shown only if you have them.
 
-- Windows 10 albo 11 (64-bit), PowerShell 5.1 (jest w systemie).
-- Call of Duty ze **Steama** (Call of Duty HQ). Wersja z Battle.net nie jest obsługiwana.
-- Pełne dane karty graficznej (temperatura, moc, zegar) – karta NVIDIA.
+## Requirements
 
-## Co robi
+- Windows 10 or 11 (64-bit), PowerShell 5.1 (built in).
+- Call of Duty on **Steam** (Call of Duty HQ). Battle.net is not supported.
+- Full GPU data (temperature, power, clock, latency) – NVIDIA GPU. Other GPUs: frames and network work.
 
-- **Ikona przy zegarze** – panel „Gotowość do gry”: ustawienia gry zgodne z Twoim wzorcem, sterownik, ping, Windows Update, aktualizacja gry; przy uwagach przycisk naprawy.
-- **Tryb gry** – uruchamia grę przez Steam, na czas gry wstrzymuje synchronizację (OneDrive i inne wybrane programy) i przywraca wszystko po grze. Grę uruchomioną prosto ze Steama wykrywa sam.
-- **Tracker** – klatki (średnia, 1% low, przycięcia), opóźnienie PC (Reflex), karta graficzna, procesor, ping; mecze lekkie i ciężkie.
-- **Raport sesji (HTML, offline)** – sesje, tygodnie, mapa godzin, porównanie sterowników, stabilność gry, benchmarki.
-- **Powiadomienia Windows** – raport gotowy, nowy sterownik, aktualizacja gry, podsumowanie tygodnia, nowa wersja programu.
+## Safety and privacy
 
-## Bezpieczeństwo i prywatność
-
-- **Nic nie jest wstrzykiwane do gry.** Proces gry nie jest otwierany ani zamykany – gra jest wykrywana tylko po nazwie procesu i oknie. Mimo to używasz programu na własną odpowiedzialność.
-- Wszystkie dane (historia sesji, raporty, ustawienia) zostają na Twoim komputerze. Program łączy się z internetem tylko po to, by zmierzyć ping i sprawdzić nowe wydanie na GitHubie.
+- **Nothing is injected into the game.** The game process is never opened or closed – it is detected only by process name and window. Frames are measured by PresentMon (Intel) from Windows events. Use at your own risk.
+- All data stays on your PC. The app goes online only to measure ping and to check this page for a new release.
 
 ---
 
-## English
+## Po polsku
 
-**Download:** [Releases → COD_Godmode_Setup.exe](https://github.com/kuchar511-commits/cod-godmode/releases/latest). The installer is not code-signed yet, so Windows SmartScreen may warn – choose **More info → Run anyway**. The SHA-256 of each file is shown on the release page. No admin rights needed (except a one-time consent for frame-time measurement via PresentMon). New versions are offered automatically with an **Install** button.
+**Pobieranie:** [Releases → COD_Godmode_Setup.exe](https://github.com/kuchar511-commits/cod-godmode/releases/latest). Instalator nie jest jeszcze podpisany cyfrowo – przy ostrzeżeniu SmartScreen wybierz **Więcej informacji → Uruchom mimo to**. Instalacja bez uprawnień administratora (poza jednorazową zgodą na pomiar klatek). Kolejne wersje program proponuje sam – przycisk **Zainstaluj**.
 
-**Requirements:** Windows 10/11 64-bit; Call of Duty on **Steam** (Call of Duty HQ – Battle.net is not supported); full GPU telemetry needs an NVIDIA GPU.
+**Co robi:** ikona przy zegarze z „Gotowością do gry” (ustawienia gry względem wzorca, sterownik, ping, Windows Update, aktualizacja gry, zasilanie, naprawa jednym kliknięciem); tryb gry (start przez Steam, wstrzymanie OneDrive i wybranych programów na czas gry); tracker klatek, przycięć, opóźnienia PC, karty, procesora i pingu; raport sesji HTML offline; powiadomienia Windows z przyciskami; automatyczne aktualizacje. Lenovo Legion Toolkit i Starlink – opcjonalnie, tylko jeśli je masz.
 
-**What it does:** a tray icon with a "ready to play" check (game settings vs. your saved template, driver, ping, Windows Update, game update, one-click fixes); a game mode that launches the game through Steam and pauses syncing apps for the session; a tracker for FPS, 1% lows, stutters, PC latency (Reflex), GPU, CPU and ping; an offline HTML session report; Windows notifications.
+**Wymagania:** Windows 10/11 64-bit; Call of Duty ze **Steama** (Battle.net nieobsługiwany); pełne dane karty – NVIDIA.
 
-**Safety and privacy:** nothing is injected into the game; the game process is never opened or closed – it is detected only by process name and window. Use at your own risk. All data stays on your PC; the app only goes online to measure ping and to check GitHub for a new release.
+**Bezpieczeństwo i prywatność:** nic nie jest wstrzykiwane do gry, proces gry nie jest otwierany ani zamykany. Dane zostają na komputerze; internet tylko do pomiaru pingu i sprawdzenia nowego wydania.
 
-The interface is Polish for now; English is coming in a future version.
+## License / Licencja
 
-## Licencja / License
-
-[MIT](LICENSE). Bundled: [PresentMon](https://github.com/GameTechDev/PresentMon) (MIT), [grpcurl](https://github.com/fullstorydev/grpcurl) (MIT).
+[MIT](LICENSE). Third-party components: see [NOTICE.md](NOTICE.md).
 COD Godmode is not affiliated with Activision, Call of Duty, Lenovo, NVIDIA or Starlink.
