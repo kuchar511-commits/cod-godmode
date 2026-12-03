@@ -22,8 +22,8 @@ Var GLOWNA   ; "1" = ta instalacja jest główną (wpis w Aplikacjach + skróty)
 !define OLDAPP   "COD_goodmode"
 !define VER      "1.18.0"
 !define VERFULL  "1.18.0.0"
-!define SRC      "../src/program/03_Skrypty_i_narzedzia"
-!define DANE     "../src/dane"
+!define SRC      "..\src\program\03_Skrypty_i_narzedzia"
+!define DANE     "..\src\dane"
 !define UNKEY    "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APPID}"
 !define OLDUNKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${OLDAPP}"
 !define GRAJLNK  "COD Godmode - Graj.lnk"
@@ -34,10 +34,10 @@ Var GLOWNA   ; "1" = ta instalacja jest główną (wpis w Aplikacjach + skróty)
 
 !ifdef PELNY
   !define WARIANT "pełny"
-  OutFile "out/COD_Godmode_Setup_pelny.exe"
+  OutFile "out\COD_Godmode_Setup_pelny.exe"
 !else
   !define WARIANT "standard"
-  OutFile "out/COD_Godmode_Setup.exe"
+  OutFile "out\COD_Godmode_Setup.exe"
 !endif
 
 Name "${APP}"
@@ -55,15 +55,8 @@ VIAddVersionKey /LANG=0 "FileDescription" "${APP} – nakładka i tracker trybu 
 VIAddVersionKey /LANG=0 "CompanyName" "Marcin"
 VIAddVersionKey /LANG=0 "LegalCopyright" "Marcin · PresentMon © Intel (MIT)"
 
-; DIAGNOSTYKA CI (tymczasowo)
-!system 'cmd /c dir "${__FILEDIR__}\gfx"'
-!if /FileExists "${__FILEDIR__}\gfx\wizard.bmp"
-  !warning "CI: wizard.bmp jest"
-!else
-  !warning "CI: wizard.bmp BRAK"
-!endif
 ; ---------- wygląd ----------
-; v1.18.0: grafika instalatora ze ścieżką pliku .nsi (NSIS 3.10+ szuka względnych ścieżek z makr MUI w folderze MUI)
+; v1.18.0: ścieżki plików z ukośnikiem Windows „\” (NSIS 3.13 w GitHub Actions nie znajduje plików ze „/”), grafika MUI ze ścieżką pliku .nsi
 !define MUI_ICON   "${__FILEDIR__}\gfx\godmode.ico"
 !define MUI_UNICON "${__FILEDIR__}\gfx\godmode.ico"
 !define MUI_WELCOMEFINISHPAGE_BITMAP   "${__FILEDIR__}\gfx\wizard.bmp"
@@ -183,14 +176,14 @@ Section "$(S_Program)" SecProgram
   Call ZatrzymajZegar                    ; v1.7: działająca ikona przy zegarze (stara wersja skryptu) – zamknięta przed podmianą plików
   Call MigracjaStarej                    ; v1.7: COD_goodmode → COD Godmode (wpis w Aplikacjach, skróty, deinstalator)
   SetOutPath "$INSTDIR"
-  File "gfx/godmode.ico"
+  File "gfx\godmode.ico"
   !ifdef PELNY
-    File "/oname=README.txt" "docs/README_pelny.txt"
+    File "/oname=README.txt" "docs\README_pelny.txt"
   !else
     ${If} $LANGUAGE == ${LANG_ENGLISH}
-      File "/oname=README.txt" "docs/README_en.txt"   ; v1.16.0: instrukcja po angielsku
+      File "/oname=README.txt" "docs\README_en.txt"   ; v1.16.0: instrukcja po angielsku
     ${Else}
-      File "docs/README.txt"
+      File "docs\README.txt"
     ${EndIf}
   !endif
   ${If} $LANGUAGE == ${LANG_ENGLISH}   ; v1.16.0: język programu „auto” = język instalatora
@@ -198,37 +191,45 @@ Section "$(S_Program)" SecProgram
   ${Else}
     WriteRegStr HKCU "Software\${APPID}" "Jezyk" "pl"
   ${EndIf}
-  File "docs/PresentMon_LICENSE.txt"
-  File "docs/LICENSE.txt"   ; v1.15.0: licencja MIT (wydania publiczne)
+  File "docs\PresentMon_LICENSE.txt"
+  File "docs\LICENSE.txt"   ; v1.15.0: licencja MIT (wydania publiczne)
 
   SetOutPath "$INSTDIR\${SKR}"
-  File "${SRC}/Graj_COD.ps1"
-  File "${SRC}/Graj_COD.bat"
-  File "${SRC}/Hud_COD.ps1"
-  File "${SRC}/Panel_COD.ps1"
-  File "${SRC}/Klatki_COD.ps1"
-  File "${SRC}/Statystyki_COD.ps1"
-  File "${SRC}/Raport_COD.ps1"
-  File "${SRC}/Kontrola_COD.ps1"
-  File "${SRC}/Straznik_COD.ps1"
-  File "${SRC}/Zapisz_wzorzec_COD.bat"
-  File "${SRC}/Starlink_COD.ps1"
-  File "${SRC}/Zasobnik_COD.ps1"
-  File "${SRC}/Jezyk_COD.ps1"   ; v1.16.0: język PL / EN
+  File "${SRC}\Graj_COD.ps1"
+  File "${SRC}\Graj_COD.bat"
+  File "${SRC}\Hud_COD.ps1"
+  File "${SRC}\Panel_COD.ps1"
+  File "${SRC}\Klatki_COD.ps1"
+  File "${SRC}\Statystyki_COD.ps1"
+  File "${SRC}\Raport_COD.ps1"
+  File "${SRC}\Kontrola_COD.ps1"
+  File "${SRC}\Straznik_COD.ps1"
+  File "${SRC}\Zapisz_wzorzec_COD.bat"
+  File "${SRC}\Starlink_COD.ps1"
+  File "${SRC}\Zasobnik_COD.ps1"
+  File "${SRC}\Jezyk_COD.ps1"   ; v1.16.0: język PL / EN
   SetOutPath "$INSTDIR\${SKR}\ikony"
-  File "${SRC}/ikony/godmode_spoczynek.ico"
-  File "${SRC}/ikony/godmode_sesja.ico"
-  File "${SRC}/ikony/godmode_uwaga.ico"
-  File "${SRC}/ikony/godmode_brak.ico"
-  File "${SRC}/ikony/godmode_256.png"    ; v1.8: ikona powiadomień Windows i raportu
-  File "${SRC}/ikony/godmode_64.png"
-  File "${SRC}/ikony/godmode_32.png"
+  File "${SRC}\ikony\godmode_spoczynek.ico"
+  File "${SRC}\ikony\godmode_sesja.ico"
+  File "${SRC}\ikony\godmode_uwaga.ico"
+  File "${SRC}\ikony\godmode_brak.ico"
+  File "${SRC}\ikony\godmode_256.png"    ; v1.8: ikona powiadomień Windows i raportu
+  File "${SRC}\ikony\godmode_64.png"
+  File "${SRC}\ikony\godmode_32.png"
   SetOutPath "$INSTDIR\${SKR}\Starlink"
+!ifdef NSIS_WIN32_MAKENSIS   ; makensis na Windows (GitHub Actions) – ścieżka z „\”; Linux (kontrola w repo) – z „/”
+  File "${SRC}\Starlink\grpcurl.exe"
+!else
   File "${SRC}/Starlink/grpcurl.exe"
-  File "${SRC}/Starlink/grpcurl_LICENSE.txt"
+!endif
+  File "${SRC}\Starlink\grpcurl_LICENSE.txt"
   SetOutPath "$INSTDIR\${SKR}"
   SetOutPath "$INSTDIR\${SKR}\PresentMon"
+!ifdef NSIS_WIN32_MAKENSIS   ; makensis na Windows (GitHub Actions) – ścieżka z „\”; Linux (kontrola w repo) – z „/”
+  File "${SRC}\PresentMon\PresentMon-2.6.0-x64.exe"
+!else
   File "${SRC}/PresentMon/PresentMon-2.6.0-x64.exe"
+!endif
 
   CreateDirectory "$INSTDIR\${SKR}\logi_lacza"
   CreateDirectory "$INSTDIR\${COD}\benchmarki"
@@ -302,7 +303,7 @@ SectionEnd
 Section "$(S_Uprawnienia)" SecUprawnienia
   InitPluginsDir
   SetOutPath "$PLUGINSDIR"
-  File "docs/uprawnienia.ps1"
+  File "docs\uprawnienia.ps1"
   nsExec::ExecToLog '"${PS}" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\uprawnienia.ps1" -Sprawdz'
   Pop $0
   ${If} $0 == 0
@@ -334,26 +335,26 @@ SectionEnd
 Section "Dane Marcina: historia, benchmarki, wzorzec, PLAYBOOK" SecDane
   SetOverwrite off                      ; nigdy nie nadpisuj istniejących danych
   SetOutPath "$INSTDIR\${SKR}"
-  File "${DANE}/${SKR}/COD_wzorzec.json"
-  File "${DANE}/${SKR}/benchmark_wzorzec.json"
-  File "${DANE}/${SKR}/tryb_gry_programy.json"
-  File "${DANE}/${SKR}/historia_sesji.csv"
-  File "${DANE}/${SKR}/historia_benchmarkow.csv"
-  File "${DANE}/${SKR}/historia_starlink.csv"
-  File "${DANE}/${SKR}/historia_meczow.csv"
-  File "${DANE}/${SKR}/historia_wersji.csv"
-  File "${DANE}/${SKR}/Graj_COD.log"
+  File "${DANE}\${SKR}\COD_wzorzec.json"
+  File "${DANE}\${SKR}\benchmark_wzorzec.json"
+  File "${DANE}\${SKR}\tryb_gry_programy.json"
+  File "${DANE}\${SKR}\historia_sesji.csv"
+  File "${DANE}\${SKR}\historia_benchmarkow.csv"
+  File "${DANE}\${SKR}\historia_starlink.csv"
+  File "${DANE}\${SKR}\historia_meczow.csv"
+  File "${DANE}\${SKR}\historia_wersji.csv"
+  File "${DANE}\${SKR}\Graj_COD.log"
   SetOutPath "$INSTDIR\${SKR}\logi_lacza"
-  File "${DANE}/${SKR}/logi_lacza/*.csv"
+  File "${DANE}\${SKR}\logi_lacza\*.csv"
   SetOutPath "$INSTDIR\${COD}"
-  File "${DANE}/${COD}/Raport_sesji_COD.html"
-  File "${DANE}/${COD}/MW4_konfiguracja_2026-10-23.md"
+  File "${DANE}\${COD}\Raport_sesji_COD.html"
+  File "${DANE}\${COD}\MW4_konfiguracja_2026-10-23.md"
   SetOutPath "$INSTDIR\${COD}\benchmarki"
-  File "${DANE}/${COD}/benchmarki/*.csv"
+  File "${DANE}\${COD}\benchmarki\*.csv"
   SetOutPath "$INSTDIR\${COD}\config_gry"
-  File "${DANE}/${COD}/config_gry/*.*"
+  File "${DANE}\${COD}\config_gry\*.*"
   SetOutPath "$INSTDIR\05_Dokumenty"
-  File "${DANE}/05_Dokumenty/PLAYBOOK_Legion_Pro_7i_Call_of_Duty.md"
+  File "${DANE}\05_Dokumenty\PLAYBOOK_Legion_Pro_7i_Call_of_Duty.md"
   SetOverwrite on
   SetOutPath "$INSTDIR"
 SectionEnd
@@ -361,13 +362,13 @@ SectionEnd
 Section "Kopia ustawień: Legion Toolkit, Afterburner, gra" SecKopia
   SetOverwrite off
   SetOutPath "$INSTDIR\Kopia_ustawien"
-  File "docs/JAK_PRZYWROCIC.txt"
+  File "docs\JAK_PRZYWROCIC.txt"
   SetOutPath "$INSTDIR\Kopia_ustawien\Call of Duty"
-  File "${DANE}/Kopia_ustawien/Call of Duty/*.txt"
+  File "${DANE}\Kopia_ustawien\Call of Duty\*.txt"
   SetOutPath "$INSTDIR\Kopia_ustawien\Legion Toolkit"
-  File "${DANE}/Kopia_ustawien/Legion Toolkit/*.json"
+  File "${DANE}\Kopia_ustawien\Legion Toolkit\*.json"
   SetOutPath "$INSTDIR\Kopia_ustawien\MSI Afterburner"
-  File "${DANE}/Kopia_ustawien/MSI Afterburner/*.cfg"
+  File "${DANE}\Kopia_ustawien\MSI Afterburner\*.cfg"
   SetOverwrite on
   SetOutPath "$INSTDIR"
 SectionEnd
