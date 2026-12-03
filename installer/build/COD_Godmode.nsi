@@ -56,14 +56,15 @@ VIAddVersionKey /LANG=0 "CompanyName" "Marcin"
 VIAddVersionKey /LANG=0 "LegalCopyright" "Marcin · PresentMon © Intel (MIT)"
 
 ; ---------- wygląd ----------
-!define MUI_ICON   "gfx/godmode.ico"
-!define MUI_UNICON "gfx/godmode.ico"
-!define MUI_WELCOMEFINISHPAGE_BITMAP   "gfx/wizard.bmp"
-!define MUI_UNWELCOMEFINISHPAGE_BITMAP "gfx/wizard.bmp"
+; v1.18.0: grafika instalatora ze ścieżką pliku .nsi (NSIS 3.10+ szuka względnych ścieżek z makr MUI w folderze MUI)
+!define MUI_ICON   "${__FILEDIR__}/gfx/godmode.ico"
+!define MUI_UNICON "${__FILEDIR__}/gfx/godmode.ico"
+!define MUI_WELCOMEFINISHPAGE_BITMAP   "${__FILEDIR__}/gfx/wizard.bmp"
+!define MUI_UNWELCOMEFINISHPAGE_BITMAP "${__FILEDIR__}/gfx/wizard.bmp"
 !define MUI_HEADERIMAGE
 !define MUI_HEADERIMAGE_RIGHT
-!define MUI_HEADERIMAGE_BITMAP   "gfx/header.bmp"
-!define MUI_HEADERIMAGE_UNBITMAP "gfx/header.bmp"
+!define MUI_HEADERIMAGE_BITMAP   "${__FILEDIR__}/gfx/header.bmp"
+!define MUI_HEADERIMAGE_UNBITMAP "${__FILEDIR__}/gfx/header.bmp"
 !define MUI_ABORTWARNING
 !define MUI_COMPONENTSPAGE_SMALLDESC
 
