@@ -1,7 +1,7 @@
 # COD Godmode
 
-**EN** · Game mode, overlay and performance tracker for Call of Duty (Steam: Call of Duty HQ – Modern Warfare / Warzone) on Windows. Interface in **English** and **Polish**.
-**PL** · Tryb gry, nakładka i tracker wydajności dla Call of Duty (Steam: Call of Duty HQ) na Windows. Interfejs **po polsku** i **po angielsku**. *Opis po polsku niżej.*
+**EN** · Game mode, overlay and performance tracker for Call of Duty (Call of Duty HQ – Modern Warfare / Warzone on **Steam, Battle.net or the Xbox app / PC Game Pass**) on Windows. Interface in **English** and **Polish**.
+**PL** · Tryb gry, nakładka i tracker wydajności dla Call of Duty (Call of Duty HQ ze **Steama, z Battle.net albo z aplikacji Xbox / PC Game Pass**) na Windows. Interfejs **po polsku** i **po angielsku**. *Opis po polsku niżej.*
 
 <p align="center"><img src="docs/panel_gotowosc.png" width="380" alt="Ready to play panel"> <img src="docs/panel_koniec.png" width="380" alt="Session ended panel"></p>
 
@@ -14,7 +14,7 @@ The installer is not code-signed yet, so Windows SmartScreen may warn – choose
 ## What it does
 
 - **Tray icon – Ready to play:** game settings vs. your saved template, driver, ping, Windows Update, game update, power; one-click fixes.
-- **Game mode:** launches the game through Steam, pauses OneDrive and other apps you choose for the session, restores everything after the game. A game started from Steam is detected automatically.
+- **Game mode:** launches the game through its platform – Steam, Battle.net or the Xbox app (detected automatically, or choose in Settings → General → Game platform) – pauses OneDrive and other apps you choose for the session, restores everything after the game. A game started directly from its launcher is detected automatically.
 - **Tracker:** FPS, 1% lows, stutters, real frames with frame generation, PC latency (Reflex), time at your FPS cap, GPU, CPU, ping; light and heavy matches.
 - **Session report (offline HTML):** sessions, weeks, hour map, driver comparison (A/B), game stability, benchmarks.
 - **Windows notifications** with buttons, and **automatic updates** from this page.
@@ -23,7 +23,7 @@ The installer is not code-signed yet, so Windows SmartScreen may warn – choose
 ## Requirements
 
 - Windows 10 or 11 (64-bit), PowerShell 5.1 (built in).
-- Call of Duty on **Steam** (Call of Duty HQ). Battle.net is not supported.
+- Call of Duty (Call of Duty HQ) on **Steam**, **Battle.net** or the **Xbox app / PC Game Pass**. The game-update check before playing works with the Steam version only. With Battle.net, if the game doesn't start by itself, click **Play** in Battle.net.
 - Full GPU data (temperature, power, clock, latency) – NVIDIA GPU. Other GPUs: frames and network work.
 
 ## Safety and privacy
@@ -37,9 +37,9 @@ The installer is not code-signed yet, so Windows SmartScreen may warn – choose
 
 **Pobieranie:** [Releases → COD_Godmode_Setup.exe](https://github.com/kuchar511-commits/cod-godmode/releases/latest). Instalator nie jest jeszcze podpisany cyfrowo – przy ostrzeżeniu SmartScreen wybierz **Więcej informacji → Uruchom mimo to**. Instalacja bez uprawnień administratora (poza jednorazową zgodą na pomiar klatek). Kolejne wersje program proponuje sam – przycisk **Zainstaluj**.
 
-**Co robi:** ikona przy zegarze z „Gotowością do gry” (ustawienia gry względem wzorca, sterownik, ping, Windows Update, aktualizacja gry, zasilanie, naprawa jednym kliknięciem); tryb gry (start przez Steam, wstrzymanie OneDrive i wybranych programów na czas gry); tracker klatek, przycięć, opóźnienia PC, karty, procesora i pingu; raport sesji HTML offline; powiadomienia Windows z przyciskami; automatyczne aktualizacje. Lenovo Legion Toolkit i Starlink – opcjonalnie, tylko jeśli je masz.
+**Co robi:** ikona przy zegarze z „Gotowością do gry” (ustawienia gry względem wzorca, sterownik, ping, Windows Update, aktualizacja gry, zasilanie, naprawa jednym kliknięciem); tryb gry (start przez Steam, Battle.net albo aplikację Xbox – wykrywane samo albo Ustawienia → Ogólne → Platforma gry; wstrzymanie OneDrive i wybranych programów na czas gry); tracker klatek, przycięć, opóźnienia PC, karty, procesora i pingu; raport sesji HTML offline; powiadomienia Windows z przyciskami; automatyczne aktualizacje. Lenovo Legion Toolkit i Starlink – opcjonalnie, tylko jeśli je masz.
 
-**Wymagania:** Windows 10/11 64-bit; Call of Duty ze **Steama** (Battle.net nieobsługiwany); pełne dane karty – NVIDIA.
+**Wymagania:** Windows 10/11 64-bit; Call of Duty ze **Steama**, z **Battle.net** albo z **aplikacji Xbox / PC Game Pass** (kontrola aktualizacji gry przed grą – tylko Steam; przy Battle.net, gdy gra sama nie ruszy, kliknij **Graj** w Battle.net); pełne dane karty – NVIDIA.
 
 **Bezpieczeństwo i prywatność:** nic nie jest wstrzykiwane do gry, proces gry nie jest otwierany ani zamykany. Dane zostają na komputerze; internet tylko do pomiaru pingu i sprawdzenia nowego wydania.
 
