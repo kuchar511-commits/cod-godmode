@@ -26,6 +26,10 @@ The installer is not code-signed yet, so Windows SmartScreen may warn – choose
 - Call of Duty (Call of Duty HQ) on **Steam**, **Battle.net** or the **Xbox app / PC Game Pass**. The game-update check before playing works with the Steam version only. With Battle.net, if the game doesn't start by itself, click **Play** in Battle.net.
 - Full GPU data (temperature, power, clock, latency) – NVIDIA GPU. Other GPUs: frames and network work.
 
+## Report a problem
+
+Tray icon menu → **Report a problem…** (or Settings → About) opens a [GitHub issue form](https://github.com/kuchar511-commits/cod-godmode/issues/new?template=problem.yml) with diagnostics already filled in – versions, Windows, GPU, game platform and recent game events, without your user name, paths or network names. You review it and send it yourself (GitHub account needed). Reports from **Battle.net** and **Xbox app** players are especially welcome – those platforms are new.
+
 ## Safety and privacy
 
 - **Nothing is injected into the game.** The game process is never opened or closed – it is detected only by process name and window. Frames are measured by PresentMon (Intel) from Windows events. Use at your own risk.
@@ -40,6 +44,8 @@ The installer is not code-signed yet, so Windows SmartScreen may warn – choose
 **Co robi:** ikona przy zegarze z „Gotowością do gry” (ustawienia gry względem wzorca, sterownik, ping, Windows Update, aktualizacja gry, zasilanie, naprawa jednym kliknięciem); tryb gry (start przez Steam, Battle.net albo aplikację Xbox – wykrywane samo albo Ustawienia → Ogólne → Platforma gry; wstrzymanie OneDrive i wybranych programów na czas gry); tracker klatek, przycięć, opóźnienia PC, karty, procesora i pingu; raport sesji HTML offline; powiadomienia Windows z przyciskami; automatyczne aktualizacje. Lenovo Legion Toolkit i Starlink – opcjonalnie, tylko jeśli je masz.
 
 **Wymagania:** Windows 10/11 64-bit; Call of Duty ze **Steama**, z **Battle.net** albo z **aplikacji Xbox / PC Game Pass** (kontrola aktualizacji gry przed grą – tylko Steam; przy Battle.net, gdy gra sama nie ruszy, kliknij **Graj** w Battle.net); pełne dane karty – NVIDIA.
+
+**Zgłoś problem:** menu ikony przy zegarze → **Zgłoś problem…** (albo Ustawienia → O programie) otwiera [formularz na GitHubie](https://github.com/kuchar511-commits/cod-godmode/issues/new?template=problem.yml) z diagnostyką (wersje, Windows, karta, platforma gry, ostatnie zdarzenia gry – bez nazwy użytkownika, ścieżek i nazw sieci). Sprawdzasz i wysyłasz go sam (konto GitHub). Szczególnie przydadzą się zgłoszenia od graczy z **Battle.net** i **aplikacji Xbox**.
 
 **Bezpieczeństwo i prywatność:** nic nie jest wstrzykiwane do gry, proces gry nie jest otwierany ani zamykany. Dane zostają na komputerze; internet tylko do pomiaru pingu i sprawdzenia nowego wydania.
 
