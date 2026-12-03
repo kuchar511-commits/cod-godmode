@@ -1,0 +1,54 @@
+name: Build installer
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Third-party tools (pinned upstream releases, SHA-256 verified)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $d = 'installer/src/program/03_Skrypty_i_narzedzia'
+          New-Item -ItemType Directory -Force -Path "$d/PresentMon", "$d/Starlink", 'tmp' | Out-Null
+          # PresentMon 2.6.0 – Intel, MIT
+          Invoke-WebRequest 'https://github.com/GameTechDev/PresentMon/releases/download/v2.6.0/PresentMon-2.6.0-x64.exe' -OutFile "$d/PresentMon/PresentMon-2.6.0-x64.exe"
+          if ((Get-FileHash "$d/PresentMon/PresentMon-2.6.0-x64.exe" -Algorithm SHA256).Hash -ne 'B2A706BC6AD475749E3B7E3409263AA1E6906D45BDCF993F6DBC0F660188F1AF') { throw 'PresentMon: SHA-256 mismatch' }
+          # grpcurl 1.9.4 – FullStory, MIT (Starlink dish statistics)
+          Invoke-WebRequest 'https://github.com/fullstorydev/grpcurl/releases/download/v1.9.4/grpcurl_1.9.4_windows_x86_64.zip' -OutFile 'tmp/grpcurl.zip'
+          if ((Get-FileHash 'tmp/grpcurl.zip' -Algorithm SHA256).Hash -ne '412DBE98DC6F3FDDFBDC15DB061768495D3B4C6EE24DE998C83C36F79857680D') { throw 'grpcurl: SHA-256 mismatch' }
+          Expand-Archive 'tmp/grpcurl.zip' -DestinationPath 'tmp/grpcurl'
+          Copy-Item 'tmp/grpcurl/grpcurl.exe' "$d/Starlink/grpcurl.exe"
+          Copy-Item 'tmp/grpcurl/LICENSE' "$d/Starlink/grpcurl_LICENSE.txt"
+
+      - name: NSIS
+        shell: pwsh
+        run: |
+          if (-not (Test-Path 'C:\Program Files (x86)\NSIS\makensis.exe')) { choco install nsis -y --no-progress }
+
+      - name: Build installer
+        shell: pwsh
+        working-directory: installer/build
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path out | Out-Null
+          & 'C:\Program Files (x86)\NSIS\makensis.exe' -V2 COD_Godmode.nsi
+          if ($LASTEXITCODE) { throw "makensis: $LASTEXITCODE" }
+          $h = Get-FileHash 'out/COD_Godmode_Setup.exe' -Algorithm SHA256
+          "COD_Godmode_Setup.exe · $((Get-Item 'out/COD_Godmode_Setup.exe').Length) B · SHA-256 $($h.Hash)" | Tee-Object -Append -FilePath $env:GITHUB_STEP_SUMMARY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: COD_Godmode_Setup
+          path: installer/build/out/COD_Godmode_Setup.exe
+          if-no-files-found: error
