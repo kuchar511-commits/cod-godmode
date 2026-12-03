@@ -55,6 +55,13 @@ VIAddVersionKey /LANG=0 "FileDescription" "${APP} – nakładka i tracker trybu 
 VIAddVersionKey /LANG=0 "CompanyName" "Marcin"
 VIAddVersionKey /LANG=0 "LegalCopyright" "Marcin · PresentMon © Intel (MIT)"
 
+; DIAGNOSTYKA CI (tymczasowo)
+!system 'cmd /c dir "${__FILEDIR__}\gfx"'
+!if /FileExists "${__FILEDIR__}\gfx\wizard.bmp"
+  !echo "CI: wizard.bmp jest"
+!else
+  !echo "CI: wizard.bmp BRAK"
+!endif
 ; ---------- wygląd ----------
 ; v1.18.0: grafika instalatora ze ścieżką pliku .nsi (NSIS 3.10+ szuka względnych ścieżek z makr MUI w folderze MUI)
 !define MUI_ICON   "${__FILEDIR__}/gfx/godmode.ico"
