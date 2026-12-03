@@ -253,6 +253,9 @@ function Show-PytanieZamknijGre {
         Log ("Wyjście z gry z panelu trybu gry (jak Alt+F4; okien: $n)")
     }
 }
+# v40 (04.12.2026, COD Godmode 1.19.0): karty AMD i Intel – dane karty z Windows (Statystyki v33), brak odczytu (np. moc w W) jako „—”
+#      zamiast 0 / -1, sterownik z nazwą producenta, opóźnienie bez Reflexa opisane „od myszy do obrazu”, kontrola grafiki bez
+#      wymogu DLSS FG i Reflex na kartach innych niż NVIDIA.
 # v39 (03.12.2026, COD Godmode 1.17.0): gra ze Steama, z Battle.net albo z aplikacji Xbox – start przez platformę gry (Start-CodGra),
 #      teksty z nazwą platformy, okno Steam po grze i stan Steama po awarii tylko dla gry ze Steama.
 # v38 (02.12.2026, COD Godmode 1.16.0): język PL / EN (menu i dymek ikony trybu gry, panele i nakładka – Jezyk_COD.ps1);
@@ -392,7 +395,7 @@ function Get-PorownanieWersji {
         $czK += ('{0} {1}% vs {2}% {3}' -f $q[1], [int][Math]::Round($lb), [int][Math]::Round($la), (Get-Strzalka $lb $la 3))
     }
     if (-not $cz.Count) { return $null }
-    $naz = @{ sterownik = 'Sterownik NVIDIA'; gra = 'Aktualizacja gry'; windows = 'Windows'; grafika = 'Grafika' }[$v.sk]
+    $naz = @{ sterownik = $(if ($script:statOk) { try { 'Sterownik ' + (Get-ProducentKarty) } catch { 'Sterownik NVIDIA' } } else { 'Sterownik NVIDIA' }); gra = 'Aktualizacja gry'; windows = 'Windows'; grafika = 'Grafika' }[$v.sk]   # v40
     $ver = if ($v.sk -eq 'grafika') { $(if ($v.opis) { $v.opis } else { 'zmienione ustawienia' }) } else { "$($v.p) → $($v.w)" }
     [pscustomobject]@{ sk = $v.sk; tekst = ('{0} {1} (od {2:dd.MM HH:mm}): {3}' -f $naz, $ver, $v.t, ($cz -join ' · ')); krotko = ('{0}{1}: {2}' -f $naz, $(if ($v.sk -eq 'grafika') { '' } else { ' ' + $v.w }), ($czK -join ' · ')) }
 }
@@ -791,7 +794,8 @@ function Get-Status {
     $przerwy = if ($net.downStart) { 'TRWA PRZERWA · ' + ('{0:N0} S' -f ((Get-Date) - $net.downStart).TotalSeconds) } elseif ($przerwyN -gt 0) { '{0} · {1:N0} S' -f (Get-Przerwy $przerwyN), $przerwySec } else { 'BRAK' }
     $gpu = 'BRAK ODCZYTU'
     $gNow = $null; if ($script:statOk) { try { $gNow = Read-GpuNow } catch {} }   # w trakcie gry: wprost ze sterownika (NVML)
-    if ($gNow -and $gNow.t -ge 0) { $gpu = '{0:0}°C · {1:0} W · {2:0} MHZ' -f $gNow.t, $gNow.w, $gNow.c }
+    if ($gNow -and $gNow.t -ge 0 -and $gNow.w -ge 0 -and $gNow.c -ge 0) { $gpu = '{0:0}°C · {1:0} W · {2:0} MHZ' -f $gNow.t, $gNow.w, $gNow.c }
+    elseif ($gNow) { $czG = @(); if ($gNow.t -ge 0) { $czG += ('{0:0}°C' -f $gNow.t) }; if ($gNow.w -ge 0) { $czG += ('{0:0} W' -f $gNow.w) }; if ($gNow.c -ge 0) { $czG += ('{0:0} MHZ' -f $gNow.c) }; if ($gNow.u -ge 0) { $czG += ('{0:0}%' -f $gNow.u) }; if ($czG.Count) { $gpu = $czG -join ' · ' } }   # v40: AMD / Intel – bez mocy w W
     else {
     try {
         $q = (& nvidia-smi --query-gpu=temperature.gpu,power.draw,clocks.gr --format=csv,noheader,nounits 2>$null | Select-Object -First 1)
@@ -926,7 +930,7 @@ function Get-KafelOpoznienie([switch]$NaZywo) {
         $fo = $script:klatki.ost
         if (-not $fo -or [double]$fo.latN -le 0) { return $null }
         return @{ l = 'Opóźnienie'; v = "$([int][Math]::Round([double]$fo.lat))"; u = 'ms'; c = '#FF6FB5'; spark = (Get-Spark 'lat' 120); p = "Opóźnienie $([int][Math]::Round([double]$fo.lat)) ms"
-                  s = $(if ($ks -and $ks.lat -ne $null) { "śr. $(Format-Ms $ks.lat) · najgorszy 1% $([int][Math]::Round([double]$ks.lat99))" } else { 'od pada do obrazu' })
+                  s = $(if ($ks -and $ks.lat -ne $null) { "śr. $(Format-Ms $ks.lat) · najgorszy 1% $([int][Math]::Round([double]$ks.lat99))" } elseif ([double]$fo.latWe -gt [double]$fo.latN / 2) { 'od myszy do obrazu' } else { 'od pada do obrazu' })   # v40: bez Reflexa – mysz / klawiatura
                   st = (Get-StanOpozn $(if ($ks -and $ks.lat -ne $null) { $ks.lat } else { [double]$fo.lat })) }
     }
     if (-not $ks -or $null -eq $ks.lat) { return $null }
@@ -949,14 +953,14 @@ function Get-PanelStatusModel {
            s = ($(if ($inAvg -ne $null) { "śr. $inAvg · " } else { '' }) + $(if ($przerwyN) { (Get-Przerwy $przerwyN).ToLower() } else { 'bez przerw' }))
            st = $(if ($net.downStart) { 'crit' } elseif ($przerwyN) { 'warn' } else { 'ok' }) },
         @{ l = 'GPU temp.'; v = (Get-Wart $gNow.t); u = '°C'; c = '#FF7A45'; spark = (Get-Spark 'gt' 120); prog = @{ v = $script:progTemp }; p = "Karta $(Get-Wart $gNow.t) °C"
-           s = $(if ($gs) { "śr. $($gs.avgT) · maks. $($gs.maxT)" } else { 'w trakcie gry' }); st = $(if ($gNow -and $gNow.t -ge 86) { 'warn' } else { 'ok' }) },
+           s = $(if ($gs -and $null -ne $gs.avgT) { "śr. $($gs.avgT) · maks. $($gs.maxT)" } elseif ($gs) { 'brak odczytu' } else { 'w trakcie gry' }); st = $(if ($gNow -and $gNow.t -ge 86) { 'warn' } else { 'ok' }) },
         @{ l = 'GPU obciąż.'; v = (Get-Wart $gNow.u); u = '%'; c = '#4FC3F7'; spark = (Get-Spark 'gu' 120); p = 'Karta na limicie'
            s = $(if ($gs) { "na limicie $($gs.fullPct)% sesji" } else { 'w trakcie gry' }); st = $(if ($gs -and $gs.fullPct -ge 20) { 'warn' } else { 'ok' }) },
         @{ l = 'CPU'; v = (Get-Wart $cNow.tot); u = '%'; c = '#B39DFF'; spark = (Get-Spark 'cm' 120); p = 'Procesor 90%+'
            s = $(if ($cNow) { "rdzeń $([int]$cNow.maks)% · $(Format-GhzMale $cNow.mhz)" } else { 'w trakcie gry' }); st = $(if ($cs -and $cs.hotPct -ge 30) { 'warn' } else { 'ok' }) },
         $(if ($script:statOk -and $script:klatki.ost) { Get-KafelKlatki -NaZywo } else {
         @{ l = 'Moc GPU'; v = (Get-Wart $gNow.w); u = 'W'; c = '#4FC3F7'; spark = (Get-Spark 'gw' 120)
-           s = $(if ($gs) { "śr. $($gs.avgW) · maks. $($gs.maxW)" } else { 'limit 175 W' }); st = 'ok' } }),
+           s = $(if ($gs -and $null -ne $gs.avgW) { "śr. $($gs.avgW) · maks. $($gs.maxW)" } elseif ($gs) { 'brak odczytu' } else { 'limit 175 W' }); st = 'ok' } }),
         $(if ($script:statOk -and $script:klatki.ost -and [double]$script:klatki.ost.latN -gt 0) { $tO = Get-KafelOpoznienie -NaZywo; if ($tO) { $tO } else { Get-KafelSzosty } } else { Get-KafelSzosty })   # v13
     )
     $pw = @(Get-PowodyKafli $k)   # v35: plakietka z powodem, pozostałe powody w podtytule
@@ -1017,15 +1021,15 @@ function Get-PanelKoniecModel([string]$Stan, [string]$StanTekst, $Rada, [int]$Ro
     $k = @(
         @{ l = 'Ping'; v = (Get-Wart $inAvg); u = 'ms'; c = '#FFC400'; spark = (Get-Spark 'ping' 0); prog = @{ v = 45 }; p = ('Przerwy łącza: ' + $net.outages)
            s = ("maks. $($net.inMax) · " + $(if ($net.outages) { (Get-Przerwy $net.outages).ToLower() } else { 'bez przerw' })); st = $(if ($net.outages) { 'warn' } else { 'ok' }) },
-        @{ l = 'GPU temp.'; v = $(if ($gs) { "$($gs.avgT)" } else { '—' }); u = '°C'; c = '#FF7A45'; spark = (Get-Spark 'gt' 0); prog = @{ v = $script:progTemp }; p = $(if ($gs) { "Karta $($gs.maxT) °C" } else { 'Karta' })
-           s = $(if ($gs) { "maks. $($gs.maxT)" + $(if ($gs.maxT -ge 87) { ' = limit' } else { ' °C' }) } else { 'brak odczytu' }); st = $(if ($gs -and $gs.maxT -ge 87 -and $gs.fullPct -ge 20) { 'warn' } else { 'ok' }) },
+        @{ l = 'GPU temp.'; v = $(if ($gs -and $null -ne $gs.avgT) { "$($gs.avgT)" } else { '—' }); u = '°C'; c = '#FF7A45'; spark = (Get-Spark 'gt' 0); prog = @{ v = $script:progTemp }; p = $(if ($gs -and $null -ne $gs.maxT) { "Karta $($gs.maxT) °C" } else { 'Karta' })   # v40: null = karta nie podaje
+           s = $(if ($gs -and $null -ne $gs.maxT) { "maks. $($gs.maxT)" + $(if ($gs.maxT -ge 87) { ' = limit' } else { ' °C' }) } else { 'brak odczytu' }); st = $(if ($gs -and $null -ne $gs.maxT -and $gs.maxT -ge 87 -and $gs.fullPct -ge 20) { 'warn' } else { 'ok' }) },
         @{ l = 'GPU obciąż.'; v = $(if ($gs) { "$($gs.avgU)" } else { '—' }); u = '%'; c = '#4FC3F7'; spark = (Get-Spark 'gu' 0); p = 'Karta na limicie'
            s = $(if ($gs) { "$($gs.fullPct)% na limicie" } else { '' }); st = $(if ($gs -and $gs.fullPct -ge 20) { 'warn' } else { 'ok' }) },
         @{ l = 'CPU'; v = $(if ($cs) { "$($cs.avgTot)" } else { '—' }); u = '%'; c = '#B39DFF'; spark = (Get-Spark 'cm' 0); p = 'Procesor 90%+'
            s = $(if ($cs) { "rdzeń $($cs.avgMax)% · $(Format-GhzMale $cs.avgMhz)" } else { 'brak odczytu' }); st = $(if ($cs -and $cs.hotPct -ge 30) { 'warn' } else { 'ok' }) },
         $(if ($script:statOk -and (Get-KlatkiSummary)) { Get-KafelKlatki } else {
-        @{ l = 'Moc GPU'; v = $(if ($gs) { "$($gs.avgW)" } else { '—' }); u = 'W'; c = '#4FC3F7'; spark = (Get-Spark 'gw' 0)
-           s = $(if ($gs) { "maks. $($gs.maxW) W" } else { '' }); st = 'ok' } }),
+        @{ l = 'Moc GPU'; v = $(if ($gs -and $null -ne $gs.avgW) { "$($gs.avgW)" } else { '—' }); u = 'W'; c = '#4FC3F7'; spark = (Get-Spark 'gw' 0)
+           s = $(if ($gs -and $null -ne $gs.maxW) { "maks. $($gs.maxW) W" } else { '' }); st = 'ok' } }),
         $(if ($kafelOpozn) { $kafelOpozn } elseif (@($script:benchThisSession).Count -and $script:lastBench) { Get-KafelSzosty } else { @{ l = 'Łącze'; v = "$($net.outages)"; u = $(Get-Odmiana ([int]$net.outages) 'przerwa' 'przerwy' 'przerw'); p = ('Przerwy łącza: ' + $net.outages); s = ("antena $([int]$(if ($net.gwOk) { $net.gwSum / $net.gwOk } else { 0 })) ms · skoki $($net.spikes)"); st = $(if ($net.outages) { 'warn' } else { 'ok' }) } })
     )
     $gN = Get-NazwaGry; $podt = ($gN + " · $($sessionStart.ToString('HH:mm')) – $((Get-Date).ToString('HH:mm'))")   # v32: gra w podtytule (nagłówek: COD Godmode)
@@ -1109,7 +1113,7 @@ function Get-PanelStartModel($Kps) {
     $stLeg = if ($linLegion -and $linLegion[2] -ne 'dim') { [string]$linLegion[2] } else { 'off' }
     $k = @(
         @{ l = 'Grafika · DLSS'; v = $(if ($dl -and $dl.proc) { "$($dl.proc)" } else { '—' }); u = '%'; st = $stGraf
-           s = $(if ($stGraf -eq 'ok') { $(try { Get-OpisFG } catch { 'FG' }) + ' · Reflex' + $(try { $lim = Get-FpsLimit; if ($lim) { $(if ((Get-OpisFG) -eq 'FG dynamiczny') { " · cel $lim" } else { " · limit $lim" }) } else { '' } } catch { '' }) } else { Get-Male $linGrafika }) },
+           s = $(if ($stGraf -eq 'ok') { $(try { Get-OpisFG } catch { 'FG' }) + $(if ($script:statOk -and (Get-ProducentKarty) -ne 'NVIDIA') { '' } else { ' · Reflex' }) + $(try { $lim = Get-FpsLimit; if ($lim) { $(if ((Get-OpisFG) -eq 'FG dynamiczny') { " · cel $lim" } else { " · limit $lim" }) } else { '' } } catch { '' }) } else { Get-Male $linGrafika }) },
         $(if (Test-LegionToolkit) { @{ l = 'Legion'; v = $(if ($w) { "$w" } else { '—' }); u = 'W'; st = $stLeg; s = $(if ($nazwa) { ([string]$nazwa).ToLower() } else { 'brak odczytu' }) } }
           else { $zs = Get-Zasilanie; @{ l = 'Zasilanie'; v = $(if ($zs.ac) { 'Zasilacz' } else { "$($zs.proc)%" }); u = ''; st = $(if ($zs.ac) { 'ok' } else { 'warn' })   # v38: bez Legion Toolkit
                  s = (@($(if ($zs.ac) { $(if ($zs.bateria) { "bateria $($zs.proc)%" } else { 'komputer stacjonarny' }) } else { 'bateria – podłącz zasilacz' }), $(if ($w) { "limit karty $w W" })) | Where-Object { $_ }) -join ' · ' } }),
@@ -1187,6 +1191,7 @@ if ($TestStatus) {
     if ($script:statOk) {
         # v6: przykładowe statystyki GPU + benchmark (wzorzec 24.10 z 1% low 105 → +2,9%), odczyt NVML na żywo
         $gpuS.load = 500; $gpuS.tSum = 500 * 74; $gpuS.tMax = 79; $gpuS.wSum = 500 * 158; $gpuS.wMax = 175; $gpuS.cSum = 500 * 2610; $gpuS.pwr = 310; $gpuS.uSum = 500 * 82; $gpuS.full = 60
+        $gpuS.tN = 500; $gpuS.wN = 500; $gpuS.cN = 500; $gpuS.lN = 500   # v40: próbki z odczytem (Statystyki v33)
         $cpuS.n = 500; $cpuS.totSum = 500 * 34; $cpuS.maxSum = 500 * 88; $cpuS.hot = 210; $cpuS.mhzSum = 500 * 4850; $cpuS.graSum = 500 * 27; $cpuS.graN = 500
         try {
             $rb = Get-BenchRef; $bf = Join-Path $perfDir $rb.plik; if (-not (Test-Path $bf)) { $bf = Join-Path $benchArchDir $rb.plik }
@@ -1194,7 +1199,7 @@ if ($TestStatus) {
             $script:lastBench = [pscustomobject]@{ b = $b; c = $c; opis = (Get-BenchOpis $b $c); plik = $b.plik }; $script:benchThisSession = @($b.plik)
         } catch {}
         $nv = Start-GpuTelemetry; $gn = Read-GpuNow
-        $testNvml = if ($nv -and $gn) { 'NVML: {0}°C {1:0} W {2} MHz obciążenie {3}%' -f $gn.t, $gn.w, $gn.c, $gn.u } else { 'NVML: niedostępny' }
+        $testNvml = if ($nv -and $gn) { '{4}: {0}°C {1:0} W {2} MHz obciążenie {3}%' -f $gn.t, $gn.w, $gn.c, $gn.u, $(if ($script:gpuZrodlo -eq 'windows') { 'Windows' } else { 'NVML' }) } else { 'NVML: niedostępny' }   # v40: źródło odczytu
     }
     Update-TrayStatus
     if (-not $TestOut) { $TestOut = Join-Path $env:TEMP 'cod_status_test' }
@@ -1378,15 +1383,17 @@ try {
 
     # 2b. Stan grafiki po kontroli
     $opisFG = 'FG'; if ($script:statOk) { try { $opisFG = (Get-OpisFG).ToUpper() } catch {} }   # v13: FG ×2 / FG DYNAMICZNY
-    $linGrafika = @("PEŁNY EKRAN · $opisFG · REFLEX", 'GOTOWE', 'ok')
+    $prodK = 'NVIDIA'; if ($script:statOk) { try { $prodK = Get-ProducentKarty } catch {} }   # v40: DLSS FG i Reflex – tylko karty NVIDIA
+    $linGrafika = $(if ($prodK -eq 'NVIDIA') { @("PEŁNY EKRAN · $opisFG · REFLEX", 'GOTOWE', 'ok') } else { @('PEŁNY EKRAN', 'GOTOWE', 'ok') })
     try {
         $cfg = [IO.File]::ReadAllText($cfgPath)
         $fs  = $cfg -match '(?m)^DisplayMode@0;[^=]*= Fullscreen[ \t]*//'
         $fg  = ($cfg -match '(?m)^DLSSFrameGeneration@0;[^=]*= true') -and ($cfg -match '(?m)^DLSSFrameGenerationmulti@1;[^=]*= 1\b')
         $rfx = $cfg -match '(?m)^NvidiaReflex@0;[^=]*= Enabled \+ boost'
+        if ($prodK -ne 'NVIDIA') { $fg = $true; $rfx = $true }
         if (-not ($fs -and $fg -and $rfx)) {
             $brak = @(); if (-not $fs) { $brak += 'EKRAN' }; if (-not $fg) { $brak += 'FG' }; if (-not $rfx) { $brak += 'REFLEX' }
-            $linGrafika = @("PEŁNY EKRAN · $opisFG · REFLEX", ('SPRAWDŹ: ' + ($brak -join ' · ')), 'warn')
+            $linGrafika = @($linGrafika[0], ('SPRAWDŹ: ' + ($brak -join ' · ')), 'warn')
         }
     } catch {}
 
@@ -1417,7 +1424,7 @@ try {
             $kps = Invoke-KontrolaPrzedStartem
             foreach ($kpU in @($kps.uwagi)) { Log ('Przed startem: ' + $kpU) }
             foreach ($kpI in @($kps.info)) { if ($kpI) { Log ('Przed startem (informacja): ' + $kpI) } }
-            Log ('Przed startem: sterownik NVIDIA ' + $(if ($kps.sterownik) { $kps.sterownik } else { '?' }) + $(if ($kps.ekran) { ', ekran ' + $kps.ekran } else { '' }) + ', wolne na C: ' + $kps.dyskGB + ' GB' + $(if (-not @($kps.uwagi).Count) { ', bez uwag' } else { '' }))
+            Log ('Przed startem: sterownik ' + $(if ($kps.producent) { $kps.producent } else { 'NVIDIA' }) + ' ' + $(if ($kps.sterownik) { $kps.sterownik } else { '?' }) + $(if ($kps.ekran) { ', ekran ' + $kps.ekran } else { '' }) + ', wolne na C: ' + $kps.dyskGB + ' GB' + $(if (-not @($kps.uwagi).Count) { ', bez uwag' } else { '' }))
             if ($kps.siec) { Log ('Przed startem: sieć – ' + (Get-OpisSieci $kps.siec -Pelny)) }   # v17
         } catch {}
     }
@@ -1567,7 +1574,11 @@ finally {
         try { if ($sessionStart) { [void](Invoke-BenchmarkScan -BezHud) } } catch {}
         try {
             $gs = Get-GpuSummary
-            if ($gs) { Log ('GPU w sesji: śr. {0} °C (maks. {1}), moc śr. {2} W (maks. {3}), zegar śr. {4} MHz, obciążenie śr. {8}% (na limicie ≥95%: {9}% czasu), limit mocy {5}% czasu, limit temperatury {6}% (próbek pod obciążeniem: {7})' -f $gs.avgT, $gs.maxT, $gs.avgW, $gs.maxW, $gs.avgC, $gs.pwrPct, $gs.thermPct, $gs.n, $gs.avgU, $gs.fullPct) }
+            if ($gs) {   # v40: tylko wartości, które karta podaje (AMD / Intel – bez mocy w W i powodów obniżenia zegara)
+                $czG = @(); if ($null -ne $gs.avgT) { $czG += ('śr. {0} °C (maks. {1})' -f $gs.avgT, $gs.maxT) }; if ($null -ne $gs.avgW) { $czG += ('moc śr. {0} W (maks. {1})' -f $gs.avgW, $gs.maxW) }; if ($null -ne $gs.avgC) { $czG += ('zegar śr. {0} MHz' -f $gs.avgC) }
+                $czG += ('obciążenie śr. {0}% (na limicie ≥95%: {1}% czasu)' -f $gs.avgU, $gs.fullPct); if ($null -ne $gs.pwrPct) { $czG += ('limit mocy {0}% czasu, limit temperatury {1}%' -f $gs.pwrPct, $gs.thermPct) }
+                Log ('GPU w sesji: ' + ($czG -join ', ') + (' (próbek pod obciążeniem: {0})' -f $gs.n) + $(if ($script:gpuZrodlo -eq 'windows') { ' – odczyt z Windows' } else { '' }))
+            }
             if ($gs -and $null -ne $gs.vMax) { Log ('VRAM w sesji: maks. {0} / {1} GB · ≥95%: {2}% czasu gry' -f ([string]$gs.vMax).Replace('.', ','), $gs.vTot, $gs.v95Pct) }   # v35
             $linGpu = Get-LiniaGpuSesji; $linObc = Get-LiniaObcGpu
         } catch {}
@@ -1586,7 +1597,7 @@ finally {
             $ks = Get-KlatkiSummary
             if ($ks) {
                 Log ('Klatki w meczu: śr. {0} fps, 1% low {1}, 0,1% low {2}, najdłuższa klatka {3} ms, przycięcia ≥25 ms: {4}, ≥50 ms: {5} ({6}/h; razem ze skokiem pingu: {7}, z kartą ≥95%: {8}, z rdzeniem CPU ≥95%: {9}){10}{11}' -f $ks.fps, $ks.low1, $ks.low01, $ks.maksMs, $ks.p25, $ks.p50, ([string]$ks.p50h).Replace('.', ','), $ks.zNet, $ks.zGpu, $ks.zCpu, $(if ($ks.limPct -ne $null) { ", na limicie $($ks.limit) FPS $($ks.limPct)% meczu" } else { '' }),
-                    $(if ($ks.lat -ne $null) { ", opóźnienie PC śr. $(Format-Ms $ks.lat) ms (najgorszy 1%: $(Format-Ms $ks.lat99) ms)" } else { ', opóźnienie PC: brak znaczników Reflex z gry' }))
+                    $(if ($ks.lat -ne $null) { ", opóźnienie $(if ($ks.latZr -eq 'wejscie') { 'od myszy do obrazu' } else { 'PC' }) śr. $(Format-Ms $ks.lat) ms (najgorszy 1%: $(Format-Ms $ks.lat99) ms)" } else { ', opóźnienie PC: brak znaczników Reflex z gry' }))   # v40
                 if ($ks.p50g -ne $null) { Log ('Przycięcia w samej grze (generator aktywny – bez killcamów, odradzania, lobby; {0} min): ≥50 ms: {1}{2}' -f $ks.graMin, $ks.p50g, $(if ($ks.p50gh -ne $null) { ' (' + ([string]$ks.p50gh).Replace('.', ',') + '/h)' } else { '' })) }   # v26.3
                 if ($ks.p50m -ne $null) { Log ('Przycięcia w meczach (podział jak w raporcie – bez menu, lobby, rozgrzewki i ekranów ładowania; mecze: {0}, {1} min gry): ≥50 ms: {2}{3}' -f $ks.nMecze, $ks.mMin, $ks.p50m, $(if ($ks.p50mh -ne $null) { ' (' + ([string]$ks.p50mh).Replace('.', ',') + '/h)' } else { '' })) }   # v28
                 if ($ks.p50m -gt 0 -and $ks.przyczM) { Log ('Przycięcia w meczach – zbieżne z: ' + (Format-PrzyczM $ks.przyczM)) }   # v29

@@ -15,8 +15,11 @@
 #      ekrany między rundami) nie liczą się do „240 Hz” (części meczu przy limicie).
 # v16 (27.11.2026): przycięcia osobno dla samej gry (okna z działającym generatorem – bez killcamów, odradzania, lobby):
 #      p25g / p50g i czas tych okien sekG w podsumowaniu sesji. Dotychczasowe p25 / p50 (wszystkie okna meczu) bez zmian.
+# v17 (04.12.2026, 1.19.0): -Wejscie 1 (karta AMD / Intel – bez NVIDIA Reflex): PresentMon śledzi mysz i klawiaturę, a opóźnienie
+#      to MsAllInputToPhotonLatency (od ruchu myszy / klawisza do obrazu) w klatkach bez znaczników Reflex; latWe = ile takich
+#      pomiarów (okno i sesja). Z NVIDIA (-Wejscie 0) PresentMon uruchamiany jak dotąd (--no_track_input).
 
-param([int]$GlownyPid, [string]$Wyjscie, [int]$Limit = 0, [string]$Procesy = '', [int]$LimitMenu = 0, [int]$Fg = 0)   # -Procesy: tylko do testów (domyślnie procesy gry COD)
+param([int]$GlownyPid, [string]$Wyjscie, [int]$Limit = 0, [string]$Procesy = '', [int]$LimitMenu = 0, [int]$Fg = 0, [int]$Wejscie = 0)   # -Procesy: tylko do testów (domyślnie procesy gry COD)
 
 try { [System.Diagnostics.Process]::GetCurrentProcess().PriorityClass = 'BelowNormal' } catch {}
 $utf8 = New-Object System.Text.UTF8Encoding($false)
@@ -47,6 +50,8 @@ public static class CodKlatki
     static Dictionary<string, List<double>> oknoLat = new Dictionary<string, List<double>>();   // v11: opóźnienie PC klatek okna
     static long[] histLat = new long[2001];       // v11: opóźnienie PC co 0,1 ms; [2000] = 200 ms i więcej
     static long nLat; static double sumLat, lLat; static int lLatN, iLat = -1; static bool latFlaga = true;
+    static int wejscie, iIn = -1, lWe; static long nWe;   // v17: opóźnienie od myszy / klawiatury do obrazu (bez Reflexa)
+    static Dictionary<string, int> oknoWe = new Dictionary<string, int>();
     static Dictionary<string, List<double>> oknoSim = new Dictionary<string, List<double>>();   // v13: odstępy prawdziwych klatek
     static long nSim; static double sumSim, lReal; static int iSim = -1;
     static long nKl, h25, h50, okien, okienLim, okienWszystkie, okienCel; static int fg;
@@ -88,7 +93,7 @@ public static class CodKlatki
     static void StartPM(int pid)
     {
         ProcessStartInfo psi = new ProcessStartInfo(exePath,
-            "--process_id " + pid + " --output_stdout --no_console_stats --no_track_input --no_track_gpu" + (latFlaga ? " --track_pc_latency" : "") + " --session_name CodTrybGry --stop_existing_session");
+            "--process_id " + pid + " --output_stdout --no_console_stats" + (wejscie > 0 ? "" : " --no_track_input") + " --no_track_gpu" + (latFlaga ? " --track_pc_latency" : "") + " --session_name CodTrybGry --stop_existing_session");   // v17: -Wejscie 1 – śledzenie myszy i klawiatury
         psi.UseShellExecute = false; psi.RedirectStandardOutput = true; psi.RedirectStandardError = true; psi.CreateNoWindow = true;
         Process p = Process.Start(psi);
         try { p.PriorityClass = ProcessPriorityClass.BelowNormal; } catch { }
@@ -115,9 +120,9 @@ public static class CodKlatki
         pm = null; pmPid = 0;
     }
 
-    public static string Run(string exe, int parentPid, string outPath, string flagPath, int fpsLimit, string procesy, int fpsMenu, int generator)
+    public static string Run(string exe, int parentPid, string outPath, string flagPath, int fpsLimit, string procesy, int fpsMenu, int generator, int wej)
     {
-        fg = generator;
+        fg = generator; wejscie = wej;
         limitMenu = fpsMenu;
         if (!string.IsNullOrEmpty(procesy)) gry = procesy.Split(new char[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
         exePath = exe; wyjscie = outPath; flaga = flagPath; limit = fpsLimit;
@@ -171,6 +176,7 @@ public static class CodKlatki
             iDisp = Array.IndexOf(k, "MsBetweenDisplayChange");
             iLat = Array.IndexOf(k, "MsPCLatency");
             iSim = Array.IndexOf(k, "MsBetweenSimulationStart");
+            iIn = wejscie > 0 ? Array.IndexOf(k, "MsAllInputToPhotonLatency") : -1;   // v17
             return;
         }
         if (iDisp < 0 || iDisp >= k.Length) return;
@@ -188,6 +194,13 @@ public static class CodKlatki
                 List<double> ll;
                 if (!oknoLat.TryGetValue(sc, out ll)) { ll = new List<double>(1024); oknoLat[sc] = ll; }
                 ll.Add(lt);
+            }
+            else if (iIn >= 0 && iIn < k.Length && double.TryParse(k[iIn], NumberStyles.Float, IC, out lt) && lt > 0 && lt < 1000)
+            {   // v17: klatka bez znaczników Reflex – opóźnienie od myszy / klawiatury do obrazu
+                List<double> ll;
+                if (!oknoLat.TryGetValue(sc, out ll)) { ll = new List<double>(1024); oknoLat[sc] = ll; }
+                ll.Add(lt);
+                int we; oknoWe.TryGetValue(sc, out we); oknoWe[sc] = we + 1;
             }
             double sim;
             if (iSim >= 0 && iSim < k.Length && double.TryParse(k[iSim], NumberStyles.Float, IC, out sim) && sim > 0.2 && sim < 1000)
@@ -214,7 +227,7 @@ public static class CodKlatki
             foreach (KeyValuePair<string, List<double>> kv in okno) if (best == null || kv.Value.Count > best.Count) { best = kv.Value; bestKey = kv.Key; }
             if (best == null || best.Count < 5)
             {
-                lFps = 0; lLow = 0; lMax = 0; lH25 = 0; lH50 = 0; lN = 0; lLat = 0; lLatN = 0; lReal = 0; okno.Clear(); oknoLat.Clear(); oknoSim.Clear();
+                lFps = 0; lLow = 0; lMax = 0; lH25 = 0; lH50 = 0; lN = 0; lLat = 0; lLatN = 0; lReal = 0; lWe = 0; okno.Clear(); oknoLat.Clear(); oknoSim.Clear(); oknoWe.Clear();
                 if (sek > 0) Zapisz();
                 return;
             }
@@ -227,6 +240,7 @@ public static class CodKlatki
             double sLat = 0; int cLat = 0;
             if (lat != null) foreach (double v in lat) { sLat += v; cLat++; }
             lLat = cLat > 0 ? sLat / cLat : 0; lLatN = cLat;
+            int cWe = 0; if (bestKey != null) oknoWe.TryGetValue(bestKey, out cWe); lWe = cWe;   // v17
             List<double> sm = null; if (bestKey != null) oknoSim.TryGetValue(bestKey, out sm);
             double sSim = 0; int cSim = 0;
             if (sm != null) foreach (double v in sm) { sSim += v; cSim++; }
@@ -238,10 +252,10 @@ public static class CodKlatki
                 nKl += best.Count; sumMs += suma; if (mx > maxMs) maxMs = mx; h25 += c25; h50 += c50; okien++;
                 bool bezFG = fg > 0 && lReal > 0 && lFps < lReal * 1.8;   // v15: generator nieaktywny w tym oknie – poza „240 Hz”
                 if (!bezFG) { okienCel++; if (limit > 0 && lFps >= limit * 0.93) okienLim++; h25g += c25; h50g += c50; sumMsG += suma; }   // v16: sama gra
-                if (lat != null && lLat <= 80) { foreach (double v in lat) { int b = (int)(v * 10); if (b > 2000) b = 2000; histLat[b]++; } nLat += cLat; sumLat += sLat; }   // v14: okno ze średnim opóźnieniem >80 ms = ładowanie / przejście (np. start benchmarku) – poza statystyką opóźnienia
+                if (lat != null && lLat <= 80) { foreach (double v in lat) { int b = (int)(v * 10); if (b > 2000) b = 2000; histLat[b]++; } nLat += cLat; sumLat += sLat; nWe += cWe; }   // v17: nWe – pomiary od myszy / klawiatury   // v14: okno ze średnim opóźnieniem >80 ms = ładowanie / przejście (np. start benchmarku) – poza statystyką opóźnienia
                 if (cSim >= 5) { nSim += cSim; sumSim += sSim; }
             }
-            okno.Clear(); oknoLat.Clear(); oknoSim.Clear();
+            okno.Clear(); oknoLat.Clear(); oknoSim.Clear(); oknoWe.Clear();
             Zapisz();
         }
     }
@@ -276,11 +290,11 @@ public static class CodKlatki
             sb.Append("{\"czas\":\"").Append(DateTime.Now.ToString("s", IC)).Append("\",\"stan\":\"").Append(stan).Append("\",\"blad\":\"").Append(Esc(blad)).Append("\"");
             sb.Append(",\"fps\":").Append(F(lFps)).Append(",\"low1\":").Append(F(lLow)).Append(",\"maksMs\":").Append(F(lMax));
             sb.Append(",\"p25\":").Append(lH25).Append(",\"p50\":").Append(lH50).Append(",\"n\":").Append(lN);
-            sb.Append(",\"lat\":").Append(F(lLat)).Append(",\"latN\":").Append(lLatN).Append(",\"real\":").Append(F(lReal));
+            sb.Append(",\"lat\":").Append(F(lLat)).Append(",\"latN\":").Append(lLatN).Append(",\"latWe\":").Append(lWe).Append(",\"real\":").Append(F(lReal));   // v17: latWe
             sb.Append(",\"sesja\":{\"klatki\":").Append(nKl).Append(",\"sek\":").Append(F(sumMs / 1000.0)).Append(",\"fps\":").Append(F(sFps));
             sb.Append(",\"low1\":").Append(F(Low(0.99))).Append(",\"low01\":").Append(F(Low(0.999))).Append(",\"maksMs\":").Append(F(maxMs));
             sb.Append(",\"p25\":").Append(h25).Append(",\"p50\":").Append(h50).Append(",\"okna\":").Append(okienCel).Append(",\"oknaLimit\":").Append(okienLim).Append(",\"limit\":").Append(limit);
-            sb.Append(",\"lat\":").Append(F(nLat > 0 ? sumLat / nLat : 0)).Append(",\"lat99\":").Append(F(LatQ(0.99))).Append(",\"latN\":").Append(nLat);
+            sb.Append(",\"lat\":").Append(F(nLat > 0 ? sumLat / nLat : 0)).Append(",\"lat99\":").Append(F(LatQ(0.99))).Append(",\"latN\":").Append(nLat).Append(",\"latWe\":").Append(nWe);   // v17
             sb.Append(",\"real\":").Append(F(nSim > 0 && sumSim > 0 ? nSim * 1000.0 / sumSim : 0)).Append(",\"realN\":").Append(nSim)
               .Append(",\"p25g\":").Append(h25g).Append(",\"p50g\":").Append(h50g).Append(",\"sekG\":").Append(F(sumMsG / 1000.0)).Append("}}");   // v16
             string tmp = wyjscie + ".tmp";
@@ -299,13 +313,13 @@ public static class CodKlatki
         return string.Format(IC, "{0} klatek w meczu ({1:0} min), śr. {2:0} fps, 1% low {3:0}, 0,1% low {4:0}, najdłuższa klatka {5:0} ms, przycięcia ≥25 ms: {6}, ≥50 ms: {7}{8}",
             nKl, sumMs / 60000.0, sFps, Low(0.99), Low(0.999), maxMs, h25, h50,
             limit > 0 && okienCel > 0 ? string.Format(IC, ", na limicie {0} FPS {1:0}% czasu", limit, 100.0 * okienLim / okienCel) : "")
-            + (nLat > 0 ? string.Format(IC, ", opóźnienie PC śr. {0:0.0} ms (najgorszy 1%: {1:0.0} ms)", sumLat / nLat, LatQ(0.99)) : "")
+            + (nLat > 0 ? string.Format(IC, nWe * 2 > nLat ? ", opóźnienie od myszy do obrazu śr. {0:0.0} ms (najgorszy 1%: {1:0.0} ms)" : ", opóźnienie PC śr. {0:0.0} ms (najgorszy 1%: {1:0.0} ms)", sumLat / nLat, LatQ(0.99)) : "")
             + (nSim > 0 && sumSim > 0 ? string.Format(IC, ", prawdziwe klatki śr. {0:0} fps", nSim * 1000.0 / sumSim) : "");
     }
 }
 '@
 } catch { Log ('Klatki: błąd kompilacji – ' + $_.Exception.Message); exit }
 
-Log ('Klatki: pomiar uruchomiony (' + $pm.Name + $(if ($Limit) { ", limit $Limit FPS" } else { '' }) + ')')
-$wynik = [CodKlatki]::Run($pm.FullName, $GlownyPid, $Wyjscie, $flaga, $Limit, $Procesy, $LimitMenu, $Fg)
+Log ('Klatki: pomiar uruchomiony (' + $pm.Name + $(if ($Limit) { ", limit $Limit FPS" } else { '' }) + $(if ($Wejscie) { ', opóźnienie od myszy / klawiatury do obrazu' } else { '' }) + ')')
+$wynik = [CodKlatki]::Run($pm.FullName, $GlownyPid, $Wyjscie, $flaga, $Limit, $Procesy, $LimitMenu, $Fg, $Wejscie)
 if ($wynik -match '^(brak|błąd|PresentMon)') { Log ('Klatki: ' + $wynik) }   # podsumowanie sesji zapisuje Graj_COD.ps1

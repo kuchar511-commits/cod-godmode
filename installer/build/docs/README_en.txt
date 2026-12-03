@@ -1,4 +1,4 @@
-﻿COD Godmode v1.18.2 (03.12.2026)
+﻿COD Godmode v1.19.0 (04.12.2026)
 Game mode, overlay and performance tracker for Call of Duty (Call of Duty HQ – Modern Warfare / Warzone: Steam, Battle.net or the Xbox app / PC Game Pass)
 Author: Marcin · scripts: claude-opus-5-5 · github.com/kuchar511-commits/cod-godmode
 
@@ -9,8 +9,9 @@ WHAT IT DOES
 • Game mode: launches the game through its platform (Steam, Battle.net or the Xbox app – Settings → General → Game platform;
   with Battle.net, click Play in Battle.net if the game doesn't start by itself), pauses OneDrive, iCloud, Phone Link and apps
   you choose for the session, and restores everything after the game. A game started directly from its launcher is detected after ~10 s.
-• Tracker: FPS (average, 1% low, stutters), real frames with frame generation, PC latency (Reflex), time at your FPS cap
-  (e.g. "240 Hz" = the frame limit set in the game), GPU (temperature, power, clock – NVIDIA cards), CPU, ping and dropouts.
+• Tracker: FPS (average, 1% low, stutters), real frames with frame generation, PC latency (Reflex; without Reflex – mouse /
+  keyboard to display), time at your FPS cap (e.g. "240 Hz" = the frame limit set in the game), GPU (NVIDIA: temperature,
+  power, clock; AMD and Intel: load, temperature, clock, memory – read from Windows), CPU, ping and dropouts.
   Matches are split into light and heavy.
 • Overlay and panels (Windows 11 style, frosted glass): session start, live status, end-of-session summary with a verdict.
 • Session report – an offline HTML page: history, weeks, hour map, driver comparison (A/B), game stability, benchmarks,
@@ -29,7 +30,8 @@ WHAT IT DOES
 REQUIREMENTS
 • Windows 10 (1809 or newer) or Windows 11, Call of Duty HQ on Steam, Battle.net or the Xbox app (PC Game Pass).
   The game-update check and tidying the Steam window after a game work only with the Steam version.
-• NVIDIA GPU with Reflex for full data (latency, GPU). Other GPUs: frames and network work, some tiles show "no reading".
+• NVIDIA GPU for full data (with Reflex also PC latency). AMD and Intel (since 1.19.0): GPU load, temperature (if the driver
+  reports it), clock and memory read from Windows, latency from mouse / keyboard to display; no power in watts ("—").
 • Your account in the "Performance Log Users" group (frame measurement). The installer adds it after one administrator
   prompt. Then sign out and sign in again (or restart the PC).
 

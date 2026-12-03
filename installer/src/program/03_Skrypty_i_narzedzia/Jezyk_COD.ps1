@@ -2410,6 +2410,42 @@ $script:TrDaneEN = @'
 [
 "Programy",
 "Apps"
+],
+[
+"od myszy do obrazu",
+"mouse to display"
+],
+[
+"od pada do obrazu",
+"controller to display"
+],
+[
+"sterownik AMD",
+"AMD driver"
+],
+[
+"sterownik Intel",
+"Intel driver"
+],
+[
+"Sterownik AMD",
+"AMD driver"
+],
+[
+"Sterownik Intel",
+"Intel driver"
+],
+[
+"AMD",
+"AMD"
+],
+[
+"Intel",
+"Intel"
+],
+[
+"PEŁNY EKRAN",
+"FULL SCREEN"
 ]
 ],
 "wz": [
@@ -2520,6 +2556,14 @@ $script:TrDaneEN = @'
 [
 "(?i)^sterownik NVIDIA (.+)$",
 "NVIDIA driver $T1"
+],
+[
+"^sterownik (AMD|Intel): (.+)$",
+"$1 driver: $2"
+],
+[
+"(?i)^sterownik (AMD|Intel) (.+)$",
+"$1 driver $T2"
 ],
 [
 "(?i)^sterownik (.+)$",
@@ -2996,6 +3040,10 @@ $script:TrDaneEN = @'
 [
 "^(\\d+) (różnica|różnice|różnic) – poprawię$",
 "$1 differences – will fix"
+],
+[
+"^Karta na limicie ([\\d.,]+)% czasu\\. (.+)$",
+"GPU at limit $1% of the time. $T2"
 ],
 [
 "^Karta na limicie ([\\d.,]+)% czasu \\(śr\\. (.+), maks\\. (.+)\\)\\. (.+)$",

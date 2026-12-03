@@ -15,6 +15,11 @@
 # v25 (29.11.2026, 1.10.0): Get-RaportSkok – raport otwarty od razu na meczu / sekcji (plik przejściowy z przekierowaniem,
 #      bo Windows gubi #kotwicę przy otwieraniu pliku); Start-Raport -Kotwica. 1.10.1: VRAM w statystykach GPU (vMax, vTot, v95Pct),
 #      „brak zdarzeń w dzienniku” jako szum diagnostyki.
+# v33 (04.12.2026, 1.19.0): karty AMD i Intel – bez sterownika NVIDIA (brak nvml.dll albo NVML nie startuje) odczyt karty z Windows
+#      (CodGpuWin: wybór karty przez DXGI, obciążenie i pamięć z liczników „GPU Engine” / „GPU Adapter Memory”, temperatura i zegar
+#      z D3DKMT – jak w Menedżerze zadań); brakujące wartości (moc w W, powody obniżenia zegara) = null, nie 0. Get-KartaGlowna –
+#      producent, nazwa i wersja sterownika z rejestru (AMD: wersja Adrenalin); sterownik AMD / Intel w kontroli przed startem i w
+#      historii wersji; opóźnienie bez Reflexa: Klatki -Wejscie 1 (od myszy / klawiatury do obrazu). Test: COD_TEST_GPU=windows.
 # v32 (03.12.2026, 1.18.0): Get-DiagnostykaZgloszenia – diagnostyka do zgłoszenia problemu na GitHubie (bez danych osobistych).
 # v31.1 (03.12.2026, 1.17.1): aplikacja Xbox wykrywana z rejestru pakietów użytkownika (AppModel\Repository\Packages) zamiast
 #      Get-AppxPackage, wpisy odinstalowania czytane przez .NET (Microsoft.Win32.Registry) zamiast Get-ItemProperty – wykrywanie
@@ -232,6 +237,7 @@ function Get-DiagnostykaZgloszenia {
     $l.Add('COD Godmode ' + $(if ($wer) { $wer } else { '?' }) + ' · language ' + (Get-JezykApp))
     try { $cv = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -ErrorAction Stop; $l.Add(('Windows {0} {1} (build {2}.{3})' -f $(if ([int]$cv.CurrentBuild -ge 22000) { '11' } else { '10' }), $cv.DisplayVersion, $cv.CurrentBuild, $cv.UBR)) } catch {}
     try { $nk = Get-NazwaKomputera; $l.Add('PC: ' + $(if ($nk -and $nk -ne $env:COMPUTERNAME) { $nk } else { 'model unknown' })) } catch {}
+    try { $l.Add('GPU readout: ' + $(if ($script:gpuZrodlo -eq 'nvml') { 'NVIDIA NVML' } elseif ($script:gpuZrodlo -eq 'windows') { 'Windows · ' + [CodGpuWin]::Opis() } else { 'none' })) } catch {}   # v33
     try { foreach ($vc in @(Get-CimInstance Win32_VideoController -ErrorAction Stop)) { $nv = $(if ($vc.Name -match 'NVIDIA') { ConvertTo-WersjaNv ([string]$vc.DriverVersion) } else { $null }); $l.Add('GPU: ' + $vc.Name + ' · driver ' + $(if ($nv) { $nv } else { [string]$vc.DriverVersion })) } } catch {}
     try { $cpu = @(Get-CimInstance Win32_Processor -ErrorAction Stop)[0]; $ram = [Math]::Round((Get-CimInstance Win32_ComputerSystem -ErrorAction Stop).TotalPhysicalMemory / 1GB); $l.Add('CPU: ' + ([string]$cpu.Name).Trim() + ' · RAM ' + $ram + ' GB') } catch {}
     try {
@@ -310,12 +316,18 @@ function Write-CsvRow([string]$Path, [string[]]$Cols, [hashtable]$R) {
 # 1. Czarna skrzynka GPU – odczyt wprost ze sterownika NVIDII (nvml.dll), bez uruchamiania nvidia-smi
 # =====================================================================================================
 $script:nvmlOk = $false; $script:nvmlProba = [datetime]::MinValue
-$gpuS = @{ n = 0; load = 0; tSum = 0.0; tMax = 0.0; wSum = 0.0; wMax = 0.0; cSum = 0.0; uSum = 0.0; full = 0; pwr = 0; therm = 0; last = $null; lastAt = $null; vN = 0; v95 = 0; vMax = 0.0; vTot = 0.0 }   # v25: v* – pamięć karty (VRAM)
+$script:gpuZrodlo = $null; $script:gpuWinProba = [datetime]::MinValue   # v33: 'nvml' (NVIDIA) | 'windows' (AMD, Intel) | $null
+$gpuS = @{ n = 0; load = 0; tSum = 0.0; tMax = 0.0; wSum = 0.0; wMax = 0.0; cSum = 0.0; uSum = 0.0; full = 0; pwr = 0; therm = 0; last = $null; lastAt = $null; vN = 0; v95 = 0; vMax = 0.0; vTot = 0.0
+           tN = 0; wN = 0; cN = 0; lN = 0 }   # v25: v* – pamięć karty (VRAM); v33: liczba próbek z temperaturą / mocą / zegarem / powodami obniżenia zegara
 
 function Start-GpuTelemetry {
     if ($script:nvmlOk) { return $true }
-    if (((Get-Date) - $script:nvmlProba).TotalSeconds -lt 60) { return $false }   # v24: po nieudanej próbie – najwcześniej za 60 s (bez kompilacji co sekundę)
+    $nvDll = ($env:COD_TEST_GPU -ne 'windows') -and (Test-Path (Join-Path $env:SystemRoot 'System32\nvml.dll'))   # v33: sterownik NVIDIA zainstalowany (test: COD_TEST_GPU=windows)
+    if ($script:gpuZrodlo -eq 'windows' -and (-not $nvDll -or ((Get-Date) - $script:nvmlProba).TotalSeconds -lt 600)) { return $true }   # v33: odczyt z Windows; NVML ponawiany co 10 min
+    if (-not $script:gpuZrodlo -and ((Get-Date) - $script:nvmlProba).TotalSeconds -lt 60) { return $false }   # v24: po nieudanej próbie – najwcześniej za 60 s (bez kompilacji co sekundę)
     $script:nvmlProba = Get-Date
+    $nvBrak = -not $nvDll
+    if ($nvDll) {
     try {
         if (-not ('CodNvml' -as [type])) {
             $nvmlSrc = @'
@@ -358,23 +370,371 @@ public static class CodNvml {
             if (-not $okT -and -not ('CodNvml' -as [type])) { Add-Type -TypeDefinition $nvmlSrc }
         }
         $script:nvmlOk = [CodNvml]::Start()
+        if (-not $script:nvmlOk) { $nvBrak = $true }   # v33: NVML działa, ale nie widzi karty NVIDIA → odczyt z Windows
     } catch { $script:nvmlOk = $false }
-    if (-not $script:nvmlOk) { Stat-Log 'GPU: odczyt ze sterownika (NVML) niedostępny – statystyki GPU pominięte' }
-    return $script:nvmlOk
+    }
+    if ($script:nvmlOk) {
+        if ($script:gpuZrodlo -eq 'windows') { try { [CodGpuWin]::Stop() } catch {}; Stat-Log 'GPU: odczyt ze sterownika NVIDIA (NVML) przywrócony' }
+        $script:gpuZrodlo = 'nvml'; return $true
+    }
+    if ($script:gpuZrodlo -eq 'windows') { return $true }
+    if ($nvBrak -and (Start-GpuWindows)) { $script:gpuZrodlo = 'windows'; Stat-Log ('GPU: odczyt z Windows (bez sterownika NVIDIA) – ' + [CodGpuWin]::Opis()); return $true }   # v33
+    Stat-Log 'GPU: odczyt ze sterownika (NVML) niedostępny – statystyki GPU pominięte'
+    return $false
 }
-function Stop-GpuTelemetry { try { if ($script:nvmlOk) { [CodNvml]::Stop() } } catch {}; $script:nvmlOk = $false }
+function Stop-GpuTelemetry {
+    try { if ($script:nvmlOk) { [CodNvml]::Stop() } } catch {}; $script:nvmlOk = $false
+    try { if ($script:gpuZrodlo -eq 'windows') { [CodGpuWin]::Stop() } } catch {}; $script:gpuZrodlo = $null   # v33
+}
+# v33: odczyt karty z Windows (AMD, Intel; NVIDIA bez NVML) – DXGI + liczniki wydajności + D3DKMT, bez sterownika producenta i bez gry
+$gpuWinSrc = @'
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Runtime.InteropServices;
+using System.Text;
+
+// Odczyt karty graficznej dowolnego producenta (AMD, Intel, NVIDIA) z Windows – bez sterownika producenta i bez dostępu do gry:
+// wybór karty: DXGI (najwięcej pamięci dedykowanej, bez karty programowej); obciążenie i pamięć: liczniki „GPU Engine” i
+// „GPU Adapter Memory” (te same co Menedżer zadań); temperatura i zegar: D3DKMT (dane wydajności karty z jądra grafiki Windows).
+public static class CodGpuWin
+{
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct DXGI_ADAPTER_DESC1
+    {
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Description;
+        public uint VendorId, DeviceId, SubSysId, Revision;
+        public UIntPtr DedicatedVideoMemory, DedicatedSystemMemory, SharedSystemMemory;
+        public uint LuidLow; public int LuidHigh;
+        public uint Flags;
+    }
+    [ComImport, Guid("29038f61-3839-4626-91fd-086879011a05"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IDXGIAdapter1
+    {
+        void _SetPrivateData(); void _SetPrivateDataInterface(); void _GetPrivateData(); void _GetParent();
+        void _EnumOutputs(); void _GetDesc(); void _CheckInterfaceSupport();
+        [PreserveSig] int GetDesc1(out DXGI_ADAPTER_DESC1 d);
+    }
+    [ComImport, Guid("770aae78-f26f-4dba-a829-253c83d1b387"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IDXGIFactory1
+    {
+        void _SetPrivateData(); void _SetPrivateDataInterface(); void _GetPrivateData(); void _GetParent();
+        void _EnumAdapters(); void _MakeWindowAssociation(); void _GetWindowAssociation(); void _CreateSwapChain(); void _CreateSoftwareAdapter();
+        [PreserveSig] int EnumAdapters1(uint i, out IDXGIAdapter1 a);
+    }
+    [DllImport("dxgi.dll")] static extern int CreateDXGIFactory1([In] ref Guid riid, out IntPtr f);
+
+    [StructLayout(LayoutKind.Sequential)] struct OPENADAPTERFROMLUID { public uint LuidLow; public int LuidHigh; public uint hAdapter; }
+    [StructLayout(LayoutKind.Sequential)] struct CLOSEADAPTER { public uint hAdapter; }
+    [StructLayout(LayoutKind.Sequential)] struct QUERYADAPTERINFO { public uint hAdapter; public int Type; public IntPtr pData; public uint DataSize; }
+    [StructLayout(LayoutKind.Sequential)] struct ADAPTER_PERFDATA
+    {
+        public uint PhysicalAdapterIndex;
+        public ulong MemoryFrequency, MaxMemoryFrequency, MaxMemoryFrequencyOC, MemoryBandwidth, PCIEBandwidth;
+        public uint FanRPM, Power, Temperature;   // Power: dziesiąte części procenta; Temperature: dziesiąte części °C
+        public byte PowerStateOverride;
+    }
+    [StructLayout(LayoutKind.Sequential)] struct NODE_PERFDATA
+    {
+        public uint NodeOrdinal, PhysicalAdapterIndex;
+        public ulong Frequency, MaxFrequency, MaxFrequencyOC;   // Hz
+        public uint Voltage, VoltageMax, VoltageMaxOC;
+        public ulong MaxTransitionLatency;
+    }
+    [DllImport("gdi32.dll")] static extern int D3DKMTOpenAdapterFromLuid(ref OPENADAPTERFROMLUID p);
+    [DllImport("gdi32.dll")] static extern int D3DKMTCloseAdapter(ref CLOSEADAPTER p);
+    [DllImport("gdi32.dll")] static extern int D3DKMTQueryAdapterInfo(ref QUERYADAPTERINFO p);
+    const int KMTQAITYPE_NODEPERFDATA = 61, KMTQAITYPE_ADAPTERPERFDATA = 62;
+
+    [DllImport("pdh.dll", CharSet = CharSet.Unicode)] static extern uint PdhOpenQuery(string src, IntPtr user, out IntPtr q);
+    [DllImport("pdh.dll", CharSet = CharSet.Unicode, EntryPoint = "PdhAddEnglishCounterW")] static extern uint PdhAddEnglishCounter(IntPtr q, string path, IntPtr user, out IntPtr c);
+    [DllImport("pdh.dll")] static extern uint PdhCollectQueryData(IntPtr q);
+    [DllImport("pdh.dll", CharSet = CharSet.Unicode, EntryPoint = "PdhGetFormattedCounterArrayW")] static extern uint PdhGetFormattedCounterArray(IntPtr c, uint fmt, ref uint size, out uint count, IntPtr buf);
+    [DllImport("pdh.dll")] static extern uint PdhCloseQuery(IntPtr q);
+    const uint PDH_MORE_DATA = 0x800007D2, PDH_FMT_DOUBLE = 0x200, PDH_FMT_LARGE = 0x400, PDH_FMT_NOCAP100 = 0x8000;
+
+    static readonly object L = new object();
+    static bool ok;
+    static uint luidLow; static int luidHigh; static string luidTxt = "";
+    static uint hAd; static int wezel = -1; static double pamiecGB = -1;
+    static IntPtr q = IntPtr.Zero, cEng = IntPtr.Zero, cMem = IntPtr.Zero;
+    static DateTime tZbior = DateTime.MinValue;
+    public static string Nazwa = "", Producent = "", Blad = "";
+    public static uint VendorId;
+    public static bool Zintegrowana;
+
+    static string Prod(uint v, string opis)
+    {
+        if (v == 0x10DE) return "NVIDIA"; if (v == 0x1002 || v == 0x1022) return "AMD"; if (v == 0x8086) return "Intel";
+        if (opis.IndexOf("NVIDIA", StringComparison.OrdinalIgnoreCase) >= 0) return "NVIDIA";
+        if (opis.IndexOf("AMD", StringComparison.OrdinalIgnoreCase) >= 0 || opis.IndexOf("Radeon", StringComparison.OrdinalIgnoreCase) >= 0) return "AMD";
+        if (opis.IndexOf("Intel", StringComparison.OrdinalIgnoreCase) >= 0) return "Intel";
+        return "";
+    }
+
+    // Wszystkie karty (do diagnostyki): nazwa | producent | pamięć dedykowana GB | luid
+    public static string[] Karty()
+    {
+        List<string> w = new List<string>();
+        try
+        {
+            Guid g = typeof(IDXGIFactory1).GUID; IntPtr pf;
+            if (CreateDXGIFactory1(ref g, out pf) != 0 || pf == IntPtr.Zero) return w.ToArray();
+            IDXGIFactory1 f = (IDXGIFactory1)Marshal.GetObjectForIUnknown(pf); Marshal.Release(pf);
+            try
+            {
+                for (uint i = 0; i < 16; i++)
+                {
+                    IDXGIAdapter1 a; if (f.EnumAdapters1(i, out a) != 0 || a == null) break;
+                    try
+                    {
+                        DXGI_ADAPTER_DESC1 d; if (a.GetDesc1(out d) != 0) continue;
+                        w.Add(string.Format(CultureInfo.InvariantCulture, "{0} | {1} | {2:0.0} GB | 0x{3:X8}_0x{4:X8} | flagi {5}", (d.Description ?? "").Trim(), Prod(d.VendorId, d.Description ?? ""),
+                            d.DedicatedVideoMemory.ToUInt64() / 1073741824.0, (uint)d.LuidHigh, d.LuidLow, d.Flags));
+                    }
+                    finally { Marshal.ReleaseComObject(a); }
+                }
+            }
+            finally { Marshal.ReleaseComObject(f); }
+        }
+        catch (Exception ex) { w.Add("błąd: " + ex.Message); }
+        return w.ToArray();
+    }
+
+    public static bool Start()
+    {
+        lock (L)
+        {
+            if (ok) return true;
+            Blad = "";
+            try
+            {
+                Guid g = typeof(IDXGIFactory1).GUID; IntPtr pf;
+                int hr = CreateDXGIFactory1(ref g, out pf);
+                if (hr != 0 || pf == IntPtr.Zero) { Blad = "DXGI " + hr.ToString("X"); return false; }
+                IDXGIFactory1 f = (IDXGIFactory1)Marshal.GetObjectForIUnknown(pf); Marshal.Release(pf);
+                ulong najw = 0; bool jest = false;
+                try
+                {
+                    for (uint i = 0; i < 16; i++)
+                    {
+                        IDXGIAdapter1 a; if (f.EnumAdapters1(i, out a) != 0 || a == null) break;
+                        try
+                        {
+                            DXGI_ADAPTER_DESC1 d; if (a.GetDesc1(out d) != 0) continue;
+                            if ((d.Flags & 2) != 0 || d.VendorId == 0x1414) continue;   // karta programowa (Microsoft Basic Render)
+                            ulong m = d.DedicatedVideoMemory.ToUInt64();
+                            if (!jest || m > najw)
+                            {
+                                jest = true; najw = m; luidLow = d.LuidLow; luidHigh = d.LuidHigh; VendorId = d.VendorId;
+                                Nazwa = (d.Description ?? "").Trim(); Producent = Prod(d.VendorId, Nazwa);
+                            }
+                        }
+                        finally { Marshal.ReleaseComObject(a); }
+                    }
+                }
+                finally { Marshal.ReleaseComObject(f); }
+                if (!jest) { Blad = "brak karty"; return false; }
+                pamiecGB = najw / 1073741824.0;
+                Zintegrowana = najw < 1073741824UL;   // < 1 GB pamięci dedykowanej = karta zintegrowana (pamięć współdzielona z RAM)
+                luidTxt = string.Format(CultureInfo.InvariantCulture, "luid_0x{0:X8}_0x{1:X8}", (uint)luidHigh, luidLow);
+
+                OPENADAPTERFROMLUID o = new OPENADAPTERFROMLUID(); o.LuidLow = luidLow; o.LuidHigh = luidHigh;
+                if (D3DKMTOpenAdapterFromLuid(ref o) == 0) hAd = o.hAdapter;
+
+                if (PdhOpenQuery(null, IntPtr.Zero, out q) != 0) { q = IntPtr.Zero; Blad = "PDH"; }
+                else
+                {
+                    if (PdhAddEnglishCounter(q, "\\GPU Engine(*)\\Utilization Percentage", IntPtr.Zero, out cEng) != 0) cEng = IntPtr.Zero;
+                    if (PdhAddEnglishCounter(q, "\\GPU Adapter Memory(*)\\Dedicated Usage", IntPtr.Zero, out cMem) != 0) cMem = IntPtr.Zero;
+                    if (PdhCollectQueryData(q) == 0) tZbior = DateTime.UtcNow;
+                }
+                ok = (hAd != 0 || cEng != IntPtr.Zero);
+                if (!ok && Blad == "") Blad = "brak odczytu";
+                return ok;
+            }
+            catch (Exception ex) { Blad = ex.Message; return false; }
+        }
+    }
+
+    public static void Stop()
+    {
+        lock (L)
+        {
+            try { if (q != IntPtr.Zero) PdhCloseQuery(q); } catch { }
+            q = IntPtr.Zero; cEng = IntPtr.Zero; cMem = IntPtr.Zero;
+            try { if (hAd != 0) { CLOSEADAPTER c = new CLOSEADAPTER(); c.hAdapter = hAd; D3DKMTCloseAdapter(ref c); } } catch { }
+            hAd = 0; ok = false; wezel = -1;
+        }
+    }
+
+    static List<KeyValuePair<string, double>> Tablica(IntPtr c, uint fmt)
+    {
+        List<KeyValuePair<string, double>> w = new List<KeyValuePair<string, double>>();
+        if (c == IntPtr.Zero) return w;
+        uint size = 0, n;
+        uint r = PdhGetFormattedCounterArray(c, fmt, ref size, out n, IntPtr.Zero);
+        if (r != PDH_MORE_DATA || size == 0) return w;
+        IntPtr buf = Marshal.AllocHGlobal((int)size);
+        try
+        {
+            if (PdhGetFormattedCounterArray(c, fmt, ref size, out n, buf) != 0) return w;
+            int krok = IntPtr.Size == 8 ? 24 : 16, przes = IntPtr.Size == 8 ? 8 : 4, wart = IntPtr.Size == 8 ? 16 : 8;
+            for (int i = 0; i < n; i++)
+            {
+                IntPtr p = new IntPtr(buf.ToInt64() + (long)i * krok);
+                string nazwa = Marshal.PtrToStringUni(Marshal.ReadIntPtr(p));
+                int st = Marshal.ReadInt32(new IntPtr(p.ToInt64() + przes));
+                if (st != 0 && st != 1) continue;
+                long raw = Marshal.ReadInt64(new IntPtr(p.ToInt64() + wart));
+                double v = (fmt & PDH_FMT_LARGE) != 0 ? (double)raw : BitConverter.Int64BitsToDouble(raw);
+                w.Add(new KeyValuePair<string, double>(nazwa ?? "", v));
+            }
+        }
+        finally { Marshal.FreeHGlobal(buf); }
+        return w;
+    }
+
+    static T Zapytaj<T>(int typ, T wej, out bool udane) where T : struct
+    {
+        udane = false;
+        int sz = Marshal.SizeOf(typeof(T));
+        IntPtr p = Marshal.AllocHGlobal(sz);
+        try
+        {
+            Marshal.StructureToPtr(wej, p, false);
+            QUERYADAPTERINFO qi = new QUERYADAPTERINFO(); qi.hAdapter = hAd; qi.Type = typ; qi.pData = p; qi.DataSize = (uint)sz;
+            if (D3DKMTQueryAdapterInfo(ref qi) != 0) return wej;
+            udane = true;
+            return (T)Marshal.PtrToStructure(p, typeof(T));
+        }
+        finally { Marshal.FreeHGlobal(p); }
+    }
+
+    // [temperatura °C, moc W (-1: Windows nie podaje watów), zegar MHz, obciążenie %, powody obniżenia zegara (-1)]; -1 = brak odczytu
+    // – ten sam układ co CodNvml.Read()
+    public static double[] Read()
+    {
+        double[] r = new double[] { -1, -1, -1, -1, -1 };
+        lock (L)
+        {
+            if (!ok) return r;
+            try
+            {
+                bool zebrane = q != IntPtr.Zero && PdhCollectQueryData(q) == 0;
+                if (zebrane) tZbior = DateTime.UtcNow;
+                if (zebrane && cEng != IntPtr.Zero)
+                {
+                    // obciążenie = najbardziej zajęty silnik karty (suma po procesach) – jak w Menedżerze zadań
+                    Dictionary<string, double> silniki = new Dictionary<string, double>();
+                    int w3d = -1; bool jest = false;
+                    foreach (KeyValuePair<string, double> kv in Tablica(cEng, PDH_FMT_DOUBLE | PDH_FMT_NOCAP100))
+                    {
+                        string n = kv.Key;
+                        int il = n.IndexOf(luidTxt, StringComparison.OrdinalIgnoreCase); if (il < 0) continue;
+                        jest = true;
+                        int ie = n.IndexOf("_eng_", il, StringComparison.OrdinalIgnoreCase); if (ie < 0) continue;
+                        string klucz = n.Substring(il);
+                        double s; silniki.TryGetValue(klucz, out s); silniki[klucz] = s + Math.Max(0, kv.Value);
+                        if (wezel < 0 && n.EndsWith("engtype_3D", StringComparison.OrdinalIgnoreCase))
+                        {
+                            int a = ie + 5, b = n.IndexOf('_', a); int e;
+                            if (b > a && int.TryParse(n.Substring(a, b - a), out e) && (w3d < 0 || e < w3d)) w3d = e;
+                        }
+                    }
+                    if (wezel < 0 && w3d >= 0) wezel = w3d;
+                    if (jest) { double mx = 0; foreach (double v in silniki.Values) if (v > mx) mx = v; r[3] = Math.Min(100.0, mx); }
+                }
+            }
+            catch { }
+            if (hAd != 0)
+            {
+                try
+                {
+                    bool u; ADAPTER_PERFDATA a = new ADAPTER_PERFDATA();
+                    a = Zapytaj(KMTQAITYPE_ADAPTERPERFDATA, a, out u);
+                    if (u && a.Temperature > 0 && a.Temperature < 1500) r[0] = a.Temperature / 10.0;
+                }
+                catch { }
+                try
+                {
+                    bool u; NODE_PERFDATA nd = new NODE_PERFDATA(); nd.NodeOrdinal = (uint)Math.Max(0, wezel);
+                    nd = Zapytaj(KMTQAITYPE_NODEPERFDATA, nd, out u);
+                    if (u && nd.Frequency > 0) r[2] = Math.Round(nd.Frequency / 1000000.0);
+                }
+                catch { }
+            }
+        }
+        return r;
+    }
+
+    // [zajęta pamięć karty GB, cała pamięć dedykowana GB]; karta zintegrowana albo brak odczytu: -1
+    public static double[] Vram()
+    {
+        double[] r = new double[] { -1, -1 };
+        lock (L)
+        {
+            if (!ok || Zintegrowana || cMem == IntPtr.Zero || pamiecGB <= 0) return r;
+            try
+            {
+                if (q != IntPtr.Zero && (DateTime.UtcNow - tZbior).TotalSeconds > 1.5 && PdhCollectQueryData(q) == 0) tZbior = DateTime.UtcNow;   // zwykle zebrane chwilę wcześniej w Read()
+                double suma = 0; bool jest = false;
+                foreach (KeyValuePair<string, double> kv in Tablica(cMem, PDH_FMT_LARGE))
+                    if (kv.Key.IndexOf(luidTxt, StringComparison.OrdinalIgnoreCase) >= 0) { suma += kv.Value; jest = true; }
+                if (jest) { r[0] = suma / 1073741824.0; r[1] = pamiecGB; }
+            }
+            catch { }
+        }
+        return r;
+    }
+
+    public static string Opis()
+    {
+        return string.Format(CultureInfo.InvariantCulture, "{0} ({1}) · {2:0.0} GB · {3} · 3D {4} · D3DKMT {5} · PDH {6}{7}",
+            Nazwa, Producent == "" ? "?" : Producent, pamiecGB, luidTxt, wezel, hAd != 0 ? "+" : "-", cEng != IntPtr.Zero ? "+" : "-", Blad == "" ? "" : " · " + Blad);
+    }
+}
+'@
+function Start-GpuWindows {
+    if (((Get-Date) - $script:gpuWinProba).TotalSeconds -lt 60) { return $false }
+    $script:gpuWinProba = Get-Date
+    try {
+        if (-not ('CodGpuWin' -as [type])) {
+            $okT = $false; try { $okT = [bool](Add-TypeCache 'CodGpuWin' $gpuWinSrc) } catch {}
+            if (-not $okT -and -not ('CodGpuWin' -as [type])) { Add-Type -TypeDefinition $gpuWinSrc }
+        }
+        if ([CodGpuWin]::Start()) { return $true }
+        Stat-Log ('GPU: odczyt z Windows niedostępny – ' + [CodGpuWin]::Blad)
+    } catch { Stat-Log ('GPU: odczyt z Windows niedostępny – ' + $_.Exception.Message) }
+    return $false
+}
+# v33: surowy odczyt z aktywnego źródła – [temperatura °C, moc W, zegar MHz, obciążenie %, powody obniżenia zegara]; -1 = brak odczytu
+function Read-GpuSurowy {
+    if ($script:nvmlOk) { return ,([CodNvml]::Read()) }
+    if ($script:gpuZrodlo -eq 'windows') { return ,([CodGpuWin]::Read()) }
+    return $null
+}
+# v33: pamięć karty [zajęte GB, całość GB] – NVIDIA: NVML (CodGm.Podglad), AMD / Intel: Windows; -1 = brak odczytu
+function Get-VramKarty {
+    $vr = @(-1, -1)
+    try {
+        if ($script:gpuZrodlo -eq 'windows') { $vr = [CodGpuWin]::Vram() }
+        elseif ('CodGm.Podglad' -as [type]) { $vr = [CodGm.Podglad]::Vram() }
+    } catch {}
+    return ,$vr
+}
 
 # Jeden odczyt (bez zapisu do statystyk). lim: 'moc' (limit mocy), 'temp' (limit temperatury), oba albo ''.
 function Read-GpuNow {
-    if (-not $script:nvmlOk) { return $null }
+    if (-not $script:nvmlOk -and $script:gpuZrodlo -ne 'windows') { return $null }   # v33: także odczyt z Windows
     try {
-        $r = [CodNvml]::Read()
-        if ($r[0] -lt 0 -and $r[1] -lt 0 -and $r[2] -lt 0) { return $null }
+        $r = Read-GpuSurowy; if (-not $r) { return $null }
+        if ($r[0] -lt 0 -and $r[1] -lt 0 -and $r[2] -lt 0 -and $r[3] -lt 0) { return $null }
         $q = [uint64]0; if ($r[4] -ge 0) { $q = [uint64]$r[4] }
         $lim = @()
         if (($q -band 0x104) -ne 0) { $lim += 'moc' }    # SW Power Cap | HW Power Brake
         if (($q -band 0xC8) -ne 0)  { $lim += 'temp' }   # HW Slowdown | SW Thermal | HW Thermal
-        return [pscustomobject]@{ t = $r[0]; w = $r[1]; c = $r[2]; u = $r[3]; lim = ($lim -join '+') }
+        return [pscustomobject]@{ t = $r[0]; w = $r[1]; c = $r[2]; u = $r[3]; lim = ($lim -join '+'); limOk = ($r[4] -ge 0) }
     } catch { return $null }
 }
 # Odczyt + statystyki sesji (liczone tylko pod obciążeniem ≥ 50%, czyli w grze, nie w menu / na pulpicie)
@@ -384,37 +744,40 @@ function Add-GpuSample {
     $gpuS.n++; $gpuS.last = $s; $gpuS.lastAt = Get-Date
     if ($s.u -ge 50) {
         $gpuS.load++
-        if ($s.t -ge 0) { $gpuS.tSum += $s.t; if ($s.t -gt $gpuS.tMax) { $gpuS.tMax = $s.t } }
-        if ($s.w -ge 0) { $gpuS.wSum += $s.w; if ($s.w -gt $gpuS.wMax) { $gpuS.wMax = $s.w } }
-        if ($s.c -ge 0) { $gpuS.cSum += $s.c }
+        if ($s.t -ge 0) { $gpuS.tSum += $s.t; $gpuS.tN++; if ($s.t -gt $gpuS.tMax) { $gpuS.tMax = $s.t } }   # v33: tN / wN / cN – próbki z odczytem
+        if ($s.w -ge 0) { $gpuS.wSum += $s.w; $gpuS.wN++; if ($s.w -gt $gpuS.wMax) { $gpuS.wMax = $s.w } }
+        if ($s.c -ge 0) { $gpuS.cSum += $s.c; $gpuS.cN++ }
+        if ($s.limOk) { $gpuS.lN++ }
         $gpuS.uSum += $s.u; if ($s.u -ge 95) { $gpuS.full++ }   # ≥95% = karta jest wąskim gardłem
         if ($s.lim -match 'moc')  { $gpuS.pwr++ }
         if ($s.lim -match 'temp') { $gpuS.therm++ }
-        if (($gpuS.load % 5) -eq 1 -and ('CodGm.Podglad' -as [type])) {   # v25: VRAM co 5. próbkę pod obciążeniem (NVML, bez dotykania gry)
-            try { $vr = [CodGm.Podglad]::Vram(); if ($vr[0] -ge 0 -and $vr[1] -gt 0) { $gpuS.vN++; $gpuS.vTot = $vr[1]; if ($vr[0] -gt $gpuS.vMax) { $gpuS.vMax = $vr[0] }; if ($vr[0] / $vr[1] -ge 0.95) { $gpuS.v95++ } } } catch {}
+        if (($gpuS.load % 5) -eq 1 -and (('CodGm.Podglad' -as [type]) -or $script:gpuZrodlo -eq 'windows')) {   # v25: VRAM co 5. próbkę pod obciążeniem (NVML, bez dotykania gry); v33: AMD / Intel – Windows
+            try { $vr = Get-VramKarty; if ($vr[0] -ge 0 -and $vr[1] -gt 0) { $gpuS.vN++; $gpuS.vTot = $vr[1]; if ($vr[0] -gt $gpuS.vMax) { $gpuS.vMax = $vr[0] }; if ($vr[0] / $vr[1] -ge 0.95) { $gpuS.v95++ } } } catch {}
         }
     }
     return $s
 }
 function Format-GpuCsv($s) {
     if (-not $s) { return ';;;;;' }
-    ';{0};{1};{2};{3};{4}' -f [int]$s.t, [int][Math]::Round($s.w), [int]$s.c, [int]$s.u, $(if ($s.lim) { $s.lim } else { '-' })
+    ';{0};{1};{2};{3};{4}' -f $(if ($s.t -ge 0) { [int]$s.t } else { '' }), $(if ($s.w -ge 0) { [int][Math]::Round($s.w) } else { '' }), $(if ($s.c -ge 0) { [int]$s.c } else { '' }), $(if ($s.u -ge 0) { [int]$s.u } else { '' }), $(if ($s.lim) { $s.lim } else { '-' })   # v33: brak odczytu = puste pole
 }
 function Get-GpuSummary {
     if ($gpuS.load -lt 1) { return $null }
     $n = [double]$gpuS.load
     [pscustomobject]@{
-        avgT = [int][Math]::Round($gpuS.tSum / $n); maxT = [int]$gpuS.tMax
-        avgW = [int][Math]::Round($gpuS.wSum / $n); maxW = [int][Math]::Round($gpuS.wMax)
-        avgC = [int][Math]::Round($gpuS.cSum / $n)
+        avgT = $(if ($gpuS.tN) { [int][Math]::Round($gpuS.tSum / $gpuS.tN) } else { $null }); maxT = $(if ($gpuS.tN) { [int]$gpuS.tMax } else { $null })   # v33: null = karta nie podaje
+        avgW = $(if ($gpuS.wN) { [int][Math]::Round($gpuS.wSum / $gpuS.wN) } else { $null }); maxW = $(if ($gpuS.wN) { [int][Math]::Round($gpuS.wMax) } else { $null })
+        avgC = $(if ($gpuS.cN) { [int][Math]::Round($gpuS.cSum / $gpuS.cN) } else { $null })
         avgU = [int][Math]::Round($gpuS.uSum / $n); fullPct = [int][Math]::Round(100.0 * $gpuS.full / $n)
-        pwrPct = [int][Math]::Round(100.0 * $gpuS.pwr / $n); thermPct = [int][Math]::Round(100.0 * $gpuS.therm / $n); n = $gpuS.load
+        pwrPct = $(if ($gpuS.lN) { [int][Math]::Round(100.0 * $gpuS.pwr / $n) } else { $null }); thermPct = $(if ($gpuS.lN) { [int][Math]::Round(100.0 * $gpuS.therm / $n) } else { $null }); n = $gpuS.load
         vMax = $(if ($gpuS.vN) { [Math]::Round($gpuS.vMax, 1) } else { $null }); vTot = $(if ($gpuS.vN) { [Math]::Round($gpuS.vTot) } else { $null }); v95Pct = $(if ($gpuS.vN) { [int][Math]::Round(100.0 * $gpuS.v95 / $gpuS.vN) } else { $null })   # v25
     }
 }
 function Get-LiniaGpuSesji {
     $g = Get-GpuSummary; if (-not $g) { return $null }
-    @('GPU W SESJI', ('ŚR. {0}°C · MAKS. {1}°C · {2} W' -f $g.avgT, $g.maxT, $g.avgW), $(if ($g.thermPct -ge 10) { 'warn' } else { 'ok' }))
+    if ($null -eq $g.avgT -and $null -eq $g.avgW) { return $null }   # v33: karta bez temperatury i mocy – obciążenie w osobnej linii
+    $cz = @(); if ($null -ne $g.avgT) { $cz += ('ŚR. {0}°C · MAKS. {1}°C' -f $g.avgT, $g.maxT) }; if ($null -ne $g.avgW) { $cz += ('{0} W' -f $g.avgW) }
+    @('GPU W SESJI', ($cz -join ' · '), $(if ($g.thermPct -ge 10) { 'warn' } else { 'ok' }))
 }
 # Obciążenie GPU: średnie i % czasu na pełnym obciążeniu (≥95%). ≥20% czasu = karta ogranicza FPS (np. za wysoka rozdzielczość renderu)
 function Get-LiniaObcGpu {
@@ -423,7 +786,9 @@ function Get-LiniaObcGpu {
 }
 function Format-GpuSesjiMenu {
     $g = Get-GpuSummary; if (-not $g) { return '' }
-    '{0}°C (MAKS. {1}) · {2} W · OBC. {3}% · NA LIMICIE {4}%' -f $g.avgT, $g.maxT, $g.avgW, $g.avgU, $g.fullPct
+    $cz = @(); if ($null -ne $g.avgT) { $cz += ('{0}°C (MAKS. {1})' -f $g.avgT, $g.maxT) }; if ($null -ne $g.avgW) { $cz += ('{0} W' -f $g.avgW) }   # v33
+    $cz += ('OBC. {0}% · NA LIMICIE {1}%' -f $g.avgU, $g.fullPct)
+    $cz -join ' · '
 }
 
 # =====================================================================================================
@@ -598,7 +963,7 @@ function Get-Doradca {
     if ($Gpu) {
         if ($Gpu.fullPct -ge 20) {
             $dlss33 = $false; try { $dlss33 = [bool]([IO.File]::ReadAllText($cfgGryPath) -match '(?m)^DLSSPerfModeMP@0;[^=]*= Ultra Performance') } catch {}   # v15
-            $rady.Add(@{ w = 80; s = 'warn'; t = ('karta na limicie {0}% czasu (śr. {1} °C, maks. {2} °C). {3}' -f $Gpu.fullPct, $Gpu.avgT, $Gpu.maxT, $(if ($dlss33) { 'DLSS jest już na 33% – zapas tylko w ustawieniach grafiki albo krzywej karty.' } else { 'Mniej obciąży ją DLSS 33%.' })) })
+            $rady.Add(@{ w = 80; s = 'warn'; t = ('karta na limicie {0}% czasu{1}. {2}' -f $Gpu.fullPct, $(if ($null -ne $Gpu.avgT) { ' (śr. {0} °C, maks. {1} °C)' -f $Gpu.avgT, $Gpu.maxT } else { '' }), $(if ($dlss33) { 'DLSS jest już na 33% – zapas tylko w ustawieniach grafiki albo krzywej karty.' } else { 'Mniej obciąży ją DLSS 33%.' })) })
         } elseif ($Gpu.avgU -lt 75 -and $Gpu.fullPct -lt 5 -and $Klatki -and $Klatki.limit -gt 0 -and $Klatki.limPct -ne $null -and $Klatki.limPct -lt 50) {
             # v15: karta wolna, a gra nie dochodzi do limitu = ogranicza procesor (np. pełne lobby Warzone, 150 graczy) – grafika nic nie zmieni
             $rady.Add(@{ w = 55; s = 'info'; t = ('procesor ogranicza klatki: karta średnio {0}%, a gra tylko {1}% meczu przy limicie {2} FPS{3} – typowe dla pełnego lobby Warzone; grafika nic tu nie zmieni.' -f $Gpu.avgU, $Klatki.limPct, $Klatki.limit, $(if ($Klatki.real) { " (prawdziwe klatki $($Klatki.real))" } else { '' })) })
@@ -673,6 +1038,56 @@ function ConvertTo-WersjaNv([string]$Dv) {   # 32.0.16.2140 → 621.40
     if ($c -notmatch '^\d{5,}$') { return $null }
     $c = $c.Substring($c.Length - 5); return $c.Substring(0, 3) + '.' + $c.Substring(3)
 }
+# v33: karta do gier z rejestru Windows (klasa kart graficznych) – producent, nazwa, wersja sterownika jak u producenta
+# (NVIDIA 621.47, AMD – wersja Adrenalin, Intel 32.0.101.xxxx), data sterownika. Karta z największą pamięcią spośród obecnych
+# w systemie (Win32_VideoController – bez kart odłączonych); przy równej pamięci: NVIDIA > AMD > Intel. Pamięć podręczna 10 min.
+$script:kartaGl = $null; $script:kartaGlT = [datetime]::MinValue
+function Get-KartaGlowna {
+    if ($env:COD_TEST_KARTA) { $tk = @($env:COD_TEST_KARTA -split '\|'); return [pscustomobject]@{ nazwa = 'Test ' + $tk[0]; producent = $tk[0]; wersja = [string]$tk[1]; od = (Get-Date).AddDays(-3); pamiec = 16GB; prio = 2 } }   # test: COD_TEST_KARTA=AMD|25.10.1
+    if ($script:kartaGlT -gt (Get-Date).AddMinutes(-10)) { return $script:kartaGl }
+    $best = $null; $kand = New-Object System.Collections.ArrayList
+    $obecne = $null; try { $obecne = @(Get-CimInstance Win32_VideoController -ErrorAction Stop | ForEach-Object { ([string]$_.Name).Trim() } | Where-Object { $_ }) } catch {}
+    try {
+        $kl = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}')
+        if ($kl) {
+            try {
+                foreach ($n in $kl.GetSubKeyNames()) {
+                    if ($n -notmatch '^\d{4}$') { continue }
+                    $s = $null; try { $s = $kl.OpenSubKey($n) } catch {}
+                    if (-not $s) { continue }
+                    try {
+                        $opis = ([string]$s.GetValue('DriverDesc')).Trim(); $dv = [string]$s.GetValue('DriverVersion'); $id = [string]$s.GetValue('MatchingDeviceId')
+                        if (-not $opis -or -not $dv) { continue }
+                        $p = if ($id -match '(?i)ven_10de') { 'NVIDIA' } elseif ($id -match '(?i)ven_(1002|1022)') { 'AMD' } elseif ($id -match '(?i)ven_8086') { 'Intel' } elseif ($opis -match '(?i)nvidia') { 'NVIDIA' } elseif ($opis -match '(?i)\bamd\b|radeon') { 'AMD' } elseif ($opis -match '(?i)intel') { 'Intel' } else { '' }
+                        if (-not $p) { continue }   # Microsoft Basic Display, karty wirtualne
+                        $mem = [double]0
+                        foreach ($nz in 'HardwareInformation.qwMemorySize', 'HardwareInformation.MemorySize') {
+                            $m = $s.GetValue($nz)
+                            if ($m -is [byte[]]) { if ($m.Length -ge 8) { $mem = [double][BitConverter]::ToUInt64($m, 0) } elseif ($m.Length -ge 4) { $mem = [double][BitConverter]::ToUInt32($m, 0) } }
+                            elseif ($null -ne $m) { try { $mem = [double]$m } catch {} }
+                            if ($mem -gt 0) { break }
+                        }
+                        $w = $null
+                        if ($p -eq 'NVIDIA') { $w = ConvertTo-WersjaNv $dv } elseif ($p -eq 'AMD') { $w = [string]$s.GetValue('RadeonSoftwareVersion') }
+                        if (-not $w) { $w = $dv }
+                        $od = $null; $dd = [string]$s.GetValue('DriverDate'); if ($dd) { try { $od = [datetime]::ParseExact($dd, 'M-d-yyyy', $statIc) } catch {} }
+                        [void]$kand.Add([pscustomobject]@{ nazwa = $opis; producent = $p; wersja = [string]$w; od = $od; pamiec = $mem; prio = @{ NVIDIA = 3; AMD = 2; Intel = 1 }[$p]
+                                                           obecna = [bool](-not $obecne -or $obecne -contains $opis) })   # obecna = widoczna w Windows (nie odłączona)
+                    } finally { $s.Close() }
+                }
+            } finally { $kl.Close() }
+        }
+        $pula = @($kand | Where-Object { $_.obecna }); if (-not $pula.Count) { $pula = @($kand) }
+        foreach ($k in $pula) { if (-not $best -or $k.pamiec -gt $best.pamiec -or ($k.pamiec -eq $best.pamiec -and $k.prio -gt $best.prio)) { $best = $k } }
+    } catch {}
+    $script:kartaGl = $best; $script:kartaGlT = Get-Date
+    return $best
+}
+function Get-ProducentKarty {   # v33: 'NVIDIA' | 'AMD' | 'Intel' – do tekstów („sterownik AMD 25.10.1”); bez odczytu – NVIDIA jak dotąd
+    $k = $null; try { $k = Get-KartaGlowna } catch {}
+    if ($k -and $k.producent) { return [string]$k.producent }
+    return 'NVIDIA'
+}
 function Get-GrafikaWzorca {
     $o = [ordered]@{}
     try {
@@ -695,6 +1110,7 @@ function Get-WersjeTeraz([string]$Sterownik) {
         if ($v) {
             $od = $null
             try { $dll = @([string]$vc.InstalledDisplayDrivers -split ',')[0]; $dir = Split-Path $dll -Parent; if ($dir -and (Test-Path $dir)) { $od = (Get-Item $dir).CreationTime } } catch {}
+            if (-not $vc) { try { $kg = Get-KartaGlowna; if ($kg -and $kg.producent -ne 'NVIDIA' -and $kg.od) { $od = $kg.od } } catch {} }   # v33: AMD / Intel – data sterownika z rejestru
             $w.sterownik = @{ w = $v; od = $od }
         }
     } catch {}
@@ -752,7 +1168,7 @@ function Get-BenchPoZmianie {
     }
     return $w
 }
-function Get-OpisZmiany($Z) { if (-not $Z) { return '' }; if ($Z.sk -eq 'sterownik') { return "sterownik NVIDIA $($Z.w)" }; return "aktualizacja gry (build $($Z.w))" }
+function Get-OpisZmiany($Z) { if (-not $Z) { return '' }; if ($Z.sk -eq 'sterownik') { return "sterownik $(Get-ProducentKarty) $($Z.w)" }; return "aktualizacja gry (build $($Z.w))" }   # v33: producent karty
 
 # v21: podsumowanie tygodnia (poniedziałek–niedziela) z historii sesji i meczów, porównane z poprzednim tygodniem
 function Get-PodsumowanieTygodnia([datetime]$Pon) {
@@ -863,7 +1279,7 @@ function Update-HistoriaWersji($Teraz, [switch]$BezZapisu) {   # v20: -BezZapisu
 # v20: -TylkoOdczyt – to samo sprawdzenie bez zapisu wersji (program przy zegarze; zapis robi dopiero start gry)
 function Invoke-KontrolaPrzedStartem([switch]$TylkoOdczyt) {
     $uw = New-Object System.Collections.Generic.List[string]
-    $wyn = [ordered]@{ uwagi = $null; sterownik = $null; dyskGB = $null; info = $null; windowsOk = $true; ekran = $null; ekranHz = $null; aktualizacja = $null; siec = $null }
+    $wyn = [ordered]@{ uwagi = $null; sterownik = $null; dyskGB = $null; info = $null; windowsOk = $true; ekran = $null; ekranHz = $null; aktualizacja = $null; siec = $null; producent = 'NVIDIA' }
     try {
         $acf = Get-CodManifest   # v30
         if ((Get-CodPlatforma).id -eq 'steam' -and (Test-Path $acf)) {   # v31: tylko gra ze Steama
@@ -875,7 +1291,8 @@ function Invoke-KontrolaPrzedStartem([switch]$TylkoOdczyt) {
     try { if (Get-Process -Name 'TiWorker' -ErrorAction SilentlyContinue) { $uw.Add('Windows Update instaluje aktualizacje w tle') } } catch {}
     try { $gb = (Get-PSDrive C).Free / 1GB; $wyn.dyskGB = [int]$gb; if ($gb -lt 30) { $uw.Add(('mało miejsca na dysku C: ({0:N0} GB)' -f $gb)) } } catch {}
     try { $wolne = (Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1MB; if ($wolne -lt 8) { $uw.Add(('mało wolnej pamięci RAM ({0:N1} GB)' -f $wolne)) } } catch {}
-    try { $v = (& nvidia-smi --query-gpu=driver_version --format=csv,noheader 2>$null | Select-Object -First 1); if ($v) { $wyn.sterownik = "$v".Trim() } } catch {}
+    if (-not $env:COD_TEST_KARTA) { try { $v = (& nvidia-smi --query-gpu=driver_version --format=csv,noheader 2>$null | Select-Object -First 1); if ($v) { $wyn.sterownik = "$v".Trim() } } catch {} }   # test: COD_TEST_KARTA – bez nvidia-smi
+    if (-not $wyn.sterownik) { try { $kg = Get-KartaGlowna; if ($kg -and $kg.producent -ne 'NVIDIA' -and $kg.wersja) { $wyn.sterownik = $kg.wersja; $wyn.producent = $kg.producent } } catch {} }   # v33: AMD / Intel – wersja z rejestru
     # v8: Windows pod gry – tylko odczyt, niczego nie zmienia (co i gdzie przestawić – w treści uwagi)
     $inf = New-Object System.Collections.Generic.List[string]
     $nWin = $uw.Count
@@ -908,7 +1325,7 @@ function Invoke-KontrolaPrzedStartem([switch]$TylkoOdczyt) {
         $poprz = $null; if (Test-Path $wersjePath) { try { $poprz = [IO.File]::ReadAllText($wersjePath) | ConvertFrom-Json } catch {} }
         $zm = @()
         if ($poprz) {
-            if ($wyn.sterownik -and $poprz.sterownik -and $wyn.sterownik -ne $poprz.sterownik) { $zm += "nowy sterownik NVIDIA $($wyn.sterownik) (było $($poprz.sterownik))" }
+            if ($wyn.sterownik -and $poprz.sterownik -and $wyn.sterownik -ne $poprz.sterownik) { $zm += "nowy sterownik $($wyn.producent) $($wyn.sterownik) (było $($poprz.sterownik))" }   # v33: producent karty
             if ($build -and $poprz.gra -and $build -ne $poprz.gra) { $zm += 'gra zaktualizowana' }
         }
         if ($zm.Count) { $wyn.aktualizacja = ($zm -join ', ') + ' – pierwsze uruchomienie potrwa kilka minut dłużej (gra przebuduje shadery przy logo Ricochet), pierwszy mecz może mieć więcej przycięć; przed pierwszym meczem poczekaj ok. 2 min w menu i zrób benchmark w grze – porównam go z poprzednią wersją'; $inf.Add($wyn.aktualizacja) }   # v19: + rada „poczekaj w menu”; v21: + benchmark
@@ -1287,7 +1704,8 @@ function Start-Klatki([int]$GlownyPid) {
         Remove-Item $klatkiPath, $klatkiFlaga, ($klatkiPath + '.tmp') -Force -ErrorAction SilentlyContinue
         Start-Process conhost.exe -WindowStyle Hidden -ArgumentList @('--headless', 'powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $s + '"'),
             '-GlownyPid', $GlownyPid, '-Wyjscie', ('"' + $klatkiPath + '"'), '-Limit', $script:fpsLimit, '-LimitMenu', $script:fpsMenu,
-            '-Fg', $(try { if ((Get-OpisFG) -ne 'bez FG') { 1 } else { 0 } } catch { 0 }))   # v15: generator włączony → okna bez generatora poza „240 Hz”
+            '-Fg', $(try { if ((Get-OpisFG) -ne 'bez FG') { 1 } else { 0 } } catch { 0 }),   # v15: generator włączony → okna bez generatora poza „240 Hz”
+            '-Wejscie', $(if ($script:gpuZrodlo -eq 'windows') { 1 } else { 0 }))   # v33: karta bez NVIDIA Reflex – opóźnienie od myszy / klawiatury do obrazu
         $script:klatki.wl = $true; $script:klatki.czas = Get-Date   # v22: czas startu Klatek (Graj: rozpoznanie procesów bez WMI)
         return $true
     } catch { Stat-Log ('Klatki: nie uruchomione – ' + $_.Exception.Message); return $false }
@@ -1339,6 +1757,7 @@ function Get-KlatkiSummary {
         # v11: opóźnienie PC z Reflexa (ms) – średnio i najgorszy 1% meczu; null = gra nie podała znaczników
         lat = $(if ([double]$s.latN -ge 100) { [Math]::Round([double]$s.lat, 1) } else { $null })
         lat99 = $(if ([double]$s.latN -ge 100) { [Math]::Round([double]$s.lat99, 1) } else { $null })
+        latZr = $(if ([double]$s.latN -ge 100 -and [double]$s.latWe -gt [double]$s.latN / 2) { 'wejscie' } else { 'reflex' })   # v33: wejscie = od myszy / klawiatury do obrazu (bez Reflexa)
         real = $(if ([double]$s.realN -ge 100 -and [double]$s.real -gt 0) { [int][Math]::Round([double]$s.real) } else { $null })   # v13: prawdziwe klatki
         # v16: przycięcia w samej grze (okna z działającym generatorem – bez killcamów, odradzania, lobby); null = starszy pomiar
         p50g = $(if ($null -ne $s.p50g -and [double]$s.sekG -gt 0) { [int]$s.p50g } else { $null })
@@ -1503,7 +1922,7 @@ function Get-StatyZCsv([string]$Path) {
         $d0 = Get-DataZPliku (Split-Path $Path -Leaf); if (-not $d0) { $d0 = (Get-Item $Path).CreationTime }
         $lines = [IO.File]::ReadAllLines($Path)
         $s = @{ n = 0; inOk = 0; inSum = 0.0; inMax = 0; gwOk = 0; gwSum = 0.0; outages = 0; outSec = 0.0; spikes = 0; first = $null; last = $null
-                gN = 0; tSum = 0.0; tMax = 0; wSum = 0.0; wMax = 0; cSum = 0.0; uSum = 0.0; full = 0; pwr = 0; therm = 0
+                gN = 0; tSum = 0.0; tMax = 0; wSum = 0.0; wMax = 0; cSum = 0.0; uSum = 0.0; full = 0; pwr = 0; therm = 0; gtN = 0; gwN = 0; gmN = 0   # v33
                 cN = 0; cTot = 0.0; cMax = 0.0; cHot = 0; cMhz = 0.0 }
         $day = $d0.Date; $prevT = $null; $down = $null
         for ($i = 1; $i -lt $lines.Count; $i++) {
@@ -1524,9 +1943,9 @@ function Get-StatyZCsv([string]$Path) {
                 if ($u -ne $null -and $u -ge 50) {
                     $t = ConvertTo-Liczba $p[3]; $w = ConvertTo-Liczba $p[4]; $c = ConvertTo-Liczba $p[5]
                     $s.gN++; $s.uSum += $u; if ($u -ge 95) { $s.full++ }
-                    if ($t -ne $null -and $t -ge 0) { $s.tSum += $t; if ($t -gt $s.tMax) { $s.tMax = $t } }
-                    if ($w -ne $null -and $w -ge 0) { $s.wSum += $w; if ($w -gt $s.wMax) { $s.wMax = $w } }
-                    if ($c -ne $null -and $c -ge 0) { $s.cSum += $c }
+                    if ($t -ne $null -and $t -ge 0) { $s.tSum += $t; $s.gtN++; if ($t -gt $s.tMax) { $s.tMax = $t } }
+                    if ($w -ne $null -and $w -ge 0) { $s.wSum += $w; $s.gwN++; if ($w -gt $s.wMax) { $s.wMax = $w } }
+                    if ($c -ne $null -and $c -ge 0) { $s.cSum += $c; $s.gmN++ }
                     if ($p[7] -match 'moc') { $s.pwr++ }
                     if ($p[7] -match 'temp') { $s.therm++ }
                     if ($p.Count -ge 11) {
@@ -1548,10 +1967,11 @@ function ConvertTo-HistRow($s, [string]$Wynik, [string]$Plik) {
     if ($s.inOk) { $r.ping_sr = [int]($s.inSum / $s.inOk); $r.ping_maks = [int]$s.inMax }
     if ($s.gwOk) { $r.antena_sr = [int]($s.gwSum / $s.gwOk) }
     if ($s.gN) {
-        $r.gpu_sr_c = [int][Math]::Round($s.tSum / $s.gN); $r.gpu_maks_c = [int]$s.tMax
-        $r.gpu_sr_w = [int][Math]::Round($s.wSum / $s.gN); $r.gpu_maks_w = [int]$s.wMax
-        $r.gpu_sr_mhz = [int][Math]::Round($s.cSum / $s.gN)
-        $r.limit_mocy_proc = [int][Math]::Round(100.0 * $s.pwr / $s.gN); $r.limit_temp_proc = [int][Math]::Round(100.0 * $s.therm / $s.gN)
+        $tn = $(if ($null -ne $s.gtN) { $s.gtN } else { $s.gN }); $wn = $(if ($null -ne $s.gwN) { $s.gwN } else { $s.gN }); $mn = $(if ($null -ne $s.gmN) { $s.gmN } else { $s.gN })   # v33: brak odczytu = puste pole
+        if ($tn) { $r.gpu_sr_c = [int][Math]::Round($s.tSum / $tn); $r.gpu_maks_c = [int]$s.tMax }
+        if ($wn) { $r.gpu_sr_w = [int][Math]::Round($s.wSum / $wn); $r.gpu_maks_w = [int]$s.wMax }
+        if ($mn) { $r.gpu_sr_mhz = [int][Math]::Round($s.cSum / $mn) }
+        if ($wn) { $r.limit_mocy_proc = [int][Math]::Round(100.0 * $s.pwr / $s.gN); $r.limit_temp_proc = [int][Math]::Round(100.0 * $s.therm / $s.gN) }
         $r.gpu_obc_proc = [int][Math]::Round($s.uSum / $s.gN); $r.gpu_pelne_proc = [int][Math]::Round(100.0 * $s.full / $s.gN)
     }
     if ($s.cN) {

@@ -13,6 +13,8 @@
 #      panelu i powiadomień przez krótki zegar akcji) – mniej CPU w spoczynku; gra wykrywana z migawki systemu (Initialize-Migawka,
 #      bez otwierania procesów), Get-Process tylko gdy gra jest; tryb diagnostyczny (Save-BledyCiche co 5 min); porządek w kopiach
 #      zapasowych raz na uruchomienie (5 najnowszych wersji, starsze do archiwum ZIP); tryby testowe piszą do %TEMP%.
+# v14 (04.12.2026, 1.19.0): kafel „Sterownik” z producentem karty (AMD / Intel – wersja z rejestru, Statystyki v33); podgląd karty
+#      AMD / Intel przez Panel v20.
 # v13 (03.12.2026, 1.18.0): Zgłoś problem (menu ikony, Ustawienia → O programie) – formularz na GitHubie z diagnostyką
 #      (Get-DiagnostykaZgloszenia, bez danych osobistych), kopia diagnostyki w schowku; wysyła użytkownik. Uwaga „zrób benchmark po
 #      zmianie” znika od razu po benchmarku (Update-BenchGotowosci – nowy wpis w historii benchmarków), panel po sesji sprawdza gotowość
@@ -771,7 +773,7 @@ function Get-PanelGotowoscModel {
     $nvUw = ($kon -and @($kon.uwagi | Where-Object { $_ -match 'NVIDIA' }).Count)
     $odT = ''; if ($g.sterownikOd) { try { $odT = 'od ' + ([datetime]::ParseExact([string]$g.sterownikOd, 'yyyy-MM-dd HH:mm', $statIc)).ToString('dd.MM') } catch {} }
     $k6 += @{ l = 'Sterownik'; v = $(if ($k -and $k.sterownik) { [string]$k.sterownik } else { '—' }); u = ''; st = $(if ($nowySt -or $nvUw) { 'warn' } else { 'ok' })
-              s = $(if ($nowySt) { 'nowy – shadery ok. 2 min' } elseif ($nvUw) { 'zmienione ustawienie' } else { (@('NVIDIA', $odT) | Where-Object { $_ }) -join ' · ' }) }
+              s = $(if ($nowySt) { 'nowy – shadery ok. 2 min' } elseif ($nvUw) { 'zmienione ustawienie' } else { (@($(if ($k -and $k.producent) { [string]$k.producent } else { 'NVIDIA' }), $odT) | Where-Object { $_ }) -join ' · ' }) }   # v14: producent karty (AMD / Intel)
     # 3. ping
     $sn = if ($k) { $k.siec } else { $null }
     if ($sn -and $null -ne $sn.mediana) {
@@ -1491,7 +1493,7 @@ function Get-PodgladZasobnika {
     if ($g -and $g.legionTryb) { $w += @{ l = 'Legion'; v = $(switch ($g.legionTryb) { 'godmode' { 'tryb własny' } 'performance' { 'wydajność' } 'balance' { 'zrównoważony' } 'quiet' { 'cichy' } default { [string]$g.legionTryb } }); u = $(if ($g.moc) { "· $($g.moc) W" } else { '' }); st = $(if ($g.legionTryb -ne 'godmode') { 'warn' } else { 'ok' }) } }
     $ps = [System.Windows.Forms.SystemInformation]::PowerStatus
     $w += @{ l = 'Zasilanie'; v = $(if ($ps.PowerLineStatus -eq 'Online') { 'zasilacz' } else { 'bateria ' + [int]($ps.BatteryLifePercent * 100) + '%' }); u = ''; st = $(if ($ps.PowerLineStatus -eq 'Online') { 'ok' } else { 'warn' }) }
-    if ($g -and $g.kps -and $g.kps.sterownik) { $w += @{ l = 'Sterownik'; v = [string]$g.kps.sterownik; u = 'NVIDIA'; st = 'ok' } }
+    if ($g -and $g.kps -and $g.kps.sterownik) { $w += @{ l = 'Sterownik'; v = [string]$g.kps.sterownik; u = $(if ($g.kps.producent) { [string]$g.kps.producent } else { 'NVIDIA' }); st = 'ok' } }   # v14: producent karty
     if ($g -and $g.ostatnia -and $null -ne $g.ostatnia.lim) { $w += @{ l = 'Ostatnia sesja'; v = "$([int]$g.ostatnia.lim)%"; u = ('na ' + (Get-EtykietaCelu)); st = 'ok'; p = [double]$g.ostatnia.lim / 100 }; if ($null -ne $g.ostatnia.lat) { $w += @{ l = 'Opóźnienie PC'; v = (Format-Ms $g.ostatnia.lat); u = 'ms'; st = 'ok' } } }
     $sek += @{ n = 'System'; w = $w }
     return @{ tytul = 'COD Godmode'; stan = $st; stanTekst = $stT; sekcje = $sek; stopka = 'Klik: gotowość do gry · prawy przycisk: menu' }

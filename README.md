@@ -26,7 +26,7 @@ The installer is not code-signed yet, so Windows SmartScreen may warn – choose
 
 - **Tray icon – Ready to play:** game settings vs. your saved template, driver, ping, Windows Update, game update, power; one-click fixes.
 - **Game mode:** launches the game through its platform – Steam, Battle.net or the Xbox app (detected automatically, or choose in Settings → General → Game platform) – pauses OneDrive and other apps you choose for the session, restores everything after the game. A game started directly from its launcher is detected automatically.
-- **Tracker:** FPS, 1% lows, stutters, real frames with frame generation, PC latency (Reflex), time at your FPS cap, GPU, CPU, ping; light and heavy matches.
+- **Tracker:** FPS, 1% lows, stutters, real frames with frame generation, PC latency (Reflex; without Reflex – mouse to display), time at your FPS cap, GPU (NVIDIA, AMD, Intel), CPU, ping; light and heavy matches.
 - **Session report (offline HTML):** sessions, weeks, hour map, driver comparison (A/B), game stability, benchmarks.
 - **Windows notifications** with buttons, and **automatic updates** from this page.
 - **Optional:** Lenovo Legion Toolkit (Legion power mode, fans) and Starlink (dish statistics) – shown only if you have them.
@@ -35,7 +35,7 @@ The installer is not code-signed yet, so Windows SmartScreen may warn – choose
 
 - Windows 10 or 11 (64-bit), PowerShell 5.1 (built in).
 - Call of Duty (Call of Duty HQ) on **Steam**, **Battle.net** or the **Xbox app / PC Game Pass**. The game-update check before playing works with the Steam version only. With Battle.net, if the game doesn't start by itself, click **Play** in Battle.net.
-- Full GPU data (temperature, power, clock, latency) – NVIDIA GPU. Other GPUs: frames and network work.
+- Graphics card: **NVIDIA** – full data (temperature, power, clock; PC latency with Reflex). **AMD and Intel** (since 1.19.0) – load, temperature (if the driver reports it), clock and memory read from Windows, latency from mouse / keyboard to display; no power in watts.
 
 ## Report a problem
 
@@ -54,7 +54,7 @@ Tray icon menu → **Report a problem…** (or Settings → About) opens a [GitH
 
 **Co robi:** ikona przy zegarze z „Gotowością do gry” (ustawienia gry względem wzorca, sterownik, ping, Windows Update, aktualizacja gry, zasilanie, naprawa jednym kliknięciem); tryb gry (start przez Steam, Battle.net albo aplikację Xbox – wykrywane samo albo Ustawienia → Ogólne → Platforma gry; wstrzymanie OneDrive i wybranych programów na czas gry); tracker klatek, przycięć, opóźnienia PC, karty, procesora i pingu; raport sesji HTML offline; powiadomienia Windows z przyciskami; automatyczne aktualizacje. Lenovo Legion Toolkit i Starlink – opcjonalnie, tylko jeśli je masz.
 
-**Wymagania:** Windows 10/11 64-bit; Call of Duty ze **Steama**, z **Battle.net** albo z **aplikacji Xbox / PC Game Pass** (kontrola aktualizacji gry przed grą – tylko Steam; przy Battle.net, gdy gra sama nie ruszy, kliknij **Graj** w Battle.net); pełne dane karty – NVIDIA.
+**Wymagania:** Windows 10/11 64-bit; Call of Duty ze **Steama**, z **Battle.net** albo z **aplikacji Xbox / PC Game Pass** (kontrola aktualizacji gry przed grą – tylko Steam; przy Battle.net, gdy gra sama nie ruszy, kliknij **Graj** w Battle.net); karta: **NVIDIA** – pełne dane; **AMD i Intel** (od 1.19.0) – obciążenie, temperatura (gdy sterownik ją podaje), zegar i pamięć z Windows, opóźnienie od myszy do obrazu, bez mocy w W.
 
 **Zgłoś problem:** menu ikony przy zegarze → **Zgłoś problem…** (albo Ustawienia → O programie) otwiera [formularz na GitHubie](https://github.com/kuchar511-commits/cod-godmode/issues/new?template=problem.yml) z diagnostyką (wersje, Windows, karta, platforma gry, ostatnie zdarzenia gry – bez nazwy użytkownika, ścieżek i nazw sieci). Sprawdzasz i wysyłasz go sam (konto GitHub). Szczególnie przydadzą się zgłoszenia od graczy z **Battle.net** i **aplikacji Xbox**.
 

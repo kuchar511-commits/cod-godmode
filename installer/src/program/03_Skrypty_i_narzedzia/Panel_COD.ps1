@@ -12,6 +12,8 @@
 #      czas na 240 Hz, kształt = lekki / ciężki, najlepszy ▲ i najsłabszy ▼, klik → raport na tym meczu); przyciski z potwierdzeniem
 #      (.potw) i opisem (.opis), dwa rzędy przy długich etykietach. Podgląd po najechaniu znika od razu po zjechaniu z ikony.
 #      Kliknięcie poza panelem (Gotowość, na żywo, koniec) zamyka go.
+# v20 (04.12.2026, 1.19.0): podgląd karty AMD / Intel – odczyt z aktywnego źródła (Read-GpuSurowy: NVML albo Windows), pamięć karty
+#      z Get-VramKarty; bez modułu Statystyki v33 – NVML jak dotąd.
 # v19 (02.12.2026, 1.16.0): język PL / EN – Convert-TrDrzewo po zbudowaniu i każdym odświeżeniu karty oraz podglądu (Jezyk_COD.ps1);
 #      etykieta celu klatek z limitu gry (Get-PanelCel) zamiast stałego „240 Hz”.
 # v18 (01.12.2026, 1.13.0): tagi sesji w panelu końcowym (model .tagi – przełączane jednym kliknięciem).
@@ -1075,8 +1077,8 @@ function New-CodPodgladOkno([string]$RenderTo) {
 # Wiersze sprzętowe do podglądu (wspólne): GPU z NVML (Read-GpuNow, gdy telemetria działa), CPU z GetSystemTimes, RAM, VRAM, ping w tle
 function Get-CodPodgladSprzet {
     $sek = @()
-    $gpu = $null; try { if (Get-Command Start-GpuTelemetry -ErrorAction SilentlyContinue) { if (Start-GpuTelemetry) { $gpu = [CodNvml]::Read() } } } catch {}   # v15: Start-GpuTelemetry nie kompiluje (DLL) i po błędzie czeka 60 s
-    $vr = @(-1, -1); try { $vr = [CodGm.Podglad]::Vram() } catch {}
+    $gpu = $null; try { if (Get-Command Start-GpuTelemetry -ErrorAction SilentlyContinue) { if (Start-GpuTelemetry) { if (Get-Command Read-GpuSurowy -ErrorAction SilentlyContinue) { $gpu = Read-GpuSurowy } else { $gpu = [CodNvml]::Read() } } } } catch {}   # v20: NVML albo Windows (AMD / Intel); v15: Start-GpuTelemetry nie kompiluje (DLL) i po błędzie czeka 60 s
+    $vr = @(-1, -1); try { if (Get-Command Get-VramKarty -ErrorAction SilentlyContinue) { $vr = Get-VramKarty } else { $vr = [CodGm.Podglad]::Vram() } } catch {}   # v20
     $w = @()
     if ($gpu -and $gpu[3] -ge 0) { $w += @{ l = 'Obciążenie'; v = [string][int]$gpu[3]; u = '%'; st = 'ok'; p = $gpu[3] / 100.0 } }
     if ($gpu -and $gpu[0] -ge 0) { $w += @{ l = 'Temperatura'; v = [string][int]$gpu[0]; u = '°C'; st = $(if ($gpu[0] -ge 87) { 'warn' } else { 'ok' }); p = $gpu[0] / 100.0 } }

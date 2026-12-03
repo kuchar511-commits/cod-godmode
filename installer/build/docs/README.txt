@@ -1,4 +1,4 @@
-﻿COD Godmode v1.18.2 (03.12.2026)   (do wersji 1.6.7: COD_goodmode)
+﻿COD Godmode v1.19.0 (04.12.2026)   (do wersji 1.6.7: COD_goodmode)
 Nakładka i tracker trybu gry dla Call of Duty (Call of Duty HQ – MW4 / Warzone: Steam, Battle.net albo aplikacja Xbox / PC Game Pass)
 Autor: Marcin · skrypty: claude-opus-5-5
 
@@ -46,9 +46,9 @@ CO ROBI
   przy Battle.net, gdy gra sama nie ruszy, kliknij Graj w Battle.net): na czas gry wstrzymuje OneDrive, iCloud, Łącze z telefonem
   i programy z listy (tryb_gry_programy.json), a po wyjściu z gry wszystko przywraca.
 • Nakładka (przezroczysta, w stylu Windows 11): start, status na żywo i podsumowanie po meczu z werdyktem.
-• Tracker: klatki (średnia, 1% low, przycięcia), prawdziwe klatki przy generatorze klatek, opóźnienie PC (Reflex),
-  % czasu na limicie 237/240 Hz, karta graficzna (temperatura, moc, zegar – karty NVIDIA), procesor,
-  ping i przerwy łącza.
+• Tracker: klatki (średnia, 1% low, przycięcia), prawdziwe klatki przy generatorze klatek, opóźnienie PC (Reflex;
+  bez Reflexa – od myszy / klawiatury do obrazu), % czasu na limicie 237/240 Hz, karta graficzna (NVIDIA: temperatura,
+  moc, zegar; AMD i Intel: obciążenie, temperatura, zegar, pamięć – z Windows), procesor, ping i przerwy łącza.
 • Raport sesji – strona HTML offline z historią, wykresami, Doradcą i podziałem sesji na mecze; pasek sekcji, poprzednia /
   następna sesja, klik w wiersz sesji, zakres 7 / 30 / 90 dni, sortowanie tabel, eksport CSV, mapa GODZINY (czas gry, ping,
   240 Hz według dnia i godziny) i czytelny układ na telefonie (plik w OneDrive)
@@ -104,8 +104,8 @@ CO ROBI
 WYMAGANIA
 • Windows 10 (1809 lub nowszy) albo Windows 11, Call of Duty HQ ze Steama, z Battle.net albo z aplikacji Xbox (PC Game Pass).
   Kontrola aktualizacji gry i porządek z oknem Steam po grze – tylko w wersji ze Steama.
-• Karta NVIDIA z Reflex – pełne dane (opóźnienie, karta). Na innych kartach klatki i łącze działają,
-  część kafli pokaże „brak odczytu”.
+• Karta NVIDIA – pełne dane (z Reflex także opóźnienie PC). AMD i Intel (od 1.19.0): obciążenie, temperatura (gdy sterownik
+  ją podaje), zegar i pamięć karty z Windows, opóźnienie od myszy / klawiatury do obrazu; bez mocy w W (kafel pokaże „—”).
 • Konto w grupie „Performance Log Users” (pomiar klatek). Instalator dodaje je sam – zapyta o zgodę
   administratora. Potem wyloguj się i zaloguj ponownie (albo uruchom ponownie komputer).
 

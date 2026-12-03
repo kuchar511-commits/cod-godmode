@@ -230,6 +230,10 @@ DOK = {
 'z rdzeniem procesora na 95–100% – zamknij programy w tle': 'with a CPU core at 95–100% – close background apps',
 'brak internetu': 'no internet',
 'Programy': 'Apps',
+# 1.19.0: karty AMD / Intel
+'od myszy do obrazu': 'mouse to display', 'od pada do obrazu': 'controller to display',
+'sterownik AMD': 'AMD driver', 'sterownik Intel': 'Intel driver', 'Sterownik AMD': 'AMD driver', 'Sterownik Intel': 'Intel driver',
+'AMD': 'AMD', 'Intel': 'Intel', 'PEŁNY EKRAN': 'FULL SCREEN',
 }
 WZ = [
  # dni tygodnia + godziny (mapa godzin, raport)
@@ -241,7 +245,7 @@ WZ = [
  (r'^1 mecz$', r'1 match'), (r'^(\d+) (mecze|meczów)$', r'$1 matches'), (r'^Mecz (\d+)$', r'Match $1'), (r'^GRA (\d+)$', r'GAME $1'),
  (r'^(\d+) (sesji|sesje)$', r'$1 sessions'), (r'^1 sesja$', r'1 session'), (r'^(\d+) dni$', r'$1 days'), (r'^(?i)ostatnie (\d+) dni$', r'last $1 days'),
  (r'^aktualizacja gry: (.+)$', r'game update: $1'), (r'^aktualizacja gry (.+)$', r'game update $1'), (r'^sterownik NVIDIA: (.+)$', r'NVIDIA driver: $1'),
- (r'^teraz: (.+)$', r'now: $T1'), (r'(?i)^sterownik NVIDIA (.+)$', r'NVIDIA driver $T1'), (r'(?i)^sterownik (.+)$', r'driver $T1'),
+ (r'^teraz: (.+)$', r'now: $T1'), (r'(?i)^sterownik NVIDIA (.+)$', r'NVIDIA driver $T1'), (r'^sterownik (AMD|Intel): (.+)$', r'$1 driver: $2'), (r'(?i)^sterownik (AMD|Intel) (.+)$', r'$1 driver $T2'), (r'(?i)^sterownik (.+)$', r'driver $T1'),
  (r'^opóźn\. ([\d.,]+) ms$', r'latency $1 ms'), (r'^opóźn\. (.+)$', r'latency $1'), (r'^przerwy łącza: (\d+)$', r'connection drops: $1'), (r'^Przerwy łącza: (.+)$', r'Connection drops: $1'),
  (r'^(\d+) przerwa$', r'$1 drop'), (r'^(\d+) (przerwy|przerw)$', r'$1 drops'), (r'^przerwy (\d+)$', r'drops $1'), (r'^łącznie ([\d.,]+) s$', r'total $1 s'),
  (r'^maks\. (.+)$', r'max. $1'), (r'^śr\. (.+)$', r'avg. $1'), (r'^min ([\d.,]+)$', r'min $1'), (r'^poprz\. (.+)$', r'prev. $1'), (r'^próg (.+)$', r'threshold $1'),
@@ -289,6 +293,7 @@ WZ = [
  (r'^bateria (\d+)%$', r'battery $1%'), (r'^(\d+) Hz$', r'$1 Hz'), (r'^COD Godmode (\d[\d.]*) · zmiany trybu gry działają od następnej sesji$', r'COD Godmode $1 · game mode changes apply from the next session'),
  (r'^sprawdzono (.+)$', r'checked $1'), (r'^sprawdzam…$', r'checking…'), (r'^Call of Duty · (.+) · sprawdzono (.+)$', r'Call of Duty · $1 · checked $2'),
  (r'^Folder: (.+)$', r'Folder: $1'), (r'^czas gry (.+)$', r'play time $1'), (r'^1 różnica – poprawię$', r'1 difference – will fix'), (r'^(\d+) (różnica|różnice|różnic) – poprawię$', r'$1 differences – will fix'),
+ (r'^Karta na limicie ([\d.,]+)% czasu\. (.+)$', r'GPU at limit $1% of the time. $T2'),   # 1.19.0: karta bez temperatury
  (r'^Karta na limicie ([\d.,]+)% czasu \(śr\. (.+), maks\. (.+)\)\. (.+)$', r'GPU at limit $1% of the time (avg. $2, max. $3). $T4'),
  (r'^Stabilnie: (.+) przy tej samej mocy względem początku okresu \((\d+) sesji, ok\. (.+) na każde (.+)\)\.$', r'Stable: $1 at the same power vs the start of the period ($2 sessions, about $3 per $4).'),
  (r'^Pamięć karty \(VRAM\) ≥95% przez (\d+)% gry \(maks\. (.+)\) – obniż jakość tekstur$', r'GPU memory (VRAM) ≥95% for $1% of play (max. $2) – lower texture quality'),

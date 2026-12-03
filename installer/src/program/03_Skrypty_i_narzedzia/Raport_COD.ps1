@@ -126,6 +126,7 @@ function Get-SeriaZCsv([string]$Path, [int]$Max = 1200) {
     return $o
 }
 
+# v30 (04.12.2026, 1.19.0): karty AMD / Intel – sterownik z nazwą producenta (D.karta), puste wartości karty (np. moc w W) pomijane.
 # v29 (02.12.2026, 1.16.0): dla każdego komputera – podpis „CALL OF DUTY // <komputer>” (+ STARLINK tylko z jego danymi), legenda
 #      anteny Starlink tylko z danymi anteny, cel klatek z limitu gry (D.cel) zamiast stałego „240 Hz”.
 # v28 (01.12.2026, 1.13.0): tagi sesji (wybór sesji, TAGI SESJI w TYGODNIE – porównanie), PORÓWNANIE STEROWNIKÓW (A/B) w WERSJE –
@@ -486,7 +487,7 @@ const CELN = (D && D.celN >= 30) ? D.celN : 240;   // v29: cel klatek z limitu g
   const przyczTxt = p => p ? Object.keys(PRZN).filter(k => p[k] > 0).sort((a, b) => ((a === 'bez') - (b === 'bez')) || (p[b] - p[a])).map(k => PRZN[k] + ' ' + p[k]).join(' · ') : '';
   const przyczSuma = mm => { const o = {}; mm.forEach(m => { if (m.przycz) Object.keys(m.przycz).forEach(k => o[k] = (o[k] || 0) + (m.przycz[k] || 0)); }); return Object.keys(o).length ? o : null; };
   // v21: zmiany wersji (sterownik, gra, Windows, grafika) – mecze lekkie / ciężkie przed (ostatnie 20 każdego rodzaju) i po zmianie (do następnej zmiany)
-  const SKN = { sterownik: 'sterownik NVIDIA', gra: 'aktualizacja gry', windows: 'Windows', grafika: 'grafika (wzorzec)' };
+  const SKN = { sterownik: 'sterownik ' + (D.karta || 'NVIDIA'), gra: 'aktualizacja gry', windows: 'Windows', grafika: 'grafika (wzorzec)' };   // v30: producent karty
   const SKK = { sterownik: 'STEROWNIK', gra: 'GRA', windows: 'WINDOWS', grafika: 'GRAFIKA' };
   const wersje = (D.wersje || []).filter(v => v.od != null && v.p).sort((a, b) => a.od - b.od);
   const meczeH = (D.meczeH || []).filter(m => m.t != null && m.lim != null);
@@ -546,7 +547,7 @@ const CELN = (D && D.celN >= 30) ? D.celN : 240;   // v29: cel klatek z limitu g
     { l: 'Sesje · 7 dni', v: nf(s7.length), s: dur(min7) + ' gry' },
     { l: 'Ping internet · 7 dni', v: nf(p7), u: 'ms', s: a7 != null ? 'antena Starlink ' + nf(a7) + ' ms' : 'ostatnie 7 dni', vc: p7 != null && p7 > 45 ? 'var(--warn)' : null },
     { l: 'Przerwy łącza · 30 dni', v: nf(prz30), s: 'łącznie ' + nf(sum(s30, s => s.przerwyS)) + ' s · skoki >150 ms: ' + nf(sum(s30, s => s.skoki)), kc: prz30 ? 'var(--warn)' : 'var(--ok)', vc: prz30 ? 'var(--warn)' : 'var(--ok)' },
-    { l: 'GPU · ostatnia sesja', v: lastG ? nf(lastG.gT) : '—', u: lastG ? '°C' : '', s: lastG ? 'maks. ' + nf(lastG.gTMax) + ' °C · ' + nf(lastG.gW) + ' W · limit ' + nf(lastG.limMoc) + '%' : 'zapis danych GPU od 6.11.2026', kc: 'var(--temp)' },
+    { l: 'GPU · ostatnia sesja', v: lastG ? nf(lastG.gT) : '—', u: lastG ? '°C' : '', s: lastG ? ['maks. ' + nf(lastG.gTMax) + ' °C', lastG.gW != null ? nf(lastG.gW) + ' W' : null, lastG.limMoc != null ? 'limit ' + nf(lastG.limMoc) + '%' : null].filter(x => x).join(' · ') : 'zapis danych GPU od 6.11.2026', kc: 'var(--temp)' },
     { l: 'Ostatni benchmark', v: lb ? (lb.fg ? nf(lb.fg) + ' / ' + nf(lb.fps) : nf(lb.fps)) : '—', u: lb ? 'fps' : '', s: lb ? '1% low ' + nf(lb.low1) + (lb.dL != null && !lb.wzorzec ? ' · ' + sgn(lb.dL) + (lb.poprz ? ' vs poprzedni (ten sam render)' : ' vs wzorzec') : (lb.wzorzec ? ' · wzorzec' : '')) : 'brak', kc: 'var(--low)', vc: lb && lb.dL != null && lb.dL < -2 ? 'var(--warn)' : null },
     { l: 'Czas gry · 30 dni', v: nf(min30 / 60, 1), u: 'h', s: s30.length + ' ' + plural(s30.length, 'sesja', 'sesje', 'sesji') }
   ];
@@ -633,7 +634,7 @@ const CELN = (D && D.celN >= 30) ? D.celN : 240;   // v29: cel klatek z limitu g
     else if (s.ping != null && s.ping > 45) r.push({ w: 70, s: 'warn', t: `ping średnio ${s.ping} ms – powyżej 45 ms.` });
     else if (s.skoki >= 3) r.push({ w: 50, s: 'warn', t: `${s.skoki} skoki pingu powyżej 150 ms.` });
     const naLim = s.fLimP != null && s.fLimP >= 50;   // gra stoi na limicie FPS – wtedy ani CPU, ani karta nie ograniczają
-    if (s.gFull != null && s.gFull >= 20) r.push({ w: 80, s: 'warn', t: `karta na limicie ${s.gFull}% czasu (śr. ${s.gT} °C, maks. ${s.gTMax} °C).` });
+    if (s.gFull != null && s.gFull >= 20) r.push({ w: 80, s: 'warn', t: `karta na limicie ${s.gFull}% czasu${s.gT != null ? ` (śr. ${s.gT} °C, maks. ${s.gTMax} °C)` : ''}.` });
     else if (s.gU != null && s.gU < 75 && (s.gFull || 0) < 5 && s.fLim && s.fLimP != null && s.fLimP < 50) r.push({ w: 55, s: 'info', t: `procesor ogranicza klatki: karta średnio ${s.gU}%, a gra tylko ${s.fLimP}% meczu przy limicie ${s.fLim} FPS${s.fReal != null ? ' (prawdziwe klatki ' + s.fReal + ')' : ''} – typowe dla pełnego lobby Warzone; grafika nic tu nie zmieni.` });   // v15
     else if (s.gU != null && s.gU < 75 && (s.gFull || 0) < 5 && !naLim) r.push({ w: 30, s: 'info', t: `karta ma zapas (średnio ${s.gU}%, na limicie ${s.gFull || 0}% czasu) – można podnieść jakość obrazu.` });
     if (s.cHot != null && s.gU != null && s.cHot >= 30 && s.gU < 85 && !naLim) r.push({ w: 60, s: 'warn', t: `procesor ogranicza klatki: rdzeń ≥90% przez ${s.cHot}% czasu, karta średnio ${s.gU}%.` });
@@ -1199,7 +1200,8 @@ try {
     $celE = '240 Hz'; try { $celE = [string](Get-EtykietaCelu) } catch {}
     $celN = 0; try { $celN = [int](Get-FpsLimit) } catch {}
     $jzR = 'pl'; $trR = $null; try { $jzR = [string](Get-JezykApp); $trR = Get-TrDaneJs } catch {}   # v29: język
-    $dane = @{ jezyk = $jzR; tr = $trR; komputer = $kompN; starlink = $maSl; cel = $celE; celN = $celN; wygenerowano = (Get-Date).ToString('dd.MM.yyyy HH:mm'); sesje = $sesje; serie = $serie; bench = $bench; wzorzec = $wz; mecze = $mecze; wersje = $wersje; meczeH = $meczeH; awarie = $awarie; tagi = $tagi }
+    $kartaR = 'NVIDIA'; try { $kartaR = [string](Get-ProducentKarty) } catch {}   # v30
+    $dane = @{ karta = $kartaR; jezyk = $jzR; tr = $trR; komputer = $kompN; starlink = $maSl; cel = $celE; celN = $celN; wygenerowano = (Get-Date).ToString('dd.MM.yyyy HH:mm'); sesje = $sesje; serie = $serie; bench = $bench; wzorzec = $wz; mecze = $mecze; wersje = $wersje; meczeH = $meczeH; awarie = $awarie; tagi = $tagi }
     $sb = New-Object System.Text.StringBuilder 262144
     Add-Js $sb $dane
 
