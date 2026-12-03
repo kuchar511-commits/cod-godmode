@@ -2210,6 +2210,206 @@ $script:TrDaneEN = @'
 [
 "Formularz na GitHubie ma już diagnostykę (bez danych osobistych) – opisz, co się stało, i wyślij. Diagnostyka jest też w schowku.",
 "The GitHub form already contains the diagnostics (no personal data) – describe what happened and send it. The diagnostics are also in your clipboard."
+],
+[
+"wszystko sprawdzone",
+"all checked"
+],
+[
+"Ustawienia zgodne",
+"Settings match"
+],
+[
+"inny tryb",
+"another mode"
+],
+[
+"brak odpowiedzi",
+"no response"
+],
+[
+"nie uruchomiona",
+"not started"
+],
+[
+"Ustawienia po sesji",
+"Settings after session"
+],
+[
+"Gra po awarii",
+"Game after crash"
+],
+[
+"Poprzednia sesja",
+"Previous session"
+],
+[
+"Ustaw ostatni benchmark jako wzorzec",
+"Set last benchmark as reference"
+],
+[
+"Jak Alt+F4 – bez przechodzenia przez menu gry",
+"Like Alt+F4 – without going through the game menu"
+],
+[
+"Uruchamianie",
+"Starting"
+],
+[
+"Pomiar po starcie gry",
+"Measuring after the game starts"
+],
+[
+"Brak aktywnej",
+"None active"
+],
+[
+"Zamknij",
+"Close"
+],
+[
+"Brak sesji",
+"No session"
+],
+[
+"brak wzorca",
+"no template"
+],
+[
+"Brak wzorca",
+"No template"
+],
+[
+"wszystko w normie",
+"all normal"
+],
+[
+"gra zaktualizowana",
+"game updated"
+],
+[
+"zmienione ustawienia",
+"changed settings"
+],
+[
+"zmienione ustawienie",
+"changed setting"
+],
+[
+"Awarie gry",
+"Game crashes"
+],
+[
+"Ustawienie NVIDIA",
+"NVIDIA setting"
+],
+[
+"Bateria",
+"Battery"
+],
+[
+"bateria",
+"battery"
+],
+[
+"Tryb gry Windows",
+"Windows Game Mode"
+],
+[
+"tryb gry Windows",
+"Windows Game Mode"
+],
+[
+"Pomiar klatek",
+"Frame measurement"
+],
+[
+"Nowa wersja na GitHubie.",
+"New version on GitHub."
+],
+[
+"brak odpowiedzi GitHuba",
+"no response from GitHub"
+],
+[
+"brak wyniku",
+"no result"
+],
+[
+"pobrany plik nie istnieje",
+"the downloaded file does not exist"
+],
+[
+"brak adresu pliku w wydaniu",
+"no file address in the release"
+],
+[
+"Otwiera pobieranie w Steam",
+"Opens downloads in Steam"
+],
+[
+"Otwiera Panel sterowania NVIDIA",
+"Opens the NVIDIA Control Panel"
+],
+[
+"otwarte",
+"opened"
+],
+[
+"Otwarte",
+"Opened"
+],
+[
+"ustawione",
+"set"
+],
+[
+"COD Godmode – uruchamiam…",
+"COD Godmode – starting…"
+],
+[
+"sprawdzam…",
+"checking…"
+],
+[
+"Czas sesji",
+"Session time"
+],
+[
+"GPU w sesji",
+"GPU in session"
+],
+[
+"CPU w sesji",
+"CPU in session"
+],
+[
+"inny limit FPS",
+"different FPS cap"
+],
+[
+"trwa przerwa",
+"drop in progress"
+],
+[
+"zapisano",
+"saved"
+],
+[
+"stan wzorca",
+"template state"
+],
+[
+"z rdzeniem procesora na 95–100% – zamknij programy w tle",
+"with a CPU core at 95–100% – close background apps"
+],
+[
+"brak internetu",
+"no internet"
+],
+[
+"Programy",
+"Apps"
 ]
 ],
 "wz": [
@@ -2840,6 +3040,14 @@ $script:TrDaneEN = @'
 [
 "^(\\s*)na (\\d+ (?:Hz|FPS))$",
 "$1at $2"
+],
+[
+"^LIMIT (\\d+)% CZASU$",
+"LIMIT $1% OF TIME"
+],
+[
+"^limit (\\d+)% czasu$",
+"limit $1% of time"
 ]
 ],
 "fr": [

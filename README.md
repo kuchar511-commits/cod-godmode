@@ -1,9 +1,20 @@
 # COD Godmode
 
-**EN** · Game mode, overlay and performance tracker for Call of Duty (Call of Duty HQ – Modern Warfare / Warzone on **Steam, Battle.net or the Xbox app / PC Game Pass**) on Windows. Interface in **English** and **Polish**.
-**PL** · Tryb gry, nakładka i tracker wydajności dla Call of Duty (Call of Duty HQ ze **Steama, z Battle.net albo z aplikacji Xbox / PC Game Pass**) na Windows. Interfejs **po polsku** i **po angielsku**. *Opis po polsku niżej.*
+**One click before you play – the full story after.** Free game mode, overlay and performance tracker for Call of Duty on PC (Call of Duty HQ – Modern Warfare / Warzone / Black Ops) on **Steam, Battle.net or the Xbox app / PC Game Pass**. Interface in English and Polish.
 
-<p align="center"><img src="docs/panel_gotowosc.png" width="380" alt="Ready to play panel"> <img src="docs/panel_koniec.png" width="380" alt="Session ended panel"></p>
+<p align="center"><img src="docs/demo.gif" width="430" alt="COD Godmode: ready check, session start, live stats, session summary"></p>
+
+<p align="center"><b><a href="https://github.com/kuchar511-commits/cod-godmode/releases/latest">Download COD_Godmode_Setup.exe</a></b> · free · open source (MIT) · Windows 10/11</p>
+
+- **Before you play** – one panel checks what costs you frames or ping: game settings vs. your saved template, GPU driver, ping and packet loss, Windows Update, downloads in the background, power. One-click fixes.
+- **Play** – pauses OneDrive and the apps you choose, launches the game through its launcher, restores everything when you quit.
+- **During the game** – hover the tray icon for live GPU / CPU / ping; connection drops are logged with time.
+- **After the game** – time at your FPS cap, real FPS with frame generation, 1% lows, stutters, PC latency (Reflex), a verdict for every match and an offline HTML report.
+- **Stays out of the game** – nothing is injected and the game process is never opened; frames are measured by Intel PresentMon from Windows events (use at your own risk).
+
+**PL** · Tryb gry, nakładka i tracker wydajności dla Call of Duty na PC (Steam, Battle.net, aplikacja Xbox / PC Game Pass) – jedno kliknięcie przed grą, pełne podsumowanie po niej. Interfejs po polsku i po angielsku. *Opis po polsku niżej.*
+
+<p align="center"><img src="docs/panel_gotowosc.png" width="300" alt="Ready to play panel"> <img src="docs/panel_live.png" width="300" alt="Live panel"> <img src="docs/podglad.png" width="260" alt="Tray icon preview"></p>
 
 ## Download
 
