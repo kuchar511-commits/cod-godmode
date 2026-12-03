@@ -4,7 +4,7 @@
 
 <p align="center"><img src="docs/demo.gif" width="430" alt="COD Godmode: ready check, session start, live stats, session summary"></p>
 
-<p align="center"><b><a href="https://github.com/kuchar511-commits/cod-godmode/releases/latest">Download COD_Godmode_Setup.exe</a></b> · free · open source (MIT) · Windows 10/11</p>
+<p align="center"><b><a href="https://github.com/kuchar511-commits/cod-godmode/releases/latest">Download COD_Godmode_Setup.exe</a></b> · free · open source (MIT) · Windows 10/11 · <a href="https://kuchar511-commits.github.io/cod-godmode/">Website &amp; FAQ</a></p>
 
 - **Before you play** – one panel checks what costs you frames or ping: game settings vs. your saved template, GPU driver, ping and packet loss, Windows Update, downloads in the background, power. One-click fixes.
 - **Play** – pauses OneDrive and the apps you choose, launches the game through its launcher, restores everything when you quit.
@@ -18,7 +18,7 @@
 
 ## Download
 
-Latest installer: **[Releases → COD_Godmode_Setup.exe](https://github.com/kuchar511-commits/cod-godmode/releases/latest)**
+Latest installer: **[Releases → COD_Godmode_Setup.exe](https://github.com/kuchar511-commits/cod-godmode/releases/latest)** · website with FAQ: **[kuchar511-commits.github.io/cod-godmode](https://kuchar511-commits.github.io/cod-godmode/)**
 
 The installer is not code-signed yet, so Windows SmartScreen may warn – choose **More info → Run anyway**. The SHA-256 of each file is on the release page. No administrator rights are needed (except one prompt for frame measurement – PresentMon). New versions are offered automatically with an **Install** button.
 
@@ -50,7 +50,7 @@ Tray icon menu → **Report a problem…** (or Settings → About) opens a [GitH
 
 ## Po polsku
 
-**Pobieranie:** [Releases → COD_Godmode_Setup.exe](https://github.com/kuchar511-commits/cod-godmode/releases/latest). Instalator nie jest jeszcze podpisany cyfrowo – przy ostrzeżeniu SmartScreen wybierz **Więcej informacji → Uruchom mimo to**. Instalacja bez uprawnień administratora (poza jednorazową zgodą na pomiar klatek). Kolejne wersje program proponuje sam – przycisk **Zainstaluj**.
+**Pobieranie:** [Releases → COD_Godmode_Setup.exe](https://github.com/kuchar511-commits/cod-godmode/releases/latest). Instalator nie jest jeszcze podpisany cyfrowo – przy ostrzeżeniu SmartScreen wybierz **Więcej informacji → Uruchom mimo to**. Instalacja bez uprawnień administratora (poza jednorazową zgodą na pomiar klatek). Kolejne wersje program proponuje sam – przycisk **Zainstaluj**. Strona po polsku z FAQ: [kuchar511-commits.github.io/cod-godmode/pl](https://kuchar511-commits.github.io/cod-godmode/pl/).
 
 **Co robi:** ikona przy zegarze z „Gotowością do gry” (ustawienia gry względem wzorca, sterownik, ping, Windows Update, aktualizacja gry, zasilanie, naprawa jednym kliknięciem); tryb gry (start przez Steam, Battle.net albo aplikację Xbox – wykrywane samo albo Ustawienia → Ogólne → Platforma gry; wstrzymanie OneDrive i wybranych programów na czas gry); tracker klatek, przycięć, opóźnienia PC, karty, procesora i pingu; raport sesji HTML offline; powiadomienia Windows z przyciskami; automatyczne aktualizacje. Lenovo Legion Toolkit i Starlink – opcjonalnie, tylko jeśli je masz.
 
