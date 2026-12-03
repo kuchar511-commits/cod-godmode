@@ -15,6 +15,7 @@
 # v25 (29.11.2026, 1.10.0): Get-RaportSkok – raport otwarty od razu na meczu / sekcji (plik przejściowy z przekierowaniem,
 #      bo Windows gubi #kotwicę przy otwieraniu pliku); Start-Raport -Kotwica. 1.10.1: VRAM w statystykach GPU (vMax, vTot, v95Pct),
 #      „brak zdarzeń w dzienniku” jako szum diagnostyki.
+# v33.1 (04.12.2026, 1.19.1): zegar karty z D3DKMT tylko do maksimum karty (+5%) – Intel zintegrowana w spoczynku podawała 8550 MHz.
 # v33 (04.12.2026, 1.19.0): karty AMD i Intel – bez sterownika NVIDIA (brak nvml.dll albo NVML nie startuje) odczyt karty z Windows
 #      (CodGpuWin: wybór karty przez DXGI, obciążenie i pamięć z liczników „GPU Engine” / „GPU Adapter Memory”, temperatura i zegar
 #      z D3DKMT – jak w Menedżerze zadań); brakujące wartości (moc w W, powody obniżenia zegara) = null, nie 0. Get-KartaGlowna –
@@ -660,7 +661,8 @@ public static class CodGpuWin
                 {
                     bool u; NODE_PERFDATA nd = new NODE_PERFDATA(); nd.NodeOrdinal = (uint)Math.Max(0, wezel);
                     nd = Zapytaj(KMTQAITYPE_NODEPERFDATA, nd, out u);
-                    if (u && nd.Frequency > 0) r[2] = Math.Round(nd.Frequency / 1000000.0);
+                    ulong mxF = Math.Max(nd.MaxFrequency, nd.MaxFrequencyOC);   // 1.19.1: zegar ponad maksimum karty (Intel zintegrowana w spoczynku: 8550 przy maks. 1900 MHz) – pomijany
+                    if (u && nd.Frequency > 0 && nd.Frequency < 6000000000UL && (mxF == 0 || nd.Frequency <= mxF + mxF / 20)) r[2] = Math.Round(nd.Frequency / 1000000.0);
                 }
                 catch { }
             }
