@@ -54,7 +54,8 @@ Tray icon menu → **Report a problem…** (or Settings → About) opens a [GitH
 - **Program:** PowerShell scripts in [`installer/src/program/03_Skrypty_i_narzedzia`](installer/src/program/03_Skrypty_i_narzedzia) – plain text, nothing compiled or obfuscated.
 - **Installer:** NSIS script [`installer/build/COD_Godmode.nsi`](installer/build/COD_Godmode.nsi); translations generated from [`installer/build/jezyk`](installer/build/jezyk).
 - **Build:** GitHub Actions ([Build installer](.github/workflows/build.yml)) builds the installer from this repository on every push. Third-party tools are downloaded from their upstream releases and verified by SHA-256: [PresentMon](https://github.com/GameTechDev/PresentMon) 2.6.0 (Intel, MIT) and [grpcurl](https://github.com/fullstorydev/grpcurl) 1.9.4 (FullStory, MIT).
-- **PL:** cały kod programu (skrypty PowerShell) i instalatora (NSIS) jest w tym repozytorium; GitHub Actions buduje z niego instalator.
+- **Releases:** since 1.18.1 the installer attached to each [release](https://github.com/kuchar511-commits/cod-godmode/releases) is the one built by GitHub Actions from this repository – the release notes link the build run and give the SHA-256.
+- **PL:** cały kod programu (skrypty PowerShell) i instalatora (NSIS) jest w tym repozytorium; od 1.18.1 instalator w wydaniach jest budowany przez GitHub Actions z tego kodu (w opisie wydania: link do budowania i SHA-256).
 
 ## Code signing policy
 
