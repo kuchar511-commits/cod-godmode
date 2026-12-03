@@ -1,0 +1,1215 @@
+﻿# Raport_COD.ps1 – raport sesji trybu gry: lokalna strona w stylu MW4 (łącze, GPU, historia sesji, benchmarki), offline.
+# Uruchamiany z menu w zasobniku („Raport sesji”) i automatycznie po każdej sesji.
+# Wynik: 07_Call_of_Duty_MW4\Raport_sesji_COD.html. Autor: claude-opus-5-5, 6.11.2026 (v6), 7.11.2026 (v7: Doradca; v8: klatki, procesor w tle)
+
+param([switch]$Otworz, [string]$Kotwica)   # v26: -Kotwica 'm=<plik łącza>&nr=<mecz>' albo 's-tyg' – raport otwarty od razu w tym miejscu
+
+try { [System.Diagnostics.Process]::GetCurrentProcess().PriorityClass = 'BelowNormal' } catch {}
+$utf8 = New-Object System.Text.UTF8Encoding($false)
+$log = Join-Path $PSScriptRoot 'Graj_COD.log'
+function Log($t) { try { [IO.File]::AppendAllText($log, ('{0:yyyy-MM-dd HH:mm:ss}  {1}' -f (Get-Date), $t) + "`r`n", $utf8) } catch {} }
+. (Join-Path $PSScriptRoot 'Statystyki_COD.ps1')
+
+try { Initialize-HistoriaSesji $log } catch {}
+try { Initialize-HistoriaBench } catch {}
+
+# --- JSON (własny, szybki; bez ConvertTo-Json, które w PowerShell 5.1 jest wolne przy dużych tablicach) ---
+function Get-JsStr([string]$s) { '"' + $s.Replace('\', '\\').Replace('"', '\"').Replace("`r", '\r').Replace("`n", '\n').Replace("`t", '\t').Replace('<', '<') + '"' }
+function Add-Js($sb, $v) {
+    if ($null -eq $v) { [void]$sb.Append('null'); return }
+    if ($v -is [string]) { [void]$sb.Append((Get-JsStr $v)); return }
+    if ($v -is [bool]) { [void]$sb.Append($(if ($v) { 'true' } else { 'false' })); return }
+    if ($v -is [ValueType]) { [void]$sb.Append(([double]$v).ToString('R', $statIc)); return }
+    if ($v -is [System.Collections.IDictionary]) {
+        [void]$sb.Append('{'); $first = $true
+        foreach ($k in $v.Keys) { if (-not $first) { [void]$sb.Append(',') }; $first = $false; [void]$sb.Append((Get-JsStr ([string]$k))).Append(':'); Add-Js $sb $v[$k] }
+        [void]$sb.Append('}'); return
+    }
+    if ($v -is [System.Collections.IEnumerable]) {
+        [void]$sb.Append('['); $first = $true
+        foreach ($x in $v) {
+            if (-not $first) { [void]$sb.Append(',') }; $first = $false
+            if ($null -eq $x) { [void]$sb.Append('null') }
+            elseif ($x -is [ValueType] -and -not ($x -is [bool])) { [void]$sb.Append(([double]$x).ToString('R', $statIc)) }
+            else { Add-Js $sb $x }
+        }
+        [void]$sb.Append(']'); return
+    }
+    [void]$sb.Append((Get-JsStr ([string]$v)))
+}
+
+function ConvertTo-SesjaJs($r) {
+    @{ data = [string]$r.data; start = [string]$r.start; koniec = [string]$r.koniec; min = (ConvertTo-Liczba $r.minuty); gra = [string]$r.gra; wynik = [string]$r.wynik
+       ping = (ConvertTo-Liczba $r.ping_sr); pingMax = (ConvertTo-Liczba $r.ping_maks); ant = (ConvertTo-Liczba $r.antena_sr)
+       przerwy = (ConvertTo-Liczba $r.przerwy); przerwyS = (ConvertTo-Liczba $r.przerwy_s); skoki = (ConvertTo-Liczba $r.skoki)
+       gT = (ConvertTo-Liczba $r.gpu_sr_c); gTMax = (ConvertTo-Liczba $r.gpu_maks_c); gW = (ConvertTo-Liczba $r.gpu_sr_w); gWMax = (ConvertTo-Liczba $r.gpu_maks_w)
+       gMhz = (ConvertTo-Liczba $r.gpu_sr_mhz); limMoc = (ConvertTo-Liczba $r.limit_mocy_proc); limTemp = (ConvertTo-Liczba $r.limit_temp_proc); gU = (ConvertTo-Liczba $r.gpu_obc_proc); gFull = (ConvertTo-Liczba $r.gpu_pelne_proc)
+       cT = (ConvertTo-Liczba $r.cpu_sr_proc); cM = (ConvertTo-Liczba $r.cpu_rdzen_proc); cHot = (ConvertTo-Liczba $r.cpu_rdzen90_proc); cMhz = (ConvertTo-Liczba $r.cpu_p_mhz)
+       bench = [string]$r.benchmark; plik = [string]$r.plik_lacza
+       fps = (ConvertTo-Liczba $r.fps_sr); fLow = (ConvertTo-Liczba $r.fps_low1); fLow01 = (ConvertTo-Liczba $r.fps_low01); p25 = (ConvertTo-Liczba $r.przyc25); p50 = (ConvertTo-Liczba $r.przyc50)
+       p50g = (ConvertTo-Liczba $r.przyc50_gra); graMin = (ConvertTo-Liczba $r.gra_min); cPr = (ConvertTo-Liczba $r.cpu_praca_mhz); cLim = (ConvertTo-Liczba $r.cpu_limit_proc)   # v18: przycięcia w samej grze, zegar pracujących rdzeni P, limit CPU
+       p50m = (ConvertTo-Liczba $r.przyc50_mecze); mMin = (ConvertTo-Liczba $r.mecze_min)   # v20: przycięcia w meczach (historia v18)
+       fLim = (ConvertTo-Liczba $r.fps_limit); fLimP = (ConvertTo-Liczba $r.fps_limit_proc); tlo = [string]$r.cpu_tlo
+       lat = (ConvertTo-Liczba $r.opozn_sr); lat99 = (ConvertTo-Liczba $r.opozn_99); fReal = (ConvertTo-Liczba $r.fps_prawdz) }   # v11: opóźnienie PC (Reflex) w meczu
+}
+
+# Przebieg sesji z pomiarów łącza (co 5 s), zagęszczony do maks. $Max punktów: ping = maksimum w przedziale (skoki zostają widoczne)
+function Get-SeriaZCsv([string]$Path, [int]$Max = 1200) {
+    $d0 = Get-DataZPliku (Split-Path $Path -Leaf); if (-not $d0) { return $null }
+    $lines = [IO.File]::ReadAllLines($Path)
+    $lT  = New-Object System.Collections.Generic.List[double]
+    $lP  = New-Object System.Collections.Generic.List[object]; $lA  = New-Object System.Collections.Generic.List[object]
+    $lGT = New-Object System.Collections.Generic.List[object]; $lGW = New-Object System.Collections.Generic.List[object]
+    $lGC = New-Object System.Collections.Generic.List[object]; $lLM = New-Object System.Collections.Generic.List[int]
+    $lGU = New-Object System.Collections.Generic.List[object]; $lCT = New-Object System.Collections.Generic.List[object]; $lCM = New-Object System.Collections.Generic.List[object]
+    $lFP = New-Object System.Collections.Generic.List[object]; $lFL = New-Object System.Collections.Generic.List[object]; $lFH = New-Object System.Collections.Generic.List[object]
+    $lLT = New-Object System.Collections.Generic.List[object]; $lRF = New-Object System.Collections.Generic.List[object]   # v13: opóźnienie, prawdziwe klatki
+    $day = $d0.Date; $prevT = $null
+    for ($i = 1; $i -lt $lines.Count; $i++) {
+        $kol = $lines[$i].Split(';'); if ($kol.Count -lt 3) { continue }
+        $czas = [TimeSpan]::Zero; if (-not [TimeSpan]::TryParse($kol[0], [ref]$czas)) { continue }
+        if ($null -ne $prevT -and $czas -lt $prevT) { $day = $day.AddDays(1) }
+        $prevT = $czas
+        $lT.Add([double]([DateTimeOffset]($day + $czas)).ToUnixTimeMilliseconds())
+        $lP.Add((ConvertTo-Liczba $kol[2])); $lA.Add((ConvertTo-Liczba $kol[1]))
+        $vT = $null; $vW = $null; $vC = $null; $flagi = 0
+        if ($kol.Count -ge 8) {
+            $vT = ConvertTo-Liczba $kol[3]; $vW = ConvertTo-Liczba $kol[4]; $vC = ConvertTo-Liczba $kol[5]
+            if ($null -ne $vT -and $vT -lt 0) { $vT = $null }; if ($null -ne $vW -and $vW -lt 0) { $vW = $null }; if ($null -ne $vC -and $vC -lt 0) { $vC = $null }
+            if ($kol[7] -match 'moc') { $flagi = $flagi -bor 1 }; if ($kol[7] -match 'temp') { $flagi = $flagi -bor 2 }
+        }
+        $lGT.Add($vT); $lGW.Add($vW); $lGC.Add($vC); $lLM.Add($flagi)
+        $lGU.Add($(if ($kol.Count -ge 8) { ConvertTo-Liczba $kol[6] } else { $null }))
+        $lCT.Add($(if ($kol.Count -ge 11) { ConvertTo-Liczba $kol[8] } else { $null })); $lCM.Add($(if ($kol.Count -ge 11) { ConvertTo-Liczba $kol[9] } else { $null }))
+        $lFP.Add($(if ($kol.Count -ge 15) { ConvertTo-Liczba $kol[12] } else { $null })); $lFL.Add($(if ($kol.Count -ge 15) { ConvertTo-Liczba $kol[13] } else { $null })); $lFH.Add($(if ($kol.Count -ge 15) { ConvertTo-Liczba $kol[14] } else { $null }))   # v8: klatki
+        $lLT.Add($(if ($kol.Count -ge 16) { ConvertTo-Liczba $kol[15] } else { $null })); $lRF.Add($(if ($kol.Count -ge 17) { ConvertTo-Liczba $kol[16] } else { $null }))   # v13
+    }
+    $n = $lT.Count; if ($n -eq 0) { return $null }
+    $k = [Math]::Max(1, [int][Math]::Ceiling($n / [double]$Max))
+    $o = @{ t = New-Object System.Collections.ArrayList; p = New-Object System.Collections.ArrayList; a = New-Object System.Collections.ArrayList
+            o = New-Object System.Collections.ArrayList; gt = New-Object System.Collections.ArrayList; gw = New-Object System.Collections.ArrayList
+            gc = New-Object System.Collections.ArrayList; lim = New-Object System.Collections.ArrayList
+            gu = New-Object System.Collections.ArrayList; ct = New-Object System.Collections.ArrayList; cm = New-Object System.Collections.ArrayList
+            fp = New-Object System.Collections.ArrayList; fl = New-Object System.Collections.ArrayList; fh = New-Object System.Collections.ArrayList
+            lt = New-Object System.Collections.ArrayList; rf = New-Object System.Collections.ArrayList }
+    for ($i = 0; $i -lt $n; $i += $k) {
+        $j2 = [Math]::Min($n, $i + $k)
+        $mP = $null; $mA = $null; $brak = 0; $sT = 0.0; $nT = 0; $sW = 0.0; $nW = 0; $sC = 0.0; $nC = 0; $fl = 0
+        $sGU = 0.0; $nGU = 0; $sCT = 0.0; $nCT = 0; $sCM = 0.0; $nCM = 0; $sFP = 0.0; $nFP = 0; $mFL = $null; $sFH = 0; $nFH = 0; $sLT = 0.0; $nLT = 0; $sRF = 0.0; $nRF = 0
+        for ($j = $i; $j -lt $j2; $j++) {
+            $v = $lP[$j]; if ($null -eq $v) { $brak = 1 } elseif ($null -eq $mP -or $v -gt $mP) { $mP = $v }
+            $v = $lA[$j]; if ($null -ne $v -and ($null -eq $mA -or $v -gt $mA)) { $mA = $v }
+            $v = $lGT[$j]; if ($null -ne $v) { $sT += $v; $nT++ }
+            $v = $lGW[$j]; if ($null -ne $v) { $sW += $v; $nW++ }
+            $v = $lGC[$j]; if ($null -ne $v) { $sC += $v; $nC++ }
+            $fl = $fl -bor $lLM[$j]
+            $v = $lGU[$j]; if ($null -ne $v) { $sGU += $v; $nGU++ }
+            $v = $lCT[$j]; if ($null -ne $v) { $sCT += $v; $nCT++ }
+            $v = $lCM[$j]; if ($null -ne $v) { $sCM += $v; $nCM++ }
+            $v = $lFP[$j]; if ($null -ne $v -and $v -gt 0) { $sFP += $v; $nFP++ }
+            $v = $lFL[$j]; if ($null -ne $v -and $v -gt 0 -and ($null -eq $mFL -or $v -lt $mFL)) { $mFL = $v }
+            $v = $lFH[$j]; if ($null -ne $v) { $sFH += $v; $nFH++ }
+            $v = $lLT[$j]; if ($null -ne $v -and $v -gt 0) { $sLT += $v; $nLT++ }
+            $v = $lRF[$j]; if ($null -ne $v -and $v -gt 0) { $sRF += $v; $nRF++ }
+        }
+        [void]$o.t.Add($lT[$i]); [void]$o.p.Add($mP); [void]$o.a.Add($mA); [void]$o.o.Add($brak)
+        [void]$o.gt.Add($(if ($nT) { [Math]::Round($sT / $nT, 1) } else { $null }))
+        [void]$o.gw.Add($(if ($nW) { [Math]::Round($sW / $nW) } else { $null }))
+        [void]$o.gc.Add($(if ($nC) { [Math]::Round($sC / $nC) } else { $null }))
+        [void]$o.lim.Add($fl)
+        [void]$o.gu.Add($(if ($nGU) { [Math]::Round($sGU / $nGU) } else { $null }))
+        [void]$o.ct.Add($(if ($nCT) { [Math]::Round($sCT / $nCT) } else { $null }))
+        [void]$o.cm.Add($(if ($nCM) { [Math]::Round($sCM / $nCM) } else { $null }))
+        [void]$o.fp.Add($(if ($nFP) { [Math]::Round($sFP / $nFP) } else { $null })); [void]$o.fl.Add($mFL); [void]$o.fh.Add($(if ($nFH) { $sFH } else { $null }))
+        [void]$o.lt.Add($(if ($nLT) { [Math]::Round($sLT / $nLT, 1) } else { $null })); [void]$o.rf.Add($(if ($nRF) { [Math]::Round($sRF / $nRF) } else { $null }))
+    }
+    return $o
+}
+
+# v29 (02.12.2026, 1.16.0): dla każdego komputera – podpis „CALL OF DUTY // <komputer>” (+ STARLINK tylko z jego danymi), legenda
+#      anteny Starlink tylko z danymi anteny, cel klatek z limitu gry (D.cel) zamiast stałego „240 Hz”.
+# v28 (01.12.2026, 1.13.0): tagi sesji (wybór sesji, TAGI SESJI w TYGODNIE – porównanie), PORÓWNANIE STEROWNIKÓW (A/B) w WERSJE –
+#      mecze lekkie / ciężkie na wersję: 240 Hz i opóźnienie, różnica względem poprzedniej wersji (test Welcha: pewna / przypadek).
+# v27 (01.12.2026, 1.12.0): STABILNOŚĆ GRY (sekcja WERSJE, #s-stab) – awarie gry na wersję sterownika: w meczu / przy wyjściu /
+#      nieznane (starsze z dziennika trybu gry), na 10 h gry; dane: historia_awarii.csv + Graj_COD.log.
+# v26 (29.11.2026, 1.10.0): skok do meczu i sekcji – #m=<plik łącza>&nr=<mecz> wybiera sesję, podświetla mecz w tabeli MECZE
+#      W SESJI i przewija do niego; #s-… przewija do sekcji po narysowaniu wykresów (panel końcowy, powiadomienie tygodnia).
+#      Termika karty w czasie (TYGODNIE): temperatura GPU sprowadzona do tej samej mocy (regresja temperatura ~ moc z sesji
+#      ≥20 min, 90 dni) – wzrost o 4 °C względem początku = sygnał: kurz, pasta albo podkładka.
+# v25 (29.11.2026, 1.9.0): raport interaktywny – pasek sekcji (przewija i podświetla bieżącą), poprzednia / następna sesja, klik w wiersz
+#      sesji otwiera ją na górze, zakres 7 / 30 / 90 dni, sortowanie każdej tabeli (klik w nagłówek), eksport tabel do CSV, nowa sekcja
+#      GODZINY (mapa dzień tygodnia × godzina: czas gry, ping, 240 Hz w meczach + najlepsze godziny), układ na telefon, ikona bez tła.
+# v24 (29.11.2026, 1.8.1): sesja z jednym odcinkiem (np. sam benchmark) psuła raport – PowerShell rozwijał jednoelementową listę odcinków
+#      w pojedynczy obiekt, a JS oczekiwał tablicy („filter is not a function”). Teraz zawsze tablica (PS: @(), JS: lista()).
+# v23 (29.11.2026): złoty akcent i ikona COD Godmode (pocisk) w nagłówku i na karcie przeglądarki; sekcja TYGODNIE (8 ostatnich tygodni:
+#      czas gry, 240 Hz w meczach lekkich / ciężkich, opóźnienie, przycięcia w meczach, ping – zmiana względem poprzedniego tygodnia);
+#      w ZMIANACH WERSJI kolumna BENCHMARK (pierwszy po zmianie vs ostatni przed, ta sama mapa, render i limit).
+# v22 (29.11.2026): nowa nazwa – COD Godmode (tytuł, nagłówek, stopka).
+# v21 (28.11.2026): przyczyny przycięć w meczu (zbieżność z pingiem, utratą Starlink, kartą 95–100%, limitem mocy, rdzeniem CPU 95%);
+#      sekcja ZMIANY WERSJI (historia_wersji.csv) – mecze lekkie / ciężkie przed i po zmianie, znaczniki na wykresach i w tabeli sesji.
+# v20 (28.11.2026): przycięcia tylko w meczach – suma okien z generatorem w odcinkach „mecz” (p50g, sekG); karta PRZYCIĘCIA W MECZACH,
+#      Doradca z progiem 25/h liczonym w meczach, w tabeli meczów przycięcia z samej gry. Starsze sesje (bez podziału) – jak dotąd.
+# v19 (28.11.2026): mecze lekkie / ciężkie – karta ≥95% przez ≥30% gry w meczu (gu95) = ciężki; kolumna TYP w tabeli meczów
+# v18 (27.11.2026): przycięcia w samej grze (historia przyc50_gra / gra_min, próg 25/h), CPU: zegar pracujących rdzeni P i limit wydajności
+# v17 (14.11.2026): Starlink – sekundy z logi_lacza\starlink_*.csv (para do lacze_*.csv): czas (ms) i utrata pakietów (0–1)
+function Get-StarlinkSekundy([string]$LaczePath) {
+    $sp = $LaczePath -replace 'lacze_(\d{8}_\d{4})\.csv$', 'starlink_$1.csv'
+    if ($sp -eq $LaczePath -or -not (Test-Path $sp)) { return $null }
+    $d0 = Get-DataZPliku (Split-Path $LaczePath -Leaf); if (-not $d0) { return $null }
+    $tL = New-Object System.Collections.Generic.List[double]; $dL = New-Object System.Collections.Generic.List[double]
+    $day = $d0.Date; $prevT = $null
+    foreach ($ln in [IO.File]::ReadAllLines($sp) | Select-Object -Skip 1) {
+        $k = $ln.Split(';'); if ($k.Count -lt 2) { continue }
+        $cz = [TimeSpan]::Zero; if (-not [TimeSpan]::TryParse($k[0], [ref]$cz)) { continue }
+        if ($null -ne $prevT -and $cz -lt $prevT) { $day = $day.AddDays(1) }; $prevT = $cz
+        $v = ConvertTo-Liczba $k[1]; if ($null -eq $v) { continue }
+        $tL.Add([double]([DateTimeOffset]($day + $cz)).ToUnixTimeMilliseconds()); $dL.Add([double]$v)
+    }
+    if (-not $tL.Count) { return $null }
+    return @{ t = $tL; d = $dL }
+}
+# Utrata Starlink w punktach wykresu (maks. w przedziale punktu, %), żeby nałożyć ją na ping i przycięcia
+function Add-StarlinkDoSerii($Z, $Sl) {
+    if (-not $Z -or -not $Sl) { return }
+    $n = $Z.t.Count; $arr = New-Object System.Collections.ArrayList; $j = 0; $m = $Sl.t.Count; $jest = $false
+    for ($i = 0; $i -lt $n; $i++) {
+        $od = [double]$Z.t[$i]; $do = if ($i + 1 -lt $n) { [double]$Z.t[$i + 1] } else { $od + 5000 }
+        while ($j -lt $m -and $Sl.t[$j] -lt $od) { $j++ }
+        $mx = $null; $jj = $j
+        while ($jj -lt $m -and $Sl.t[$jj] -lt $do) { $v = $Sl.d[$jj]; if ($null -eq $mx -or $v -gt $mx) { $mx = $v }; $jj++ }
+        if ($null -ne $mx) { $mx = [Math]::Round(100 * $mx, 1); $jest = $true }
+        [void]$arr.Add($mx)
+    }
+    if ($jest) { $Z.sl = $arr }
+}
+# v17: mecze w sesji – podział po ekranach ładowania (≥10 s: brak klatek, opóźnienie >80 ms albo karta <20%), odcinki ≥2 min.
+# Typ: „mecz” gdy generator działał w większości okien, „lobby / oczekiwanie” gdy przeważały okna bez generatora (lobby, lot, oglądanie drużyny).
+function Get-MeczeZCsv([string]$Path, $Limit, $Sl) {
+    $d0 = Get-DataZPliku (Split-Path $Path -Leaf); if (-not $d0) { return $null }
+    $lim = if ($Limit -and $Limit -ge 30) { [double]$Limit } else { 237.0 }
+    $w = New-Object System.Collections.Generic.List[object]
+    $day = $d0.Date; $prevT = $null
+    foreach ($ln in [IO.File]::ReadAllLines($Path) | Select-Object -Skip 1) {
+        $k = $ln.Split(';'); if ($k.Count -lt 17) { continue }
+        $cz = [TimeSpan]::Zero; if (-not [TimeSpan]::TryParse($k[0], [ref]$cz)) { continue }
+        if ($null -ne $prevT -and $cz -lt $prevT) { $day = $day.AddDays(1) }; $prevT = $cz
+        $w.Add([pscustomobject]@{ t = [double]([DateTimeOffset]($day + $cz)).ToUnixTimeMilliseconds(); ping = (ConvertTo-Liczba $k[2]); gt = (ConvertTo-Liczba $k[3]); gu = (ConvertTo-Liczba $k[6])
+                                  fps = (ConvertTo-Liczba $k[12]); p50 = (ConvertTo-Liczba $k[14]); lat = (ConvertTo-Liczba $k[15]); real = (ConvertTo-Liczba $k[16])
+                                  gl = [string]$k[7]; cm = (ConvertTo-Liczba $k[9]) })   # v21: limit karty (moc / temp), najbardziej obciążony rdzeń CPU
+    }
+    $n = $w.Count; if ($n -lt 24) { return $null }
+    # v21: progi zbieżności przycięć – skok pingu jak w trybie gry (> maks(100, 2 × średnia sesji) albo brak odpowiedzi), sekundy z utratą Starlink
+    $pS = 0.0; $pN = 0; foreach ($x in $w) { if ($null -ne $x.ping) { $pS += $x.ping; $pN++ } }
+    $pingProg = [Math]::Max(100, 2 * $(if ($pN) { $pS / $pN } else { 30 }))
+    $slSet = $null
+    if ($Sl) { $slSet = New-Object 'System.Collections.Generic.HashSet[long]'; for ($q = 0; $q -lt $Sl.t.Count; $q++) { if ($Sl.d[$q] -gt 0) { [void]$slSet.Add([long][Math]::Floor($Sl.t[$q] / 1000)) } } }
+    $zly = New-Object bool[] $n
+    for ($i = 0; $i -lt $n; $i++) { $x = $w[$i]; $zly[$i] = ($null -eq $x.fps -or $x.fps -le 0 -or ($null -ne $x.lat -and $x.lat -gt 80) -or ($null -ne $x.gu -and $x.gu -lt 20)) }
+    # granica = co najmniej 2 złe okna z rzędu
+    $odc = New-Object System.Collections.Generic.List[object]; $st = -1; $i = 0
+    while ($i -lt $n) {
+        if (-not $zly[$i]) { if ($st -lt 0) { $st = $i }; $i++; continue }
+        $j = $i; while ($j -lt $n -and $zly[$j]) { $j++ }
+        if (($j - $i) -ge 2 -or $j -ge $n) { if ($st -ge 0) { $odc.Add(@($st, ($i - 1))); $st = -1 } }
+        $i = $j
+    }
+    if ($st -ge 0) { $odc.Add(@($st, ($n - 1))) }
+    # v17.1: odcinek bez ekranu ładowania między lobby / oglądaniem a grą – odcinamy początek i koniec, gdzie ≥60% okien jest bez generatora (co ~1 min, min. 2 min)
+    $bezFg = New-Object bool[] $n
+    for ($i = 0; $i -lt $n; $i++) { $x = $w[$i]; $bezFg[$i] = (-not $zly[$i] -and $null -ne $x.real -and $x.real -gt 0 -and $null -ne $x.fps -and $x.fps -lt 1.5 * $x.real) }
+    $udzial = { param($od, $do) $c = 0; $o = 0; for ($q = $od; $q -le $do; $q++) { if (-not $zly[$q]) { $c++; if ($bezFg[$q]) { $o++ } } }; if ($c -ge 6) { $o / [double]$c } else { 1.0 } }
+    $odc2 = New-Object System.Collections.Generic.List[object]
+    foreach ($o in $odc) {
+        $a = $o[0]; $b = $o[1]; $k = $a; $m = $b
+        while (($k + 11) -le $b -and (& $udzial $k ($k + 11)) -ge 0.6) { $k += 12 }
+        while (($m - 11) -ge $k -and (& $udzial ($m - 11) $m) -ge 0.6) { $m -= 12 }
+        if (($k - $a) -ge 24 -and $k -le $b) { $odc2.Add(@($a, ($k - 1))) } else { $k = $a }
+        $koniec = $null; if (($b - $m) -ge 24 -and $m -ge $k) { $koniec = @(($m + 1), $b) } else { $m = $b }
+        if ($m -ge $k) { $odc2.Add(@($k, $m)) }
+        if ($koniec) { $odc2.Add($koniec) }
+    }
+    $odc = $odc2
+    $wyn = New-Object System.Collections.ArrayList; $nr = 0
+    foreach ($o in $odc) {
+        $a = $o[0]; $b = $o[1]; $ol = New-Object System.Collections.Generic.List[object]; for ($i = $a; $i -le $b; $i++) { if (-not $zly[$i]) { $ol.Add($w[$i]) } }
+        if ($ol.Count -lt 24) { continue }
+        $okna = $ol.ToArray()
+        $fg = @($okna | Where-Object { $null -ne $_.real -and $_.real -gt 0 -and $_.fps -ge 1.5 * $_.real })
+        $typ = if ($fg.Count -ge 0.5 * $okna.Count) { 'mecz' } else { 'lobby' }
+        # v26.1: „240 Hz” liczone jak w Klatki_COD (v15): poza okna, w których generator nie działa (ekran < 1,8 × prawdziwe) – zgodne z wynikiem sesji
+        $cel = @($okna | Where-Object { -not ($null -ne $_.real -and $_.real -gt 0 -and $null -ne $_.fps -and $_.fps -lt 1.8 * $_.real) })
+        if ($typ -eq 'mecz') { $nr++ }
+        $sr = { param($l, $p) $v = @($l | ForEach-Object { $_.$p } | Where-Object { $null -ne $_ }); if ($v.Count) { [Math]::Round(($v | Measure-Object -Average).Average, 1) } else { $null } }
+        $mx = { param($l, $p) $v = @($l | ForEach-Object { $_.$p } | Where-Object { $null -ne $_ }); if ($v.Count) { ($v | Measure-Object -Maximum).Maximum } else { $null } }
+        $latOk = @($okna | Where-Object { $null -ne $_.lat -and $_.lat -gt 0 -and $_.lat -le 80 })
+        $p50 = 0; foreach ($x in $okna) { if ($x.p50) { $p50 += $x.p50 } }
+        $p50gS = 0; foreach ($x in $cel) { if ($x.p50) { $p50gS += $x.p50 } }   # v20: tylko okna z działającym generatorem (jak „w grze” w Klatki_COD)
+        $prz = [ordered]@{ gpu = 0; moc = 0; cpu = 0; ping = 0; sl = 0; bez = 0 }   # v21: z czym zbiegały się przycięcia w samej grze (jedno przycięcie może mieć kilka przyczyn)
+        foreach ($x in $cel) {
+            if (-not $x.p50) { continue }
+            $ile = [int]$x.p50; $jest = $false
+            if ($null -ne $x.gu -and $x.gu -ge 95) { $prz.gpu += $ile; $jest = $true }
+            if ($x.gl -eq 'moc') { $prz.moc += $ile; $jest = $true }
+            if ($null -ne $x.cm -and $x.cm -ge 95) { $prz.cpu += $ile; $jest = $true }
+            if ($null -eq $x.ping -or $x.ping -gt $pingProg) { $prz.ping += $ile; $jest = $true }
+            if ($slSet) { $s0 = [long][Math]::Floor($x.t / 1000); for ($q = 0; $q -lt 5; $q++) { if ($slSet.Contains($s0 - $q)) { $prz.sl += $ile; $jest = $true; break } } }
+            if (-not $jest) { $prz.bez += $ile }
+        }
+        $od = $w[$a].t; $do = $w[$b].t + 5000; $minut = ($do - $od) / 60000.0
+        $slU = $null; $slS = $null
+        if ($Sl) { $s1 = 0.0; $c1 = 0; $s2 = 0; for ($q = 0; $q -lt $Sl.t.Count; $q++) { $tq = $Sl.t[$q]; if ($tq -ge $od -and $tq -lt $do) { $s1 += $Sl.d[$q]; $c1++; if ($Sl.d[$q] -gt 0) { $s2++ } } }; if ($c1) { $slU = [Math]::Round(100 * $s1 / $c1, 2); $slS = $s2 } }
+        [void]$wyn.Add(@{ nr = $(if ($typ -eq 'mecz') { $nr } else { $null }); typ = $typ; 'od' = $od; 'do' = $do; min = [Math]::Round($minut, 1)
+            fps = (& $sr $fg 'fps'); real = (& $sr $okna 'real'); lim = $(if ($cel.Count) { [Math]::Round(100.0 * @($cel | Where-Object { $_.fps -ge 0.93 * $lim }).Count / $cel.Count) } else { $null })
+            lat = (& $sr $latOk 'lat'); p50 = $p50; p50h = $(if ($minut -gt 0) { [Math]::Round($p50 * 60 / $minut, 1) } else { $null })
+            gtMax = (& $mx $okna 'gt'); gu = (& $sr $okna 'gu'); ping = (& $sr $okna 'ping'); pingMax = (& $mx $okna 'ping'); slU = $slU; slS = $slS
+            gu95 = $(if ($cel.Count) { [Math]::Round(100.0 * @($cel | Where-Object { $null -ne $_.gu -and $_.gu -ge 95 }).Count / $cel.Count) } else { $null })   # v19
+            p50g = $p50gS; sekG = 5 * $cel.Count; przycz = $prz })   # v20, v21
+    }
+    return $wyn
+}
+# v17: historia_starlink.csv – podsumowania Starlink po sesjach, klucz: plik_lacza
+function Get-StarlinkHistoria {
+    $mapa = @{}; $p = Join-Path $PSScriptRoot 'historia_starlink.csv'
+    if (Test-Path $p) {
+        foreach ($r in @(Import-Csv $p -Delimiter ';' -Encoding UTF8)) {
+            if (-not $r.plik_lacza) { continue }
+            $mapa[[string]$r.plik_lacza] = @{ sek = (ConvertTo-Liczba $r.sekundy); utr = (ConvertTo-Liczba $r.utrata_proc); sekU = (ConvertTo-Liczba $r.sek_utrata); sekB = (ConvertTo-Liczba $r.sek_bez_lacza)
+                prz = (ConvertTo-Liczba $r.przerwy); przS = (ConvertTo-Liczba $r.przerwy_s); przycz = [string]$r.przyczyny; op50 = (ConvertTo-Liczba $r.opozn_p50); op95 = (ConvertTo-Liczba $r.opozn_p95)
+                zasl = (ConvertTo-Liczba $r.przeszkody_proc); al = [string]$r.alarmy }
+        }
+    }
+    return $mapa
+}
+
+$szablon = @'
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>COD Godmode · raport sesji</title>
+<link rel="icon" type="image/png" href="__IKONA__">
+<style>
+:root{--bg:#0A0B0D;--panel:#111317;--panel2:#14171B;--line:#23272E;--grid:#1B1F25;--text:#ECEEF1;--dim:#8A9099;--dim2:#5B616A;
+--acc:#E3B341;--ok:#2EE66B;--warn:#FFC400;--crit:#FF3B30;--ping:#FFC400;--ant:#7E8691;--temp:#FF7A45;--pow:#4FC3F7;--low:#4FC3F7;--gpuu:#4FC3F7;--cpum:#B39DFF;--cput:#7E8691;--fps:#2EE66B;--lat:#FF6FB5;--real:#E6E6E6;--fpsl:#4FC3F7;--sl:#FF8A3D}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 "Segoe UI",system-ui,sans-serif}
+body{background-image:repeating-linear-gradient(0deg,rgba(255,255,255,.016) 0 1px,transparent 1px 3px)}
+.wrap{max-width:1480px;margin:0 auto;padding:30px 24px 40px}
+.bh{font-family:Bahnschrift,"DIN Alternate","Segoe UI",sans-serif}
+header{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;border-left:4px solid var(--acc);padding:2px 0 2px 16px;margin-bottom:24px}
+h1{margin:0;font:700 31px/1.05 Bahnschrift,"Segoe UI",sans-serif;letter-spacing:.07em}
+h1 span{color:var(--acc)}
+.hl{display:flex;align-items:center;gap:16px}
+.logo{width:58px;height:58px;flex:none;filter:drop-shadow(0 6px 14px rgba(0,0,0,.6))}
+nav.tabs{position:sticky;top:0;z-index:20;display:flex;gap:4px;overflow-x:auto;margin:0 -24px 18px;padding:10px 24px;background:rgba(10,11,13,.86);backdrop-filter:blur(10px);border-bottom:1px solid var(--line);scrollbar-width:none}
+nav.tabs a{flex:none;color:var(--dim);text-decoration:none;font:600 12px Bahnschrift,"Segoe UI",sans-serif;letter-spacing:.13em;text-transform:uppercase;padding:7px 12px;border-radius:4px}
+nav.tabs a:hover{color:var(--text);background:rgba(255,255,255,.05)}
+nav.tabs a.on{color:var(--acc);background:rgba(227,179,65,.1)}
+section{scroll-margin-top:64px}
+.ctl{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.btn{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:4px;padding:6px 10px;font:600 12px Bahnschrift,"Segoe UI",sans-serif;letter-spacing:.05em;cursor:pointer}
+.btn:hover{border-color:var(--acc);color:var(--acc)}
+.btn:disabled{opacity:.35;cursor:default;border-color:var(--line);color:var(--text)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:4px;overflow:hidden}
+.seg button{background:var(--panel2);color:var(--dim);border:0;border-right:1px solid var(--line);padding:6px 11px;font:600 12px Bahnschrift,"Segoe UI",sans-serif;cursor:pointer}
+.seg button:last-child{border-right:0}
+.seg button.on{background:rgba(227,179,65,.14);color:var(--acc)}
+th.s{cursor:pointer;user-select:none}
+th.s:hover{color:var(--text)}
+th.s.asc::after{content:" ▲";color:var(--acc)}th.s.desc::after{content:" ▼";color:var(--acc)}
+tr.klik{cursor:pointer}tr.klik:hover td{background:rgba(227,179,65,.06)}
+tr.akt td{background:rgba(227,179,65,.09)}
+.csv{margin-left:8px}
+.hm{display:grid;grid-template-columns:44px repeat(24,minmax(0,1fr));gap:3px;margin-top:12px;font:11px Bahnschrift,"Segoe UI",sans-serif}
+.hm .hd{color:var(--dim2);text-align:center}
+.hm .dz{color:var(--dim);display:flex;align-items:center;font-weight:600;letter-spacing:.06em}
+.hm .c{height:24px;border-radius:3px;background:rgba(255,255,255,.035);position:relative}
+.hm .c:hover{outline:1px solid var(--acc)}
+.leg{display:flex;align-items:center;gap:8px;color:var(--dim);font-size:12px;margin-top:10px}
+.leg i{display:inline-block;width:120px;height:8px;border-radius:2px}
+.wnio{margin-top:12px;color:#D7D9DE;font-size:13.5px}
+.tag.now{border-color:rgba(79,195,247,.6);color:var(--low)}
+.wk{display:inline-block;min-width:16px;font-size:11px;margin-left:5px}
+.sub{color:var(--dim);font:600 12.5px Bahnschrift,"Segoe UI",sans-serif;letter-spacing:.16em;margin-top:8px}
+.chip{display:inline-flex;align-items:center;gap:9px;border:1px solid rgba(227,179,65,.5);background:rgba(227,179,65,.07);color:var(--acc);padding:7px 13px;font:700 12px Bahnschrift,"Segoe UI",sans-serif;letter-spacing:.13em;border-radius:4px}
+.chip i{width:8px;height:8px;border-radius:50%;background:var(--acc);animation:pulse 1.3s ease-in-out infinite alternate}
+@keyframes pulse{from{opacity:1}to{opacity:.3}}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:12px;margin-bottom:20px}
+.kpi{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:14px 16px 13px;overflow:hidden}
+.kpi::before{content:"";position:absolute;left:0;top:0;bottom:0;width:2px;background:var(--kc,var(--acc));opacity:.9}
+.kpi::after{content:"";position:absolute;right:7px;top:7px;width:9px;height:9px;border-top:1px solid var(--dim2);border-right:1px solid var(--dim2)}
+.kpi .l{color:var(--dim);font:600 11px Bahnschrift,"Segoe UI",sans-serif;letter-spacing:.15em;text-transform:uppercase}
+.kpi .v{font:700 31px/1 Bahnschrift,"Segoe UI",sans-serif;margin-top:9px;color:var(--vc,var(--text))}
+.kpi .v small{font-size:15px;color:var(--dim);font-weight:600;margin-left:5px}
+.kpi .s{color:var(--dim);font-size:12.5px;margin-top:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+section{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:16px 18px 18px;margin-bottom:18px}
+.sh{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+h2{margin:0;font:700 15px Bahnschrift,"Segoe UI",sans-serif;letter-spacing:.17em;display:flex;align-items:center;gap:10px}
+h2::before{content:"";width:3px;height:16px;background:var(--acc)}
+.note{color:var(--dim);font-size:12.5px}
+select{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:4px;padding:7px 10px;font:600 13px Bahnschrift,"Segoe UI",sans-serif;letter-spacing:.03em;max-width:100%}
+select:focus{outline:1px solid var(--acc)}
+.stats{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.st{background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:5px 10px;color:var(--dim);font:600 11px Bahnschrift,"Segoe UI",sans-serif;letter-spacing:.1em}
+.st b{color:var(--text);font-size:13.5px;letter-spacing:.02em;margin-left:6px}
+.st b.w{color:var(--warn)}.st b.o{color:var(--ok)}
+.rada{display:flex;gap:12px;align-items:baseline;border:1px solid var(--rc,var(--line));background:var(--rb,transparent);border-radius:6px;padding:10px 14px;margin:0 0 12px;font-size:13.5px;line-height:1.55;color:#D7D9DE}
+.rada b{color:var(--rc);font:700 11px Bahnschrift,"Segoe UI",sans-serif;letter-spacing:.13em;white-space:nowrap}
+.rada.ok{--rc:rgba(46,230,107,.75);--rb:rgba(46,230,107,.06)}.rada.info{--rc:rgba(79,195,247,.8);--rb:rgba(79,195,247,.06)}.rada.warn{--rc:rgba(255,196,0,.8);--rb:rgba(255,196,0,.06)}.rada.crit{--rc:rgba(255,59,48,.85);--rb:rgba(255,59,48,.07)}
+.rada[hidden]{display:none}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}
+@media (max-width:920px){.g2{grid-template-columns:1fr}}
+.chart{background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:10px 10px 4px}
+.ct{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;color:var(--dim);font:600 11px Bahnschrift,"Segoe UI",sans-serif;letter-spacing:.14em;margin:0 4px 4px}
+.lg{display:flex;gap:14px;flex-wrap:wrap}
+.lg i{display:inline-block;width:12px;height:3px;margin-right:6px;vertical-align:middle;border-radius:1px}
+.lg i.b{height:9px;width:9px;border-radius:2px}
+.cv{position:relative}
+svg{display:block}
+.gl{stroke:var(--grid);stroke-width:1}
+.yl{fill:var(--dim2);font:11px Bahnschrift,"Segoe UI",sans-serif;text-anchor:end}
+.xl{fill:var(--dim2);font:11px Bahnschrift,"Segoe UI",sans-serif;text-anchor:middle}
+.rl{font:600 10.5px Bahnschrift,"Segoe UI",sans-serif;text-anchor:end;letter-spacing:.06em}
+.hx{stroke:rgba(255,255,255,.35);stroke-width:1;stroke-dasharray:3 3}
+.tip{position:absolute;pointer-events:none;background:rgba(9,10,12,.95);border:1px solid #2C3139;border-radius:4px;padding:7px 10px;font:12px "Segoe UI",sans-serif;white-space:nowrap;display:none;z-index:3;box-shadow:0 6px 20px rgba(0,0,0,.45)}
+.tip .tt{color:var(--acc);font:700 11px Bahnschrift,"Segoe UI",sans-serif;letter-spacing:.1em;margin-bottom:4px}
+.tip i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:6px}
+.tip b{font-family:Bahnschrift,"Segoe UI",sans-serif}
+.empty{color:var(--dim2);padding:30px 10px;text-align:center;font-size:13px}
+.scroll{overflow-x:auto;margin-top:14px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{color:var(--dim);font:600 10.5px Bahnschrift,"Segoe UI",sans-serif;letter-spacing:.13em;text-align:right;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:7px 10px;border-bottom:1px solid var(--grid);text-align:right;font-family:Bahnschrift,"Segoe UI",sans-serif;white-space:nowrap}
+th.l,td.l{text-align:left}
+tbody tr:hover td{background:rgba(255,255,255,.025)}
+tr.ref td{background:rgba(227,179,65,.06)}
+.o{color:var(--ok)}.w{color:var(--warn)}.c{color:var(--crit)}.d{color:var(--dim)}
+.tag{display:inline-block;border:1px solid rgba(227,179,65,.55);color:var(--acc);font:700 9.5px Bahnschrift,"Segoe UI",sans-serif;letter-spacing:.12em;padding:1px 6px;border-radius:3px;margin-left:7px;vertical-align:1px}
+.tag.live{border-color:rgba(46,230,107,.6);color:var(--ok)}
+footer{color:var(--dim2);font-size:12px;text-align:center;margin-top:22px;letter-spacing:.03em}
+@media (max-width:640px){.wrap{padding:16px 12px 28px}nav.tabs{margin:0 -12px 14px;padding:8px 12px}h1{font-size:22px}.sub{font-size:11px;letter-spacing:.1em}
+ .kpis{grid-template-columns:1fr 1fr;gap:8px}.kpi{padding:10px 12px}.kpi .v{font-size:23px}.kpi .s{white-space:normal}section{padding:12px 10px 14px}
+ .logo{width:44px;height:44px}.hm{grid-template-columns:30px repeat(24,minmax(0,1fr));gap:2px}.hm .hd{font-size:9px}.hm .c{height:18px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="hl"><img class="logo" src="__IKONA__" alt=""><div><h1>COD GODMODE <span>·</span> RAPORT SESJI</h1><div class="sub" id="podpisRap">CALL OF DUTY</div></div></div>
+    <div class="chip"><i></i><span id="gen"></span></div>
+  </header>
+  <nav class="tabs" id="nav"><a href="#s-sesja" class="on">Sesja</a><a href="#s-dni">Dni</a><a href="#s-tyg">Tygodnie</a><a href="#s-godz">Godziny</a><a href="#s-wer">Wersje</a><a href="#s-bench">Benchmarki</a></nav>
+  <div class="kpis" id="kpis"></div>
+
+  <section id="s-sesja">
+    <div class="sh"><h2>SESJA</h2><div class="ctl"><button class="btn" id="prev" title="Starsza sesja">‹ starsza</button><select id="sel" aria-label="Wybór sesji"></select><button class="btn" id="next" title="Nowsza sesja">nowsza ›</button></div></div>
+    <div class="stats" id="sst"></div>
+    <div class="rada" id="rada" hidden></div>
+    <div class="chart"><div class="ct"><span>ŁĄCZE · PING (MS)</span><span class="lg"><span><i style="background:var(--ping)"></i>INTERNET</span><span class="slOnly"><i style="background:var(--ant)"></i>ANTENA STARLINK</span><span><i class="b" style="background:rgba(255,59,48,.55)"></i>PRZERWA</span><span class="slOnly"><i class="b" style="background:var(--sl);height:4px"></i>UTRATA PAKIETÓW STARLINK (PASEK U DOŁU)</span></span></div><div class="cv" id="cPing"></div></div>
+    <div class="g2">
+      <div class="chart"><div class="ct"><span>GPU · TEMPERATURA (°C)</span><span class="lg"><span><i style="background:var(--temp)"></i>TEMPERATURA</span></span></div><div class="cv" id="cTemp"></div></div>
+      <div class="chart"><div class="ct"><span>GPU · MOC (W)</span><span class="lg"><span><i style="background:var(--pow)"></i>POBÓR</span><span><i class="b" style="background:rgba(255,196,0,.85);height:4px"></i>LIMIT MOCY (PASEK U DOŁU)</span></span></div><div class="cv" id="cPow"></div></div>
+    </div>
+    <div class="chart" style="margin-top:14px"><div class="ct"><span>WĄSKIE GARDŁO · OBCIĄŻENIE GPU vs CPU (%)</span><span class="lg"><span><i style="background:var(--gpuu)"></i>GPU</span><span><i style="background:var(--cpum)"></i>CPU · NAJBARDZIEJ OBCIĄŻONY RDZEŃ</span><span><i style="background:var(--cput)"></i>CPU · CAŁOŚĆ</span></span></div><div class="cv" id="cLoad"></div></div>
+    <div class="chart" style="margin-top:14px"><div class="ct"><span>KLATKI W MECZU · FPS WYŚWIETLANE (CO 5 S)</span><span class="lg"><span><i style="background:var(--fps)"></i>ŚREDNIO</span><span><i style="background:var(--fpsl)"></i>1% LOW</span><span><i class="b" style="background:rgba(255,59,48,.85)"></i>PRZYCIĘCIE ≥50 MS</span></span></div><div class="cv" id="cFps"></div></div>
+    <div class="chart" style="margin-top:14px"><div class="ct"><span>OPÓŹNIENIE PC · OD STEROWANIA DO OBRAZU (MS, CO 5 S)</span><span class="lg"><span><i style="background:var(--lat)"></i>ŚREDNIO W OKNIE 5 S</span></span></div><div class="cv" id="cLat"></div></div>
+    <div class="ct" style="margin:18px 4px 0"><span>MECZE W SESJI · PODZIAŁ PO EKRANACH ŁADOWANIA</span><span><span class="note" id="nMecze"></span><button class="btn csv" data-t="tMecze" data-n="mecze_sesji">CSV</button></span></div>
+    <div class="scroll" style="margin-top:6px"><table id="tMecze"></table></div>
+  </section>
+
+  <section id="s-dni">
+    <div class="sh"><h2 id="h30">OSTATNIE 30 DNI</h2><div class="ctl"><span class="note" id="n30"></span><div class="seg" id="zakres"><button data-d="7">7 DNI</button><button data-d="30" class="on">30 DNI</button><button data-d="90">90 DNI</button></div><button class="btn csv" data-t="tSes" data-n="sesje">CSV</button></div></div>
+    <div class="chart"><div class="ct"><span>CZAS GRY DZIENNIE (H)</span><span class="lg"><span><i class="b" style="background:var(--acc)"></i>GODZINY</span><span><i style="background:var(--low)"></i>PING ŚREDNI (MS)</span></span></div><div class="cv" id="cDays"></div></div>
+    <div class="scroll"><table id="tSes"></table></div>
+  </section>
+
+  <section id="s-tyg">
+    <div class="sh"><h2>TYGODNIE</h2><div class="ctl"><span class="note" id="nTyg"></span><button class="btn csv" data-t="tTyg" data-n="tygodnie">CSV</button></div></div>
+    <div class="chart"><div class="ct"><span>CZAS GRY W TYGODNIU (H) · 240 HZ W MECZACH (%)</span><span class="lg"><span><i class="b" style="background:var(--acc)"></i>GODZINY</span><span><i style="background:var(--ok)"></i>LEKKIE · 240 HZ</span><span><i style="background:var(--low)"></i>CIĘŻKIE · 240 HZ</span></span></div><div class="cv" id="cTyg"></div></div>
+    <div class="scroll"><table id="tTyg"></table></div>
+    <div class="chart" style="margin-top:18px"><div class="ct"><span id="tTermT">TERMIKA KARTY · TEMPERATURA PRZY TEJ SAMEJ MOCY</span><span class="lg"><span><i style="background:var(--temp)"></i>SESJA (°C)</span></span></div><div class="cv" id="cTerm"></div><div class="note" id="nTerm" style="margin:8px 4px 0"></div></div>
+    <div class="ct" style="margin:22px 4px 0"><span>TAGI SESJI · PORÓWNANIE</span><span class="note" id="nTagi"></span></div>
+    <div class="scroll" style="margin-top:6px"><table id="tTagi"></table></div>
+  </section>
+
+  <section id="s-godz">
+    <div class="sh"><h2>GODZINY</h2><div class="ctl"><span class="note" id="nGodz"></span><div class="seg" id="miara"><button data-m="czas" class="on">CZAS GRY</button><button data-m="ping">PING</button><button data-m="lim">240 HZ</button></div></div></div>
+    <div id="hm" class="hm"></div>
+    <div class="leg" id="hmLeg"></div>
+    <div class="wnio" id="hmWn"></div>
+  </section>
+
+  <section id="s-wer">
+    <div class="sh"><h2>ZMIANY WERSJI</h2><div class="ctl"><span class="note" id="nWer"></span><button class="btn csv" data-t="tWer" data-n="zmiany_wersji">CSV</button></div></div>
+    <div class="scroll"><table id="tWer"></table></div>
+    <div id="s-stab" class="ct" style="margin:22px 4px 0;scroll-margin-top:80px"><span>STABILNOŚĆ GRY · AWARIE NA WERSJĘ STEROWNIKA</span><span class="note" id="nStab"></span></div>
+    <div class="scroll" style="margin-top:6px"><table id="tStab"></table></div>
+    <div id="s-ab" class="ct" style="margin:22px 4px 0;scroll-margin-top:80px"><span>PORÓWNANIE STEROWNIKÓW (A/B) · MECZE LEKKIE I CIĘŻKIE</span><span class="note" id="nAB"></span></div>
+    <div class="scroll" style="margin-top:6px"><table id="tAB"></table></div>
+  </section>
+
+  <section id="s-bench">
+    <div class="sh"><h2>BENCHMARKI</h2><div class="ctl"><span class="note" id="nRef"></span><button class="btn csv" data-t="tBench" data-n="benchmarki">CSV</button></div></div>
+    <div class="chart"><div class="ct"><span>FPS PRAWDZIWE · ŚREDNIO I 1% LOW</span><span class="lg"><span><i style="background:var(--acc)"></i>ŚREDNIO</span><span><i style="background:var(--low)"></i>1% LOW</span><span><i class="b" style="background:var(--ok)"></i>WZORZEC</span></span></div><div class="cv" id="cBench"></div></div>
+    <div class="scroll"><table id="tBench"></table></div>
+  </section>
+
+  <footer>Raport generowany automatycznie przez COD Godmode po każdej sesji · dane: historia_sesji.csv, logi_lacza, historia_benchmarkow.csv, historia_starlink.csv, historia_meczow.csv, historia_wersji.csv · claude-opus-5-5</footer>
+</div>
+<script>
+const D = /*__DANE__*/null;
+const CELN = (D && D.celN >= 30) ? D.celN : 240;   // v29: cel klatek z limitu gry (u Marcina 240)
+(function () {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const NS = 'http://www.w3.org/2000/svg';
+  const nf = (v, d = 0) => (v == null || isNaN(v)) ? '—' : Number(v).toLocaleString('pl-PL', { minimumFractionDigits: d, maximumFractionDigits: d });
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const pad = n => String(n).padStart(2, '0');
+  const hhmm = ms => { const d = new Date(ms); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+  const plural = (n, a, b, c) => n === 1 ? a : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14)) ? b : c;
+  const dur = m => m == null ? '—' : (m >= 60 ? Math.floor(m / 60) + ' h ' + pad(Math.round(m % 60)) + ' min' : Math.round(m) + ' min');
+  // v20: przycięcia ≥50 ms tylko w meczach – z podziału na mecze (okna z generatorem), inaczej z historii; null = brak meczów / podziału
+  const lista = x => Array.isArray(x) ? x : (x ? [x] : []);   // v24: pojedynczy odcinek → tablica
+  const przycMecze = s => {
+    const mm = lista((D.mecze || {})[s.plik]).filter(m => m.typ === 'mecz' && m.p50g != null);
+    if (mm.length) { const p = mm.reduce((a, m) => a + m.p50g, 0), sek = mm.reduce((a, m) => a + (m.sekG || 0), 0); return { n: p, min: sek / 60, h: sek >= 60 ? p * 3600 / sek : null, przycz: przyczSuma(mm) }; }
+    if (s.p50m != null && s.mMin != null && s.mMin > 0) return { n: s.p50m, min: s.mMin, h: s.p50m * 60 / s.mMin };
+    return null;
+  };
+  const przycWiersz = m => { const h = m.p50g != null ? (m.sekG >= 60 ? m.p50g * 3600 / m.sekG : null) : m.p50h; return { t: nf(m.p50g != null ? m.p50g : m.p50) + (h != null ? ' · ' + nf(h) + '/h' : ''), w: h != null && h >= 60 }; };
+  // v21: z czym zbiegały się przycięcia w meczu (jedno przycięcie może mieć kilka przyczyn; „bez związku” = żadna z nich)
+  const PRZN = { gpu: 'karta 95–100%', moc: 'limit mocy karty', cpu: 'rdzeń CPU 95%+', ping: 'skok pingu', sl: 'utrata Starlink', bez: 'bez związku' };
+  const PRZR = { gpu: 'z kartą na 95–100% – pomoże DLSS 33% albo niższy limit FPS', moc: 'z limitem mocy karty – pomoże niższy limit FPS albo lżejsze ustawienia', cpu: 'z rdzeniem procesora na 95–100% – zamknij programy w tle',
+    ping: 'ze skokami pingu – to łącze lub serwer, nie komputer', sl: 'z utratą pakietów Starlink – to łącze, nie komputer' };
+  const przyczTxt = p => p ? Object.keys(PRZN).filter(k => p[k] > 0).sort((a, b) => ((a === 'bez') - (b === 'bez')) || (p[b] - p[a])).map(k => PRZN[k] + ' ' + p[k]).join(' · ') : '';
+  const przyczSuma = mm => { const o = {}; mm.forEach(m => { if (m.przycz) Object.keys(m.przycz).forEach(k => o[k] = (o[k] || 0) + (m.przycz[k] || 0)); }); return Object.keys(o).length ? o : null; };
+  // v21: zmiany wersji (sterownik, gra, Windows, grafika) – mecze lekkie / ciężkie przed (ostatnie 20 każdego rodzaju) i po zmianie (do następnej zmiany)
+  const SKN = { sterownik: 'sterownik NVIDIA', gra: 'aktualizacja gry', windows: 'Windows', grafika: 'grafika (wzorzec)' };
+  const SKK = { sterownik: 'STEROWNIK', gra: 'GRA', windows: 'WINDOWS', grafika: 'GRAFIKA' };
+  const wersje = (D.wersje || []).filter(v => v.od != null && v.p).sort((a, b) => a.od - b.od);
+  const meczeH = (D.meczeH || []).filter(m => m.t != null && m.lim != null);
+  const strz = (d, thr) => d == null ? '' : d >= thr ? '▲' : d <= -thr ? '▼' : '=';
+  const porownaj = (v, doT) => {
+    const nast = wersje.find(x => x.od > v.od), kon = Math.min(nast ? nast.od : Infinity, doT != null ? doT : Infinity);
+    const sr = (l, p) => { let s = 0, w = 0; l.forEach(m => { if (m[p] != null) { const q = m.min || 1; s += m[p] * q; w += q; } }); return w ? s / w : null; };
+    const o = { nPo: 0 };
+    ['lekki', 'ciezki'].forEach(r => { const a = meczeH.filter(m => m.r === r && m.t < v.od).slice(-20), b = meczeH.filter(m => m.r === r && m.t >= v.od && m.t < kon);
+      o.nPo += b.length; o[r] = { nA: a.length, nB: b.length, a: sr(a, 'lim'), b: sr(b, 'lim'), la: sr(a, 'lat'), lb: sr(b, 'lat'), wB: b.reduce((s, m) => s + (m.min || 1), 0) }; });
+    let la = 0, lb = 0, w = 0; ['lekki', 'ciezki'].forEach(r => { const x = o[r]; if (x.nB && x.nA >= 3 && x.la != null && x.lb != null) { la += x.la * x.wB; lb += x.lb * x.wB; w += x.wB; } });
+    o.lat = w ? { a: la / w, b: lb / w } : null;   // opóźnienie przy tym samym miksie meczów
+    return o;
+  };
+  const porTxt = (o, r) => { const x = o[r]; return x && x.nA >= 3 && x.nB >= 1 && x.a != null && x.b != null ? { t: nf(x.a) + '% → ' + nf(x.b) + '% ' + strz(x.b - x.a, 3), d: x.b - x.a, n: x.nB } : null; };
+  const sesT = s => { const d = pd(s.data), m = /(\d+):(\d+)/.exec(s.start || ''); if (m) d.setHours(+m[1], +m[2]); return d.getTime(); };
+  const dmy = ms => { const d = new Date(ms); return pad(d.getDate()) + '.' + pad(d.getMonth() + 1) + ' ' + hhmm(ms); };
+  const sgn = v => v == null ? '' : (v > 0 ? '+' : '') + nf(v, 1) + '%';
+  const cls = (v, warnAbove) => v != null && v > warnAbove ? 'w' : '';
+  if (!D) { document.querySelector('.wrap').innerHTML = '<div class="empty">Brak danych – raport powstanie po pierwszej sesji trybu gry.</div>'; return; }
+  $('gen').textContent = 'WYGENEROWANO ' + D.wygenerowano;
+  $('podpisRap').textContent = ['CALL OF DUTY', String(D.komputer || '').toUpperCase(), D.starlink ? 'STARLINK' : ''].filter(x => x).join(' // ');   // v29
+  if (!D.starlink) document.querySelectorAll('.slOnly').forEach(e => e.style.display = 'none');
+
+  const ses = (D.sesje || []).slice();
+  const pd = s => { const p = (s || '').split('-').map(Number); return new Date(p[0], p[1] - 1, p[2]); };
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const since = n => new Date(today.getTime() - (n - 1) * 864e5);
+  const inLast = (s, n) => pd(s.data) >= since(n);
+  const sum = (a, f) => a.reduce((x, y) => x + (f(y) || 0), 0);
+  const wavg = (a, f) => { let w = 0, t = 0; a.forEach(s => { const v = f(s); if (v != null && s.min > 0) { w += v * s.min; t += s.min; } }); return t ? w / t : null; };
+  const ref = D.wzorzec;
+  // Porównanie: wzorzec, gdy ta sama mapa i ten sam render (DLSS); inny render → poprzedni benchmark z tym samym renderem
+  const refB = ref ? ((D.bench || []).find(x => x.plik === ref.plik) || {}) : {};
+  const refR = ref ? (ref.render || refB.render || null) : null, refL = ref ? (ref.limit || refB.limit || null) : null;
+  const bench = (D.bench || []).map((b, i, all) => {
+    const sameMap = x => !x.mapa || !b.mapa || x.mapa === b.mapa;
+    let base = null, poprz = false;
+    if (ref && sameMap(ref) && (!refR || !b.render || refR === b.render) && (!refL || !b.limit || refL === b.limit)) base = ref;
+    else if (ref) { for (let j = i - 1; j >= 0; j--) { const x = all[j]; if (x.render === b.render && (!b.limit || !x.limit || x.limit === b.limit) && sameMap(x) && x.fps >= 30 && x.low1 != null) { base = x; poprz = true; break; } } }
+    const fg = b.fg && b.fps && b.fg > b.fps * 1.2 ? b.fg : null;
+    return Object.assign({}, b, { fg: fg, poprz: poprz,
+      dF: base && base.fps && b.fps != null ? (b.fps - base.fps) / base.fps * 100 : null,
+      dL: base && base.low1 && b.low1 != null ? (b.low1 - base.low1) / base.low1 * 100 : null,
+      inna: !!ref && !base
+    });
+  });
+
+  // ---------- KPI ----------
+  const s7 = ses.filter(s => inLast(s, 7)), s30 = ses.filter(s => inLast(s, 30));
+  const min7 = sum(s7, s => s.min), min30 = sum(s30, s => s.min);
+  const p7 = wavg(s7, s => s.ping), a7 = wavg(s7, s => s.ant);
+  const prz30 = sum(s30, s => s.przerwy);
+  const lastG = ses.slice().reverse().find(s => s.gT != null);
+  const lb = bench[bench.length - 1];
+  const kp = [
+    { l: 'Sesje · 7 dni', v: nf(s7.length), s: dur(min7) + ' gry' },
+    { l: 'Ping internet · 7 dni', v: nf(p7), u: 'ms', s: a7 != null ? 'antena Starlink ' + nf(a7) + ' ms' : 'ostatnie 7 dni', vc: p7 != null && p7 > 45 ? 'var(--warn)' : null },
+    { l: 'Przerwy łącza · 30 dni', v: nf(prz30), s: 'łącznie ' + nf(sum(s30, s => s.przerwyS)) + ' s · skoki >150 ms: ' + nf(sum(s30, s => s.skoki)), kc: prz30 ? 'var(--warn)' : 'var(--ok)', vc: prz30 ? 'var(--warn)' : 'var(--ok)' },
+    { l: 'GPU · ostatnia sesja', v: lastG ? nf(lastG.gT) : '—', u: lastG ? '°C' : '', s: lastG ? 'maks. ' + nf(lastG.gTMax) + ' °C · ' + nf(lastG.gW) + ' W · limit ' + nf(lastG.limMoc) + '%' : 'zapis danych GPU od 6.11.2026', kc: 'var(--temp)' },
+    { l: 'Ostatni benchmark', v: lb ? (lb.fg ? nf(lb.fg) + ' / ' + nf(lb.fps) : nf(lb.fps)) : '—', u: lb ? 'fps' : '', s: lb ? '1% low ' + nf(lb.low1) + (lb.dL != null && !lb.wzorzec ? ' · ' + sgn(lb.dL) + (lb.poprz ? ' vs poprzedni (ten sam render)' : ' vs wzorzec') : (lb.wzorzec ? ' · wzorzec' : '')) : 'brak', kc: 'var(--low)', vc: lb && lb.dL != null && lb.dL < -2 ? 'var(--warn)' : null },
+    { l: 'Czas gry · 30 dni', v: nf(min30 / 60, 1), u: 'h', s: s30.length + ' ' + plural(s30.length, 'sesja', 'sesje', 'sesji') }
+  ];
+  $('kpis').innerHTML = kp.map(k => `<div class="kpi" style="${k.kc ? '--kc:' + k.kc + ';' : ''}${k.vc ? '--vc:' + k.vc : ''}"><div class="l">${esc(k.l)}</div><div class="v">${esc(k.v)}${k.u ? '<small>' + esc(k.u) + '</small>' : ''}</div><div class="s" title="${esc(k.s)}">${esc(k.s)}</div></div>`).join('');
+
+  // ---------- wykres liniowy (SVG, szerokość = rzeczywista szerokość kontenera) ----------
+  const step = (r, n) => { const raw = r / n, p = Math.pow(10, Math.floor(Math.log10(raw))), m = raw / p; return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 2.5 ? 2.5 : m <= 5 ? 5 : 10) * p; };
+  let gid = 0;
+  function chart(el, o) {
+    const W = Math.max(300, el.clientWidth), H = o.h || 220, L = 46, R = 14, T = 12, B = 26, iw = W - L - R, ih = H - T - B;
+    const base = o.series[0].pts;
+    let x0 = Infinity, x1 = -Infinity, y0 = o.yMin != null ? o.yMin : Infinity, y1 = -Infinity;
+    o.series.forEach(s => s.pts.forEach(p => { if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0]; if (p[1] != null) { if (o.yMin == null && p[1] < y0) y0 = p[1]; if (p[1] > y1) y1 = p[1]; } }));
+    if (!base.length || !isFinite(y1)) { el.innerHTML = `<div class="empty">${o.empty || 'Brak danych'}</div>`; return; }
+    if (o.pad) { x0 -= o.pad; x1 += o.pad; }
+    if (x1 === x0) x1 = x0 + 1;
+    (o.refs || []).forEach(r => { if (r.y > y1) y1 = r.y; });
+    if (o.yMax != null && y1 < o.yMax) y1 = o.yMax;
+    if (y1 <= y0) y1 = y0 + 1;
+    const st = step(y1 - y0, o.yTicks || 4); y0 = Math.floor(y0 / st) * st; y1 = Math.ceil((y1 + (y1 - y0) * 0.04) / st) * st; if (o.yCap != null && y1 > o.yCap) y1 = o.yCap;
+    const X = x => L + (x - x0) / (x1 - x0) * iw, Y = y => T + ih - (y - y0) / (y1 - y0) * ih;
+    let g = '';
+    for (let v = y0; v <= y1 + 1e-9; v += st) g += `<line class="gl" x1="${L}" x2="${W - R}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}"/><text class="yl" x="${L - 8}" y="${(Y(v) + 4).toFixed(1)}">${nf(v, Number.isInteger(st) ? 0 : 1)}</text>`;
+    (o.bands || []).forEach(b => { const sp = b[3] === 'strip'; g += `<rect x="${X(b[0]).toFixed(1)}" y="${sp ? T + ih - 7 : T}" width="${Math.max(2, X(b[1]) - X(b[0])).toFixed(1)}" height="${sp ? 7 : ih}" fill="${b[2]}"/>`; });
+    (o.xt ? o.xt(x0, x1, iw) : []).forEach(t => { const xx = X(t.x); if (xx < L - 1 || xx > W - R + 1) return; g += `<line class="gl" x1="${xx.toFixed(1)}" x2="${xx.toFixed(1)}" y1="${T}" y2="${T + ih}" stroke-dasharray="2 4"/><text class="xl" x="${xx.toFixed(1)}" y="${H - 8}">${esc(t.l)}</text>`; });
+    (o.refs || []).forEach(r => { g += `<line x1="${L}" x2="${W - R}" y1="${Y(r.y).toFixed(1)}" y2="${Y(r.y).toFixed(1)}" stroke="${r.c}" stroke-width="1" stroke-dasharray="6 4" opacity=".85"/><text class="rl" x="${W - R - 4}" y="${(Y(r.y) - 6).toFixed(1)}" fill="${r.c}">${esc(r.l)}</text>`; });
+    (o.marks || []).forEach((m, k) => { const xx = X(m.x); if (xx < L - 1 || xx > W - R + 1) return; g += `<line x1="${xx.toFixed(1)}" x2="${xx.toFixed(1)}" y1="${T}" y2="${T + ih}" stroke="var(--sl)" stroke-width="1.2" stroke-dasharray="3 3" opacity=".9"/><text class="xl" x="${(xx + 4).toFixed(1)}" y="${T + 10 + (k % 3) * 11}" style="text-anchor:start;fill:var(--sl)">${esc(m.l)}</text>`; });   // v21: zmiany wersji
+    let defs = '';
+    o.series.forEach(s => {
+      const segs = []; let cur = [];
+      s.pts.forEach(p => { if (p[1] == null) { if (cur.length) segs.push(cur); cur = []; } else cur.push(p); });
+      if (cur.length) segs.push(cur);
+      if (s.area) {
+        const id = 'ga' + (++gid);
+        defs += `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${s.c}" stop-opacity=".28"/><stop offset="1" stop-color="${s.c}" stop-opacity="0"/></linearGradient>`;
+        segs.forEach(sg => { let d = 'M' + X(sg[0][0]).toFixed(1) + ' ' + (T + ih); sg.forEach(p => d += 'L' + X(p[0]).toFixed(1) + ' ' + Y(p[1]).toFixed(1)); d += 'L' + X(sg[sg.length - 1][0]).toFixed(1) + ' ' + (T + ih) + 'Z'; g += `<path d="${d}" fill="url(#${id})"/>`; });
+      }
+      segs.forEach(sg => { let d = ''; sg.forEach((p, i) => d += (i ? 'L' : 'M') + X(p[0]).toFixed(1) + ' ' + Y(p[1]).toFixed(1)); g += `<path d="${d}" fill="none" stroke="${s.c}" stroke-width="${s.w || 1.6}" stroke-linejoin="round" stroke-linecap="round"${s.dash ? ' stroke-dasharray="' + s.dash + '"' : ''}/>`; });
+      if (s.dots) s.pts.forEach((p, i) => { if (p[1] != null) { const hi = o.hl && o.hl(i); g += `<circle cx="${X(p[0]).toFixed(1)}" cy="${Y(p[1]).toFixed(1)}" r="${hi ? 6 : 3.6}" fill="${hi ? 'var(--ok)' : s.c}" stroke="#14171B" stroke-width="2"/>`; } });
+    });
+    el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img"><defs>${defs}</defs>${g}<line class="hx" y1="${T}" y2="${T + ih}" style="display:none"/><rect class="ov" x="${L}" y="${T}" width="${iw}" height="${ih}" fill="transparent"/></svg><div class="tip"></div>`;
+    const svg = el.querySelector('svg'), tip = el.querySelector('.tip'), hx = svg.querySelector('.hx'), ov = svg.querySelector('.ov');
+    const dots = o.series.map(s => { const c = document.createElementNS(NS, 'circle'); c.setAttribute('r', 4); c.setAttribute('fill', s.c); c.setAttribute('stroke', '#0A0B0D'); c.setAttribute('stroke-width', 2); c.style.display = 'none'; c.style.pointerEvents = 'none'; svg.appendChild(c); return c; });
+    ov.addEventListener('mousemove', e => {
+      const r = svg.getBoundingClientRect(), xv = x0 + (e.clientX - r.left - L) / iw * (x1 - x0);
+      let lo = 0, hi = base.length - 1;
+      while (hi - lo > 1) { const m = (lo + hi) >> 1; if (base[m][0] < xv) lo = m; else hi = m; }
+      const i = Math.abs(base[lo][0] - xv) <= Math.abs(base[hi][0] - xv) ? lo : hi, xp = base[i][0], px = X(xp);
+      hx.setAttribute('x1', px); hx.setAttribute('x2', px); hx.style.display = '';
+      let h = `<div class="tt">${o.tipX ? o.tipX(xp, i) : ''}</div>`;
+      o.series.forEach((s, k) => {
+        const p = s.pts[i], v = p ? p[1] : null;
+        if (v == null) dots[k].style.display = 'none'; else { dots[k].style.display = ''; dots[k].setAttribute('cx', px); dots[k].setAttribute('cy', Y(v)); }
+        h += `<div><i style="background:${s.c}"></i>${esc(s.n)}: <b>${v == null ? (s.nul || '—') : nf(v, s.dec || 0) + (s.u ? ' ' + s.u : '')}</b></div>`;
+      });
+      if (o.tipMore) h += o.tipMore(i);
+      tip.innerHTML = h; tip.style.display = 'block';
+      const tw = tip.offsetWidth; let left = px + 14; if (left + tw > W - 4) left = px - tw - 14;
+      tip.style.left = Math.max(4, left) + 'px'; tip.style.top = (T + 4) + 'px';
+    });
+    ov.addEventListener('mouseleave', () => { tip.style.display = 'none'; hx.style.display = 'none'; dots.forEach(d => d.style.display = 'none'); });
+  }
+  const timeTicks = (x0, x1, iw) => {
+    const span = (x1 - x0) / 6e4, cands = [5, 10, 15, 20, 30, 60, 120, 180, 240, 360];
+    const maxT = Math.max(3, Math.floor(iw / 90));
+    const stp = (cands.find(c => span / c <= maxT) || 720) * 6e4;
+    const off = new Date(x0).getTimezoneOffset() * 6e4;
+    const out = [];
+    for (let t = Math.ceil((x0 - off) / stp) * stp + off; t <= x1; t += stp) out.push({ x: t, l: hhmm(t) });
+    return out;
+  };
+
+  // ---------- SESJA ----------
+  const serie = D.serie || {};
+  const list = ses.filter(s => s.plik && serie[s.plik]).reverse();
+  const sel = $('sel');
+  let zakresDni = 30;   // v25: 7 / 30 / 90 dni
+  const dfmt = s => { const d = pd(s.data); return pad(d.getDate()) + '.' + pad(d.getMonth() + 1) + '.' + d.getFullYear(); };
+  sel.innerHTML = list.map((s, i) => `<option value="${i}">${dfmt(s)} · ${esc(s.start)}–${esc(s.koniec)} · ${dur(s.min)}${s.wynik === 'w toku' ? ' · W TOKU' : ''}${(D.tagi || {})[s.plik] ? ' · ' + esc((D.tagi || {})[s.plik]).toUpperCase() : ''}</option>`).join('') || '<option>Brak zapisanych sesji</option>';
+  // Doradca po sesji – te same reguły co w trybie gry (Get-Doradca): 1–2 najważniejsze wnioski albo „w normie”
+  function doradca(s) {
+    const r = [];
+    if (s.przerwy > 0) r.push({ w: 100, s: 'crit', t: `łącze: ${s.przerwy} ${plural(s.przerwy, 'przerwa', 'przerwy', 'przerw')} (${nf(s.przerwyS)} s) – szczegóły na wykresie pingu.` });
+    else if (s.ping != null && s.ping > 45) r.push({ w: 70, s: 'warn', t: `ping średnio ${s.ping} ms – powyżej 45 ms.` });
+    else if (s.skoki >= 3) r.push({ w: 50, s: 'warn', t: `${s.skoki} skoki pingu powyżej 150 ms.` });
+    const naLim = s.fLimP != null && s.fLimP >= 50;   // gra stoi na limicie FPS – wtedy ani CPU, ani karta nie ograniczają
+    if (s.gFull != null && s.gFull >= 20) r.push({ w: 80, s: 'warn', t: `karta na limicie ${s.gFull}% czasu (śr. ${s.gT} °C, maks. ${s.gTMax} °C).` });
+    else if (s.gU != null && s.gU < 75 && (s.gFull || 0) < 5 && s.fLim && s.fLimP != null && s.fLimP < 50) r.push({ w: 55, s: 'info', t: `procesor ogranicza klatki: karta średnio ${s.gU}%, a gra tylko ${s.fLimP}% meczu przy limicie ${s.fLim} FPS${s.fReal != null ? ' (prawdziwe klatki ' + s.fReal + ')' : ''} – typowe dla pełnego lobby Warzone; grafika nic tu nie zmieni.` });   // v15
+    else if (s.gU != null && s.gU < 75 && (s.gFull || 0) < 5 && !naLim) r.push({ w: 30, s: 'info', t: `karta ma zapas (średnio ${s.gU}%, na limicie ${s.gFull || 0}% czasu) – można podnieść jakość obrazu.` });
+    if (s.cHot != null && s.gU != null && s.cHot >= 30 && s.gU < 85 && !naLim) r.push({ w: 60, s: 'warn', t: `procesor ogranicza klatki: rdzeń ≥90% przez ${s.cHot}% czasu, karta średnio ${s.gU}%.` });
+    const bs = (s.bench || '').split(' ').filter(x => x);
+    bench.filter(b => bs.indexOf(b.plik) >= 0 && b.dL != null && b.dL < -2).slice(-1).forEach(b => r.push({ w: 65, s: 'warn', t: `benchmark: 1% low ${sgn(b.dL)} względem ${b.poprz ? 'poprzedniego przy tym samym renderze' : 'wzorca'}.` }));
+    // v8: klatki z meczu (przycięcia ≥50 ms, z czym się zbiegały – z serii co 5 s), limit FPS, procesor w tle
+    const gH = s.p50g != null && s.graMin > 0 ? s.p50g * 60 / s.graMin : null;   // v18: przycięcia w samej grze – próg 25/h
+    const pmD = przycMecze(s);   // v20: najpierw same mecze (bez menu, lobby, ekranów ładowania)
+    if (pmD ? (pmD.h != null && pmD.h >= 25) : (gH != null ? gH >= 25 : (s.p50 != null && s.min > 0 && s.p50 * 60 / s.min >= 6))) {
+      const z = serie[s.plik]; let ok = 0, zN = 0, zG = 0, zC = 0;
+      if (z && z.fh) { const pv = z.p.filter(v => v != null), pS = pv.length ? pv.reduce((a, b) => a + b, 0) / pv.length : 30;
+        z.fh.forEach((h, i) => { if (!h) return; ok++; if (z.p[i] == null || z.p[i] > Math.max(100, 2 * pS)) zN++; if (z.gu && z.gu[i] >= 95) zG++; if (z.cm && z.cm[i] >= 95) zC++; }); }
+      const zb = [[zN, 'ze skokami pingu – to łącze lub serwer, nie komputer'], [zG, 'z kartą na 95–100% – pomoże DLSS 33% albo niższy limit FPS'], [zC, 'z rdzeniem procesora na 95–100% – zamknij programy w tle']].sort((a, b) => b[0] - a[0])[0];
+      let op = ok && zb[0] >= Math.max(1, Math.ceil(ok * 0.4)) ? 'najczęściej razem ' + zb[1] : 'bez związku z pingiem i obciążeniem – zwykle doczytywanie mapy lub shaderów';
+      if (pmD && pmD.przycz && pmD.n > 0) { const pk = Object.keys(PRZR).sort((a, b) => (pmD.przycz[b] || 0) - (pmD.przycz[a] || 0))[0];   // v21: przyczyny z samych meczów
+        op = (pmD.przycz[pk] || 0) >= Math.max(1, Math.ceil(pmD.n * 0.4)) ? 'najczęściej razem ' + PRZR[pk] : 'bez związku z pingiem, łączem i obciążeniem – zwykle doczytywanie mapy lub shaderów'; }
+      r.push({ w: 75, s: 'warn', t: pmD ? `${pmD.n} ${plural(pmD.n, 'przycięcie', 'przycięcia', 'przycięć')} ≥50 ms w meczach (${nf(pmD.h, 1)}/h), ${op}.` : gH != null ? `${s.p50g} ${plural(s.p50g, 'przycięcie', 'przycięcia', 'przycięć')} ≥50 ms w samej grze (${nf(gH, 1)}/h), ${op}.` : `${s.p50} ${plural(s.p50, 'przycięcie', 'przycięcia', 'przycięć')} ≥50 ms w meczu (${nf(s.p50 * 60 / s.min, 1)}/h), ${op}.` });
+    }
+    if (s.fLim && s.fLimP != null) {
+      if (s.fLimP >= 60 && s.gFull != null && s.gFull < 10) r.push({ w: 25, s: 'info', t: `gra przez ${s.fLimP}% meczu stała na limicie ${s.fLim} FPS, karta ma zapas.` });
+      else if (s.fLimP < 20 && s.gFull != null && s.gFull >= 20) r.push({ w: 35, s: 'info', t: `limit ${s.fLim} FPS osiągany tylko przez ${s.fLimP}% meczu – nie odciąża karty; zostaje DLSS 33%.` });
+    }
+    if (s.tlo) {
+      const sys = ['System', 'Registry', 'dwm', 'csrss', 'svchost', 'audiodg', 'MsMpEng', 'explorer', 'lsass', 'services', 'wininit', 'winlogon', 'smss', 'fontdrvhost', 'Memory Compression', 'WmiPrvSE', 'SearchIndexer', 'powershell', 'conhost', 'nvcontainer', 'NVDisplay.Container', 'Lenovo Legion Toolkit', 'SteelSeriesGG', 'SteelSeriesEngine', 'SteelSeriesSonar', 'steam', 'steamwebhelper', 'claude'];
+      const tl = s.tlo.split(' · ').map(x => { const m = x.match(/^(.*) ([\d,]+)%$/); return m ? { n: m[1], p: parseFloat(m[2].replace(',', '.')) } : null; }).filter(x => x && sys.indexOf(x.n) < 0 && x.n.indexOf('PresentMon') !== 0)[0];
+      const cpuOgr = s.cHot != null && s.gU != null && s.cHot >= 30 && s.gU < 85 && !naLim;
+      if (tl && (tl.p >= 3 || (cpuOgr && tl.p >= 1.5))) r.push({ w: cpuOgr ? 55 : 35, s: 'warn', t: `w tle najwięcej procesora brał ${tl.n} (${nf(tl.p, 1)}% całego CPU) – dopisz go do tryb_gry_programy.json.` });
+    }
+    // v21: zmiana wersji w ciągu 14 dni przed sesją – mecze przed i po (do końca tej sesji)
+    let wInfo = null;
+    { const t0 = sesT(s), t1 = t0 + (s.min || 0) * 6e4, v = wersje.filter(x => x.od <= t1 && x.od >= t0 - 14 * 864e5).slice(-1)[0];
+      if (v) { const o = porownaj(v, t1), cz = [['ciezki', 'ciężkie'], ['lekki', 'lekkie']].map(q => { const x = porTxt(o, q[0]); return x ? q[1] + ' ' + x.t : null; }).filter(x => x);
+        if (cz.length) wInfo = `od zmiany: ${SKN[v.sk] || v.sk} ${v.w} (${dmy(v.od)}) – 240 Hz ${cz.join(', ')}${o.lat ? ', opóźn. ' + nf(o.lat.a, 1) + ' → ' + nf(o.lat.b, 1) + ' ms' : ''}.`; } }
+    if (!r.length) {
+      const cz = [], pmN = przycMecze(s);
+      if (s.fps != null) cz.push(`klatki ${s.fps} fps (1% low ${nf(s.fLow)}, przycięć ≥50 ms${pmN ? ' w meczach: ' + nf(pmN.n) : ': ' + nf(s.p50)})`);
+      if (s.lat != null) cz.push(`opóźnienie ${nf(s.lat, 1)} ms`);
+      if (s.gU != null) cz.push(`karta ${s.gU}%`);
+      if (s.cT != null) cz.push(`procesor ${s.cT}% (rdzeń ${s.cM}%)`);
+      if (s.ping != null) cz.push(`ping ${s.ping} ms`);
+      return { s: 'ok', t: 'wszystko w normie' + (cz.length ? ': ' + cz.join(', ') : '') + '.' + (wInfo ? ' ' + wInfo.charAt(0).toUpperCase() + wInfo.slice(1) : '') };
+    }
+    if (wInfo) r.push({ w: 20, s: 'info', t: wInfo });
+    const top = r.sort((a, b) => b.w - a.w).slice(0, 2);
+    return { s: top[0].s, t: top.map((x, i) => i ? x.t.charAt(0).toUpperCase() + x.t.slice(1) : x.t).join(' ') };
+  }
+  function renderSesja() {
+    const s = list[+sel.value || 0];
+    if (!s) { ['cPing', 'cTemp', 'cPow', 'cLoad', 'cFps', 'cLat'].forEach(id => $(id).innerHTML = '<div class="empty">Brak danych</div>'); $('sst').innerHTML = ''; $('rada').hidden = true; return; }
+    const z = serie[s.plik], t = z.t;
+    const pts = a => t.map((x, i) => [x, a ? a[i] : null]);
+    const bandsFrom = (flag, test, col, kind) => { const b = []; let st = null; for (let i = 0; i < t.length; i++) { const on = flag && test(flag[i]); if (on && st == null) st = t[i]; if (!on && st != null) { b.push([st, t[i], col, kind]); st = null; } } if (st != null) b.push([st, t[t.length - 1] + 5000, col, kind]); return b; };
+    const chips = [
+      ['CZAS', dur(s.min)], ['GRA', s.gra || '—'], ['PING ŚR.', s.ping != null ? s.ping + ' ms' : '—', cls(s.ping, 45)], ['PING MAKS.', s.pingMax != null ? s.pingMax + ' ms' : '—', cls(s.pingMax, 150)],
+      ['ANTENA', s.ant != null ? s.ant + ' ms' : '—'], ['PRZERWY', s.przerwy ? s.przerwy + ' · ' + nf(s.przerwyS) + ' s' : '0', s.przerwy ? 'w' : 'o'],
+      ['GPU', s.gT != null ? s.gT + ' °C · maks. ' + s.gTMax + ' °C' : '—'], ['MOC', s.gW != null ? s.gW + ' W · maks. ' + s.gWMax + ' W' : '—'],
+      ['ZEGAR', s.gMhz != null ? nf(s.gMhz) + ' MHz' : '—'], ['OBCIĄŻENIE GPU', s.gU != null ? s.gU + '% · na limicie ' + s.gFull + '%' : '—', s.gFull >= 20 ? 'w' : ''], ['LIMIT MOCY', s.limMoc != null ? s.limMoc + '% czasu' : '—']
+    ];
+    chips.push(['CPU', s.cT != null ? s.cT + '% · rdzeń ' + s.cM + '% · P ' + nf((s.cPr != null ? s.cPr : s.cMhz) / 1000, 1) + ' GHz' + (s.cLim != null ? (s.cLim > 0 ? ' · limit ' + s.cLim + '%' : ' · bez limitu') : '') : '—', s.cLim >= 10 ? 'w' : '']);   // v18
+    if (s.fps != null) { chips.push(['KLATKI', s.fps + ' fps · 1% low ' + nf(s.fLow) + ' · 0,1% ' + nf(s.fLow01) + (s.fReal != null ? ' · prawdziwe ' + nf(s.fReal) : '')]); const pmC = przycMecze(s); if (pmC) chips.push(['PRZYCIĘCIA W MECZACH', nf(pmC.n) + (pmC.h != null ? ' · ' + nf(pmC.h, 1) + '/h' : '') + ' · ' + dur(pmC.min) + ' gry · z lobby i killcamami ' + nf(s.p50), pmC.h != null && pmC.h >= 25 ? 'w' : 'o']); else if (s.p50g != null && s.graMin > 0) chips.push(['PRZYCIĘCIA W GRZE', nf(s.p50g) + ' · ' + nf(s.p50g * 60 / s.graMin, 1) + '/h · z lobby i killcamami ' + nf(s.p50), s.p50g * 60 / s.graMin >= 25 ? 'w' : 'o']); else chips.push(['PRZYCIĘCIA ≥50 MS', nf(s.p50) + (s.min > 0 ? ' · ' + nf(s.p50 * 60 / s.min, 1) + '/h' : ''), s.p50 * 60 / Math.max(1, s.min) >= 6 ? 'w' : 'o']); }   // v18
+    if (s.lat != null) {   // v11: od odczytu pada do obrazu (Reflex); v13: porównanie z poprzednią sesją – priorytet: jak najniżej
+      const ip = ses.indexOf(s), pp = ses.slice(0, ip).reverse().find(x => x.lat != null && x.min >= 10);
+      const d = pp ? s.lat - pp.lat : null;
+      chips.push(['OPÓŹNIENIE PC', nf(s.lat, 1) + ' ms · najgorszy 1% ' + nf(s.lat99, 1) + ' ms' + (pp ? ' · poprz. ' + nf(pp.lat, 1) : ''), d != null && d > 0.5 ? 'w' : 'o']);
+    }
+    if (s.fLim) chips.push(s.fLim >= CELN - 10 ? [String((D && D.cel) || '240 Hz').toUpperCase(), 'cel ' + nf(s.fLim) + (s.fLimP != null ? ' · ' + s.fLimP + '% meczu' : ''), s.fLimP != null && s.fLimP < 90 ? 'w' : 'o'] : ['LIMIT FPS', nf(s.fLim) + (s.fLimP != null ? ' · na limicie ' + s.fLimP + '% meczu' : '')]);   // v13: cel 240 Hz
+    if (s.tlo) chips.push(['CPU W TLE', s.tlo]);
+    if (s.sl) chips.push(['STARLINK', 'utrata ' + nf(s.sl.utr, 2) + '% · przerwy ' + nf(s.sl.prz) + (s.sl.zasl != null ? ' · przeszkody ' + nf(s.sl.zasl, 2) + '%' : '') + (s.sl.al ? ' · ALARM: ' + s.sl.al : ''), (s.sl.utr >= 0.5 || s.sl.al) ? 'w' : 'o']);   // v17
+    if (s.cHot != null) chips.push(['RDZEŃ ≥90%', s.cHot + '% czasu', s.cHot >= 30 ? 'w' : '']);
+    if (s.limTemp) chips.push(['LIMIT TEMP.', s.limTemp + '% czasu', 'w']);
+    if (s.wynik && s.wynik !== 'ok') chips.push(['WYNIK', s.wynik, s.wynik === 'przerwana' ? 'w' : '']);
+    $('sst').innerHTML = chips.map(c => `<span class="st">${c[0]}<b class="${c[2] || ''}">${esc(c[1])}</b></span>`).join('');
+    const dr = (s.gT != null || s.ping != null) ? doradca(s) : null, rEl = $('rada');
+    if (dr) { rEl.className = 'rada ' + dr.s; rEl.innerHTML = `<b>DORADCA</b><span>${esc(dr.t.charAt(0).toUpperCase() + dr.t.slice(1))}</span>`; rEl.hidden = false; } else rEl.hidden = true;
+    const tip = x => hhmm(x);
+    chart($('cPing'), { h: 230, yMin: 0, yMax: 60, xt: timeTicks, tipX: tip, bands: bandsFrom(z.o, v => v === 1, 'rgba(255,59,48,.38)').concat(z.sl ? bandsFrom(z.sl, v => v > 0, 'rgba(255,138,61,.9)', 'strip') : []),
+      refs: [{ y: 45, c: 'rgba(255,196,0,.55)', l: 'PRÓG 45 MS' }],
+      tipMore: i => z.sl && z.sl[i] ? `<div class="d">Starlink – utrata pakietów: <b>${nf(z.sl[i], 1)}%</b></div>` : '',   // v17
+      series: [{ n: 'Internet', c: 'var(--ping)', pts: pts(z.p), area: true, u: 'ms', nul: 'BRAK' }, { n: 'Antena', c: 'var(--ant)', pts: pts(z.a), w: 1.2, u: 'ms' }] });
+    const noGpu = 'Brak danych GPU dla tej sesji – zapis temperatury i mocy działa od 6.11.2026';
+    const hasG = z.gt && z.gt.some(v => v != null);
+    chart($('cTemp'), { h: 200, yMin: 30, xt: timeTicks, tipX: tip, empty: noGpu, refs: hasG ? [{ y: 87, c: 'rgba(255,59,48,.75)', l: 'LIMIT 87 °C' }] : [],
+      series: [{ n: 'Temperatura', c: 'var(--temp)', pts: hasG ? pts(z.gt) : [], u: '°C', dec: 0 }] });
+    chart($('cPow'), { h: 200, yMin: 0, xt: timeTicks, tipX: tip, empty: noGpu, bands: hasG ? bandsFrom(z.lim, v => v & 1, 'rgba(255,196,0,.85)', 'strip') : [],
+      refs: hasG ? [{ y: 175, c: 'rgba(79,195,247,.75)', l: 'MAKS. 175 W' }] : [],
+      tipMore: i => z.gc && z.gc[i] != null ? `<div class="d">Zegar: <b>${nf(z.gc[i])} MHz</b>${z.lim && z.lim[i] & 1 ? ' · limit mocy' : ''}${z.lim && z.lim[i] & 2 ? ' · limit temp.' : ''}</div>` : '',
+      series: [{ n: 'Moc', c: 'var(--pow)', pts: hasG ? pts(z.gw) : [], area: true, u: 'W' }] });
+    const hasC = z.cm && z.cm.some(v => v != null);
+    chart($('cLoad'), { h: 210, yMin: 0, yMax: 100, yCap: 100, xt: timeTicks, tipX: tip, empty: hasG ? 'Brak danych CPU dla tej sesji – zapis obciążenia procesora działa od 7.11.2026' : noGpu,
+      refs: hasG ? [{ y: 95, c: 'rgba(79,195,247,.7)', l: 'GPU NA LIMICIE ≥95%' }] : [],
+      series: hasG ? [{ n: 'GPU', c: 'var(--gpuu)', pts: pts(z.gu), u: '%' }].concat(hasC ? [{ n: 'CPU rdzeń maks.', c: 'var(--cpum)', pts: pts(z.cm), u: '%' }, { n: 'CPU całość', c: 'var(--cput)', pts: pts(z.ct), u: '%', w: 1.2 }] : []) : [{ n: 'GPU', c: 'var(--gpuu)', pts: [], u: '%' }] });
+    const hasF = z.fp && z.fp.some(v => v != null);
+    chart($('cFps'), { h: 210, yMin: 0, xt: timeTicks, tipX: tip, empty: 'Brak pomiaru klatek dla tej sesji – działa od 7.11.2026 (PresentMon; konto w grupie „Performance Log Users”)',
+      bands: hasF ? bandsFrom(z.fh, v => v > 0, 'rgba(255,59,48,.85)', 'strip') : [],
+      refs: hasF && s.fLim ? [{ y: s.fLim, c: 'rgba(46,230,107,.55)', l: (s.fLim >= CELN - 10 ? 'CEL ' : 'LIMIT ') + s.fLim + ' FPS' }] : [],
+      tipMore: i => z.fh && z.fh[i] ? `<div class="d">Przycięcia ≥50 ms: <b>${z.fh[i]}</b></div>` : '',
+      series: hasF ? [{ n: 'FPS', c: 'var(--fps)', pts: pts(z.fp), area: true, u: 'fps' }, { n: '1% low', c: 'var(--fpsl)', pts: pts(z.fl), u: 'fps', w: 1.2 }].concat(z.rf && z.rf.some(v => v != null) ? [{ n: 'Prawdziwe', c: 'var(--real)', pts: pts(z.rf), u: 'fps', w: 1.2 }] : []) : [{ n: 'FPS', c: 'var(--fps)', pts: [], u: 'fps' }] });
+    // v13: opóźnienie PC (Reflex) co 5 s – priorytet: jak najniżej
+    const hasL = z.lt && z.lt.some(v => v != null);
+    const yL = Math.max(40, Math.ceil(((s.lat99 || 30) * 1.6) / 10) * 10);   // skoki w menu / ładowaniu ucięte – skala pod mecz
+    chart($('cLat'), { h: 170, yMin: 0, yMax: yL, yCap: yL, xt: timeTicks, tipX: tip, empty: 'Brak pomiaru opóźnienia dla tej sesji – działa od 7.11.2026 (znaczniki Reflex z gry)',
+      refs: hasL && s.lat != null ? [{ y: s.lat, c: 'rgba(255,111,181,.55)', l: 'ŚREDNIO ' + nf(s.lat, 1) + ' MS' }] : [],
+      series: [{ n: 'Opóźnienie', c: 'var(--lat)', pts: hasL ? pts(z.lt) : [], area: true, u: 'ms' }] });
+    // v17: mecze w sesji
+    const mm = lista((D.mecze || {})[s.plik]), nM = mm.filter(m => m.typ === 'mecz').length;
+    $('nMecze').textContent = mm.length ? nM + ' ' + plural(nM, 'mecz', 'mecze', 'meczów') + (mm.length > nM ? ' · ' + (mm.length - nM) + ' ' + plural(mm.length - nM, 'odcinek lobby', 'odcinki lobby', 'odcinków lobby') : '') : '';
+    $('tMecze').innerHTML = mm.length ? '<thead><tr><th class="l">#</th><th class="l">GODZINY</th><th>CZAS</th><th class="l">TYP</th><th>FPS</th><th>PRAWDZIWE</th><th>240 HZ</th><th>OPÓŹN.</th><th>PRZYCIĘCIA ≥50 MS · ZBIEŻNE Z</th><th>GPU MAKS.</th><th>OBC. GPU</th><th>PING ŚR. / MAKS.</th><th>STARLINK UTRATA</th></tr></thead><tbody>' +
+      mm.map(m => `<tr class="${m.typ === 'mecz' ? '' : 'd'}" data-nr="${m.nr != null ? m.nr : ''}"><td class="l">${m.nr != null ? m.nr : '<span class="d">–</span>'}</td><td class="l">${hhmm(m.od)}–${hhmm(m.do)}</td><td>${dur(m.min)}</td><td class="l ${m.typ === 'mecz' ? '' : 'd'}">${m.typ === 'mecz' ? (m.gu95 != null ? (m.gu95 >= 30 ? 'mecz · ciężki' : 'mecz · lekki') : 'mecz') : 'lobby / oglądanie'}</td><td>${nf(m.fps)}</td><td>${nf(m.real)}</td><td class="${m.typ === 'mecz' && m.lim != null && m.lim < 40 ? 'w' : ''}">${m.lim != null ? m.lim + '%' : '—'}</td><td>${m.lat != null ? nf(m.lat, 1) + ' ms' : '—'}</td><td class="${przycWiersz(m).w ? 'w' : ''}">${przycWiersz(m).t}${m.przycz && m.p50g ? '<div class="d" style="font-size:11px;margin-top:2px">' + esc(przyczTxt(m.przycz)) + '</div>' : ''}</td><td class="${m.gtMax >= 87 ? 'w' : ''}">${m.gtMax != null ? nf(m.gtMax) + ' °C' : '—'}</td><td>${m.gu != null ? nf(m.gu) + '%' : '—'}</td><td class="${cls(m.pingMax, 150)}">${m.ping != null ? nf(m.ping) + ' / ' + nf(m.pingMax) + ' ms' : '—'}</td><td class="${m.slU >= 0.5 ? 'w' : ''}">${m.slU != null ? nf(m.slU, 2) + '%' + (m.slS ? ' · ' + m.slS + ' s' : '') : '<span class="d">—</span>'}</td></tr>`).join('') + '</tbody>'
+      : '<tbody><tr><td class="l d">Brak podziału na mecze dla tej sesji (za mało pomiarów klatek).</td></tr></tbody>';
+  }
+  sel.addEventListener('change', renderSesja);
+
+  // ---------- 30 DNI ----------
+  function renderDni() {
+    const days = [];
+    for (let i = zakresDni - 1; i >= 0; i--) { const d = new Date(today.getTime() - i * 864e5); days.push({ d, key: d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()), h: 0, n: 0, pw: 0, pm: 0 }); }
+    const idx = {}; days.forEach(x => idx[x.key] = x);
+    ses.forEach(s => { const x = idx[s.data]; if (!x) return; x.h += (s.min || 0) / 60; x.n++; if (s.ping != null && s.min) { x.pw += s.ping * s.min; x.pm += s.min; } });
+    const sZ = ses.filter(s => inLast(s, zakresDni)), minZ = sum(sZ, s => s.min), przZ = sum(sZ, s => s.przerwy);   // v25: zakres 7 / 30 / 90 dni
+    $('h30').textContent = 'OSTATNIE ' + zakresDni + ' DNI';
+    $('n30').textContent = sZ.length + ' ' + plural(sZ.length, 'sesja', 'sesje', 'sesji') + ' · ' + nf(minZ / 60, 1) + ' h gry · przerwy łącza: ' + przZ;
+    const el = $('cDays'), W = Math.max(300, el.clientWidth), H = 190, L = 46, R = 46, T = 12, B = 26, iw = W - L - R, ih = H - T - B;
+    const hMax = Math.max(1, ...days.map(x => x.h)), hs = step(hMax, 4), hTop = Math.ceil(hMax * 1.08 / hs) * hs;
+    const pings = days.filter(x => x.pm).map(x => x.pw / x.pm), pTop = Math.max(60, Math.ceil(Math.max(0, ...pings) / 20) * 20);
+    const bw = iw / days.length, Y = v => T + ih - v / hTop * ih, YP = v => T + ih - v / pTop * ih;
+    let g = '';
+    for (let v = 0; v <= hTop + 1e-9; v += hs) g += `<line class="gl" x1="${L}" x2="${W - R}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}"/><text class="yl" x="${L - 8}" y="${(Y(v) + 4).toFixed(1)}">${nf(v, Number.isInteger(hs) ? 0 : 1)}</text>`;
+    for (let v = 0; v <= pTop; v += pTop / 4) g += `<text class="yl" style="text-anchor:start" x="${W - R + 8}" y="${(YP(v) + 4).toFixed(1)}">${nf(v)}</text>`;
+    let pd2 = '', on = false;
+    days.forEach((x, i) => {
+      const cx = L + i * bw, h = x.h;
+      if (h > 0) g += `<rect x="${(cx + bw * 0.18).toFixed(1)}" y="${Y(h).toFixed(1)}" width="${(bw * 0.64).toFixed(1)}" height="${(T + ih - Y(h)).toFixed(1)}" rx="2" fill="var(--acc)" opacity="${i === days.length - 1 ? 1 : .82}"/>`;
+      if (i % Math.ceil(days.length / Math.max(4, Math.floor(iw / 70))) === 0 || i === days.length - 1) g += `<text class="xl" x="${(cx + bw / 2).toFixed(1)}" y="${H - 8}">${pad(x.d.getDate())}.${pad(x.d.getMonth() + 1)}</text>`;
+      if (x.pm) { const pv = x.pw / x.pm; pd2 += (on ? 'L' : 'M') + (cx + bw / 2).toFixed(1) + ' ' + YP(pv).toFixed(1); on = true; g += `<circle cx="${(cx + bw / 2).toFixed(1)}" cy="${YP(pv).toFixed(1)}" r="3" fill="var(--low)" stroke="#14171B" stroke-width="1.5"/>`; } else on = false;
+    });
+    g += `<path d="${pd2}" fill="none" stroke="var(--low)" stroke-width="1.5" opacity=".9"/>`;
+    const zmD = {};   // v21: zmiany wersji w tych 30 dniach – znacznik na dniu zmiany
+    wersje.forEach(v => { const d = new Date(v.od), key = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); if (idx[key]) (zmD[key] = zmD[key] || []).push(v); });
+    days.forEach((x, i) => { const zz = zmD[x.key]; if (!zz) return; const cx = L + i * bw + bw / 2;
+      g += `<line x1="${cx.toFixed(1)}" x2="${cx.toFixed(1)}" y1="${T}" y2="${T + ih}" stroke="var(--sl)" stroke-width="1.2" stroke-dasharray="3 3" opacity=".9"/>`;
+      zz.forEach((v, k) => { g += `<text class="xl" x="${(cx + 4).toFixed(1)}" y="${T + 10 + k * 11}" style="text-anchor:start;fill:var(--sl)">${esc(SKK[v.sk] || v.sk)}</text>`; }); });
+    el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${g}<rect class="ov" x="${L}" y="${T}" width="${iw}" height="${ih}" fill="transparent"/></svg><div class="tip"></div>`;
+    const svg = el.querySelector('svg'), tip = el.querySelector('.tip');
+    svg.querySelector('.ov').addEventListener('mousemove', e => {
+      const r = svg.getBoundingClientRect(), i = Math.min(days.length - 1, Math.max(0, Math.floor((e.clientX - r.left - L) / bw))), x = days[i];
+      tip.innerHTML = `<div class="tt">${pad(x.d.getDate())}.${pad(x.d.getMonth() + 1)}.${x.d.getFullYear()}</div><div><i style="background:var(--acc)"></i>Czas gry: <b>${dur(x.h * 60)}</b></div><div><i style="background:var(--low)"></i>Ping śr.: <b>${x.pm ? nf(x.pw / x.pm) + ' ms' : '—'}</b></div><div class="d">Sesje: <b>${x.n}</b></div>` + (zmD[x.key] || []).map(v => `<div><i style="background:var(--sl)"></i>${esc(SKN[v.sk] || v.sk)}: <b>${esc(v.w)}</b> <span class="d">(było ${esc(v.p)})</span></div>`).join('');
+      tip.style.display = 'block'; const px = L + i * bw + bw / 2, tw = tip.offsetWidth; let left = px + 12; if (left + tw > W - 4) left = px - tw - 12; tip.style.left = Math.max(4, left) + 'px'; tip.style.top = (T + 4) + 'px';
+    });
+    svg.querySelector('.ov').addEventListener('mouseleave', () => tip.style.display = 'none');
+
+    const rows = ses.slice().reverse().filter(s => inLast(s, zakresDni)).slice(0, 150);   // v25: wiersze z wybranego zakresu
+    const tagS = new Map();   // v21: pierwsza sesja po zmianie wersji
+    wersje.forEach(v => { const s = ses.find(x => sesT(x) >= v.od); if (s) { if (!tagS.has(s)) tagS.set(s, []); tagS.get(s).push(v); } });
+    $('tSes').innerHTML = '<thead><tr><th class="l">DATA</th><th class="l">GODZINY</th><th>CZAS</th><th class="l">GRA</th><th>PING ŚR.</th><th>PING MAKS.</th><th>PRZERWY</th><th>GPU ŚR. / MAKS.</th><th>MOC ŚR.</th><th>OBC. GPU</th><th>CPU / RDZEŃ</th><th>LIMIT MOCY</th><th class="l">WYNIK</th></tr></thead><tbody>' +
+      rows.map(s => `<tr class="${list.indexOf(s) >= 0 ? 'klik' : ''}" data-i="${list.indexOf(s)}" title="${list.indexOf(s) >= 0 ? 'Kliknij – pokaż tę sesję na górze' : 'Brak przebiegu dla tej sesji (tylko 12 ostatnich)'}"><td class="l">${dfmt(s)}${(tagS.get(s) || []).map(v => `<span class="tag" title="${esc((SKN[v.sk] || v.sk) + ': ' + v.p + ' → ' + v.w + (v.opis ? ' · ' + v.opis : ''))}">${esc(SKK[v.sk] || v.sk)} ${esc(v.sk === 'grafika' ? '' : v.w)}</span>`).join('')}</td><td class="l">${esc(s.start)}–${esc(s.koniec)}</td><td>${dur(s.min)}</td><td class="l d">${esc(s.gra || '—')}</td><td class="${cls(s.ping, 45)}">${s.ping != null ? s.ping + ' ms' : '—'}</td><td class="${cls(s.pingMax, 150)}">${s.pingMax != null ? s.pingMax + ' ms' : '—'}</td><td class="${s.przerwy ? 'w' : 'o'}">${s.przerwy != null ? s.przerwy : '—'}</td><td>${s.gT != null ? s.gT + ' / ' + s.gTMax + ' °C' : '<span class="d">—</span>'}</td><td>${s.gW != null ? s.gW + ' W' : '<span class="d">—</span>'}</td><td class="${s.gFull >= 20 ? 'w' : ''}">${s.gU != null ? s.gU + '%' + (s.gFull ? ' · ' + s.gFull + '% na limicie' : '') : '<span class="d">—</span>'}</td><td>${s.cT != null ? s.cT + '% / ' + s.cM + '%' : '<span class="d">—</span>'}</td><td>${s.limMoc != null ? s.limMoc + '%' : '<span class="d">—</span>'}</td><td class="l ${s.wynik === 'przerwana' ? 'w' : 'd'}">${esc(s.wynik === 'ok' ? 'zakończona' : s.wynik === 'reczny' ? 'ręcznie' : s.wynik || '—')}${s.wynik === 'w toku' ? '<span class="tag live">LIVE</span>' : ''}</td></tr>`).join('') + '</tbody>';
+  }
+
+  // ---------- BENCHMARKI ----------
+  function renderBench() {
+    const bfmt = s => { const m = /(\d{4})-(\d{2})-(\d{2}) (\d{2}:\d{2})/.exec(s || ''); return m ? m[3] + '.' + m[2] + ' ' + m[4] : s || ''; };
+    $('nRef').innerHTML = ref ? 'WZORZEC: <b class="bh">' + esc(bfmt(ref.data)) + '</b> · ' + (ref.fg ? nf(ref.fg) + ' / ' : '') + nf(ref.fps) + ' FPS · 1% LOW ' + nf(ref.low1) + ' · ' + esc(ref.mapa || '') : 'brak wzorca';
+    const last = bench.slice(-14);
+    chart($('cBench'), { h: 220, pad: 0.4, xt: (a, b2, iw) => last.map((b, i) => ({ x: i, l: iw / Math.max(1, last.length) > 80 ? bfmt(b.data) : bfmt(b.data).slice(0, 5) })), tipX: (x, i) => esc(bfmt(last[i].data)) + ' · ' + esc(last[i].mapa || ''),
+      hl: i => last[i].wzorzec, empty: 'Brak benchmarków',
+      marks: wersje.map(v => { const bt = b => { const m = /(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})/.exec(b.data || ''); return m ? new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5]).getTime() : null; };
+        const i = last.findIndex(b => bt(b) != null && bt(b) >= v.od); return i > 0 ? { x: i - 0.5, l: SKK[v.sk] || v.sk } : null; }).filter(x => x),   // v21
+      tipMore: i => { const b = last[i]; return `<div class="d">FG: <b>${b.fg ? nf(b.fg) + ' fps' : '—'}</b> · opóźnienie <b>${b.lat != null ? b.lat + ' ms' : '—'}</b></div><div class="d">Render: <b>${esc(b.render || '—')}</b> · limit <b>${esc(b.limit || '—')}</b></div>` + (b.dL != null && !b.wzorzec ? `<div>${b.poprz ? 'vs poprzedni (ten sam render)' : 'vs wzorzec'}: <b class="${b.dL < -2 ? 'w' : 'o'}">${sgn(b.dL)}</b> (1% low)</div>` : ''); },
+      series: [{ n: 'Średnio', c: 'var(--acc)', pts: last.map((b, i) => [i, b.fps]), dots: true, u: 'fps' }, { n: '1% low', c: 'var(--low)', pts: last.map((b, i) => [i, b.low1]), dots: true, u: 'fps' }] });
+    const rows = bench.slice().reverse();
+    const dc = v => v == null ? '<span class="d">—</span>' : `<span class="${v < -2 ? 'w' : v > 2 ? 'o' : ''}">${sgn(v)}</span>`;
+    $('tBench').innerHTML = '<thead><tr><th class="l">DATA</th><th class="l">MAPA</th><th class="l">RENDER</th><th>LIMIT</th><th>FG ŚR.</th><th>ŚREDNIO</th><th>1% LOW</th><th>CPU</th><th>GPU</th><th>OPÓŹN.</th><th>GPU °C</th><th>Δ ŚR.</th><th>Δ 1% LOW</th></tr></thead><tbody>' +
+      rows.map(b => `<tr class="${b.wzorzec ? 'ref' : ''}"><td class="l">${esc(bfmt(b.data))}${b.wzorzec ? '<span class="tag">WZORZEC</span>' : ''}</td><td class="l d">${esc(b.mapa || '—')}</td><td class="l d">${esc(b.render || '—')}</td><td class="d">${esc((b.limit || '—').replace(' FPS', ''))}</td><td>${b.fg ? nf(b.fg) : '<span class="d">—</span>'}</td><td>${nf(b.fps)}</td><td>${nf(b.low1)}</td><td class="d">${nf(b.cpu)}</td><td class="d">${nf(b.gpu)}</td><td>${b.lat != null ? b.lat + ' ms' : '—'}</td><td>${b.gT != null ? b.gT + ' / ' + b.gTMax : '—'}</td><td>${b.wzorzec ? '<span class="d">—</span>' : b.inna ? '<span class="d">inna mapa</span>' : dc(b.dF)}</td><td>${b.wzorzec ? '<span class="d">—</span>' : b.inna ? '<span class="d">inna mapa</span>' : dc(b.dL)}</td></tr>`).join('') + '</tbody>';
+  }
+
+  // ---------- TYGODNIE (v23) ----------
+  const bT = b => { const m = /(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})/.exec(b.data || ''); return m ? new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5]).getTime() : null; };
+  const tydzien = od => {   // od = poniedziałek 00:00 (ms); jak podsumowanie tygodnia w powiadomieniu
+    const doT = od + 7 * 864e5;
+    const s = ses.filter(x => { const t = sesT(x); return t >= od && t < doT && (x.min || 0) >= 10; });
+    const m = meczeH.filter(x => x.t >= od && x.t < doT);
+    const sr = (l, p) => { let a = 0, w = 0; l.forEach(x => { if (x[p] != null) { const q = x.min || 1; a += x[p] * q; w += q; } }); return w ? a / w : null; };
+    let pS = 0, mS = 0; s.forEach(x => { if (x.p50m != null && x.mMin > 0) { pS += x.p50m; mS += x.mMin; } else if (x.p50g != null && x.graMin > 0) { pS += x.p50g; mS += x.graMin; } });
+    const mL = m.filter(x => x.r === 'lekki'), mC = m.filter(x => x.r === 'ciezki');
+    return { od, n: s.length, h: sum(s, x => x.min) / 60, lat: sr(s, 'lat'), ping: sr(s, 'ping'), prz: mS >= 10 ? pS * 60 / mS : null,
+      lekkie: sr(mL, 'lim'), ciezkie: sr(mC, 'lim'), nM: mL.length + mC.length };
+  };
+  function renderTygodnie() {
+    const pon = new Date(today); pon.setDate(pon.getDate() - ((pon.getDay() + 6) % 7));
+    const tyg = []; for (let i = 8; i >= 0; i--) { const d = new Date(pon); d.setDate(d.getDate() - i * 7); tyg.push(tydzien(d.getTime())); }   // 9 – pierwszy tylko do porównania
+    const pok = tyg.slice(1), dm = ms => { const d = new Date(ms); return pad(d.getDate()) + '.' + pad(d.getMonth() + 1); };
+    const zakres = w => dm(w.od) + '–' + dm(w.od + 6 * 864e5);
+    const gr = pok.filter(w => w.n);
+    $('nTyg').textContent = gr.length ? 'tygodnie od poniedziałku · ' + nf(sum(gr, w => w.h), 1) + ' h gry w ' + gr.length + ' ' + plural(gr.length, 'tygodniu', 'tygodniach', 'tygodniach') + ' · zmiana względem poprzedniego tygodnia' : '';
+    // wykres: słupki godzin + linie 240 Hz
+    const el = $('cTyg'), W = Math.max(300, el.clientWidth), H = 190, L = 46, R = 46, T = 12, B = 26, iw = W - L - R, ih = H - T - B;
+    if (!gr.length) { el.innerHTML = '<div class="empty">Brak sesji w ostatnich 8 tygodniach</div>'; }
+    else {
+      const hMax = Math.max(1, ...pok.map(w => w.h)), hs = step(hMax, 4), hTop = Math.ceil(hMax * 1.08 / hs) * hs, bw = iw / pok.length;
+      const Y = v => T + ih - v / hTop * ih, YP = v => T + ih - v / 100 * ih;
+      let g = '';
+      for (let v = 0; v <= hTop + 1e-9; v += hs) g += `<line class="gl" x1="${L}" x2="${W - R}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}"/><text class="yl" x="${L - 8}" y="${(Y(v) + 4).toFixed(1)}">${nf(v, Number.isInteger(hs) ? 0 : 1)}</text>`;
+      for (let v = 0; v <= 100; v += 25) g += `<text class="yl" style="text-anchor:start" x="${W - R + 8}" y="${(YP(v) + 4).toFixed(1)}">${v}%</text>`;
+      pok.forEach((w, i) => { const cx = L + i * bw;
+        if (w.h > 0) g += `<rect x="${(cx + bw * 0.22).toFixed(1)}" y="${Y(w.h).toFixed(1)}" width="${(bw * 0.56).toFixed(1)}" height="${(T + ih - Y(w.h)).toFixed(1)}" rx="2" fill="var(--acc)" opacity="${i === pok.length - 1 ? 1 : .8}"/>`;
+        g += `<text class="xl" x="${(cx + bw / 2).toFixed(1)}" y="${H - 8}">${dm(w.od)}</text>`; });
+      [['lekkie', 'var(--ok)'], ['ciezkie', 'var(--low)']].forEach(([k, c]) => { let d = '', on = false;
+        pok.forEach((w, i) => { const cx = L + i * bw + bw / 2; if (w[k] != null) { d += (on ? 'L' : 'M') + cx.toFixed(1) + ' ' + YP(w[k]).toFixed(1); on = true; g += `<circle cx="${cx.toFixed(1)}" cy="${YP(w[k]).toFixed(1)}" r="3" fill="${c}" stroke="#14171B" stroke-width="1.5"/>`; } else on = false; });
+        g += `<path d="${d}" fill="none" stroke="${c}" stroke-width="1.6" opacity=".95"/>`; });
+      el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${g}<rect class="ov" x="${L}" y="${T}" width="${iw}" height="${ih}" fill="transparent"/></svg><div class="tip"></div>`;
+      const svg = el.querySelector('svg'), tip = el.querySelector('.tip');
+      svg.querySelector('.ov').addEventListener('mousemove', e => {
+        const r = svg.getBoundingClientRect(), i = Math.min(pok.length - 1, Math.max(0, Math.floor((e.clientX - r.left - L) / bw))), w = pok[i];
+        tip.innerHTML = `<div class="tt">${zakres(w)}</div><div><i style="background:var(--acc)"></i>Czas gry: <b>${dur(w.h * 60)}</b></div><div><i style="background:var(--ok)"></i>Lekkie · 240 Hz: <b>${w.lekkie != null ? nf(w.lekkie) + '%' : '—'}</b></div><div><i style="background:var(--low)"></i>Ciężkie · 240 Hz: <b>${w.ciezkie != null ? nf(w.ciezkie) + '%' : '—'}</b></div><div class="d">Sesje: <b>${w.n}</b> · mecze: <b>${w.nM}</b></div>`;
+        tip.style.display = 'block'; const px = L + i * bw + bw / 2, tw = tip.offsetWidth; let left = px + 12; if (left + tw > W - 4) left = px - tw - 12; tip.style.left = Math.max(4, left) + 'px'; tip.style.top = (T + 4) + 'px';
+      });
+      svg.querySelector('.ov').addEventListener('mouseleave', () => tip.style.display = 'none');
+    }
+    // tabela: najnowszy na górze; strzałka = zmiana względem poprzedniego tygodnia (dla opóźnienia, przycięć i pingu mniej = lepiej)
+    const zm = (a, b, thr, mniejLepiej) => { if (a == null || b == null) return ''; const d = a - b; if (Math.abs(d) < thr) return '<span class="wk d">=</span>';
+      const dobrze = mniejLepiej ? d < 0 : d > 0; return `<span class="wk ${dobrze ? 'o' : 'w'}">${d > 0 ? '▲' : '▼'}</span>`; };
+    const rows = []; for (let i = tyg.length - 1; i >= 1; i--) rows.push([tyg[i], tyg[i - 1], i === tyg.length - 1]);
+    $('tTyg').innerHTML = '<thead><tr><th class="l">TYDZIEŃ</th><th>SESJE</th><th>CZAS GRY</th><th>MECZE</th><th>LEKKIE · 240 HZ</th><th>CIĘŻKIE · 240 HZ</th><th>OPÓŹNIENIE</th><th>PRZYCIĘCIA W MECZACH</th><th>PING ŚR.</th></tr></thead><tbody>' +
+      rows.map(([w, p, biez]) => w.n ? `<tr><td class="l">${zakres(w)}${biez ? '<span class="tag now">W TOKU</span>' : ''}</td><td>${w.n}</td><td>${dur(w.h * 60)}${p.n ? zm(w.h, p.h, 0.5, false).replace(/ (o|w)"/, ' d"') : ''}</td><td>${w.nM || '<span class="d">—</span>'}</td>` +
+        `<td>${w.lekkie != null ? nf(w.lekkie) + '%' + zm(w.lekkie, p.lekkie, 2, false) : '<span class="d">—</span>'}</td><td>${w.ciezkie != null ? nf(w.ciezkie) + '%' + zm(w.ciezkie, p.ciezkie, 2, false) : '<span class="d">—</span>'}</td>` +
+        `<td>${w.lat != null ? nf(w.lat, 1) + ' ms' + zm(w.lat, p.lat, 0.3, true) : '<span class="d">—</span>'}</td><td>${w.prz != null ? nf(w.prz) + '/h' + zm(w.prz, p.prz, 2, true) : '<span class="d">—</span>'}</td>` +
+        `<td>${w.ping != null ? nf(w.ping) + ' ms' + zm(w.ping, p.ping, 3, true) : '<span class="d">—</span>'}</td></tr>`
+        : `<tr><td class="l d">${zakres(w)}${biez ? '<span class="tag now">W TOKU</span>' : ''}</td><td class="d" colspan="8" style="text-align:left">bez gry</td></tr>`).join('') + '</tbody>';
+  }
+
+  // ---------- ZMIANY WERSJI (v21) ----------
+  function renderWersje() {
+    const akt = {}; (D.wersje || []).forEach(v => akt[v.sk] = v);
+    $('nWer').textContent = 'teraz: ' + ['sterownik', 'gra', 'windows'].filter(k => akt[k]).map(k => (SKN[k] || k) + ' ' + akt[k].w).join(' · ') + ' · mecze przed: ostatnie 20 każdego rodzaju · po: do następnej zmiany';
+    const wsz = wersje.slice().reverse(), rows = wsz.filter((v, i) => !i || porownaj(v, null).nPo > 0).slice(0, 15), bez = wsz.length - rows.length;   // starsze zmiany bez meczów w historii – tylko liczba
+    if (bez > 0) $('nWer').textContent += ' · starsze zmiany bez meczów w historii: ' + bez;
+    const kom = x => x ? `<span class="${x.d >= 3 ? 'o' : x.d <= -3 ? 'w' : ''}">${x.t}</span> <span class="d">· ${x.n} m.</span>` : '<span class="d">za mało meczów</span>';
+    // v23: benchmark – pierwszy po zmianie (przed następną) vs ostatni przed nią z tą samą mapą, renderem i limitem
+    const bTxt = (v, najnowsza) => {
+      if (v.sk !== 'sterownik' && v.sk !== 'gra') return '<span class="d">—</span>';
+      const nast = wersje.find(x => x.od > v.od), kon = nast ? nast.od : Infinity;
+      const po = bench.find(b => { const t = bT(b); return t != null && t >= v.od && t < kon && b.fps != null; });
+      if (!po) { const pozn = bench.find(b => { const t = bT(b); return t != null && t >= kon && b.fps != null; });
+        return pozn ? '<span class="d">pierwszy po kolejnej zmianie</span>' : najnowsza ? '<span class="w">zrób benchmark</span>' : '<span class="d">brak</span>'; }
+      const pr = bench.filter(b => { const t = bT(b); return t != null && t < v.od && b.fps != null && (b.mapa || '') === (po.mapa || '') && (b.render || '') === (po.render || '') && (b.limit || '') === (po.limit || ''); }).pop();
+      if (!pr) return nf(po.fps) + ' fps · 1% low ' + nf(po.low1) + ' <span class="d">· brak „przed” (inna mapa / render)</span>';
+      const dF = (po.fps - pr.fps) / pr.fps * 100, dL = pr.low1 && po.low1 != null ? (po.low1 - pr.low1) / pr.low1 * 100 : null;
+      const c = d => d == null ? '' : Math.abs(d) < 0.5 ? '<span class="d">=</span>' : `<span class="${d < -2 ? 'w' : d > 2 ? 'o' : ''}">${sgn(d)}</span>`;
+      return `${nf(po.fps)} fps ${c(dF)} · 1% low ${nf(po.low1)} ${c(dL)}`;
+    };
+    const najS = {}; wsz.forEach(v => { if (!(v.sk in najS)) najS[v.sk] = v; });
+    $('tWer').innerHTML = rows.length ? '<thead><tr><th class="l">OD</th><th class="l">ZMIANA</th><th class="l">WERSJA</th><th>MECZE PO</th><th>LEKKIE · 240 HZ</th><th>CIĘŻKIE · 240 HZ</th><th>OPÓŹNIENIE</th><th>BENCHMARK · PO ZMIANIE</th></tr></thead><tbody>' +
+      rows.map(v => { const o = porownaj(v, null), dl = o.lat ? o.lat.b - o.lat.a : null;
+        return `<tr><td class="l">${dmy(v.od)}</td><td class="l">${esc(SKN[v.sk] || v.sk)}</td><td class="l">${v.sk === 'grafika' ? '<span class="d">' + esc(v.opis || 'zmienione ustawienia') + '</span>' : esc(v.p) + ' → <b>' + esc(v.w) + '</b>'}</td><td>${o.nPo}</td><td>${kom(porTxt(o, 'lekki'))}</td><td>${kom(porTxt(o, 'ciezki'))}</td>` +
+          `<td class="${dl != null && dl > 0.5 ? 'w' : dl != null && dl < -0.5 ? 'o' : ''}">${o.lat ? nf(o.lat.a, 1) + ' → ' + nf(o.lat.b, 1) + ' ms ' + strz(dl, 0.5) : '—'}</td><td>${bTxt(v, najS[v.sk] === v && (Date.now() - v.od) < 14 * 864e5)}</td></tr>`; }).join('') + '</tbody>'
+      : '<tbody><tr><td class="l d">Brak zapisanych zmian wersji – tryb gry zapisuje je przy każdym starcie (historia_wersji.csv).</td></tr></tbody>';
+  }
+
+
+  // ---------- v25: interakcje ----------
+  const plNum = s => { const t2 = String(s).replace(/ /g, ' ').trim(); let m = /^(\d{2})\.(\d{2})(?:\.(\d{4}))?(?:\s+(\d{2}):(\d{2}))?/.exec(t2);
+    if (m) return +((m[3] || '2000') + m[2] + m[1] + (m[4] || '00') + (m[5] || '00'));
+    m = /^(\d+):(\d{2})/.exec(t2); if (m) return +m[1] * 60 + +m[2];
+    m = /(\d+)\s*h\s*(\d+)\s*min/.exec(t2); if (m) return +m[1] * 60 + +m[2];
+    m = /-?[\d\s]*\d(?:,\d+)?/.exec(t2.replace(/[−–]/g, '-')); return m ? parseFloat(m[0].replace(/\s/g, '').replace(',', '.')) : null; };
+  function sortable(tb) {
+    if (!tb || !tb.tHead) return;
+    const ths = [...tb.tHead.rows[0].cells];
+    ths.forEach((th, ci) => { th.classList.add('s'); th.title = 'Sortuj'; th.onclick = () => {
+      const dir = th.classList.contains('desc') ? 1 : -1; ths.forEach(x => x.classList.remove('asc', 'desc')); th.classList.add(dir > 0 ? 'asc' : 'desc');
+      const body = tb.tBodies[0]; if (!body) return;
+      const rs = [...body.rows].filter(r => r.cells.length === ths.length);
+      rs.sort((a, b) => { const x = a.cells[ci].textContent, y = b.cells[ci].textContent, nx = plNum(x), ny = plNum(y);
+        if (nx != null && ny != null && !isNaN(nx) && !isNaN(ny)) return (nx - ny) * dir; if (nx == null && ny != null) return 1; if (ny == null && nx != null) return -1; return x.localeCompare(y, 'pl') * dir; });
+      rs.forEach(r => body.appendChild(r)); }; });
+  }
+  function csv(tb, nazwa) {
+    if (!tb) return; const lin = [...tb.rows].map(r => [...r.cells].map(c => '"' + c.textContent.replace(/ /g, ' ').replace(/"/g, '""').trim() + '"').join(';'));
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + lin.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+    a.download = 'cod_godmode_' + nazwa + '_' + new Date().toISOString().slice(0, 10) + '.csv'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  }
+  document.querySelectorAll('button.csv').forEach(b => b.addEventListener('click', () => csv($(b.dataset.t), b.dataset.n)));
+  function updNav() { $('prev').disabled = sel.selectedIndex >= list.length - 1; $('next').disabled = sel.selectedIndex <= 0;
+    document.querySelectorAll('#tSes tr.akt').forEach(r => r.classList.remove('akt')); const r = document.querySelector(`#tSes tr[data-i="${sel.value}"]`); if (r) r.classList.add('akt'); }
+  function pokazSesje(i) { if (i < 0 || i >= list.length) return; sel.value = String(i); renderSesja(); sortable($('tMecze')); updNav(); }
+  $('prev').addEventListener('click', () => pokazSesje(sel.selectedIndex + 1));
+  $('next').addEventListener('click', () => pokazSesje(sel.selectedIndex - 1));
+  sel.addEventListener('change', () => { sortable($('tMecze')); updNav(); });
+  function podepnijSesje() { $('tSes').querySelectorAll('tr.klik').forEach(tr => tr.addEventListener('click', () => { pokazSesje(+tr.dataset.i); $('s-sesja').scrollIntoView({ behavior: 'smooth' }); })); sortable($('tSes')); updNav(); }
+  $('zakres').querySelectorAll('button').forEach(b => b.addEventListener('click', () => { zakresDni = +b.dataset.d; $('zakres').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); renderDni(); podepnijSesje(); }));
+
+  // ---------- v25: GODZINY – dzień tygodnia × godzina ----------
+  let miara = 'czas';
+  const DNI = ['PN', 'WT', 'ŚR', 'CZ', 'PT', 'SO', 'ND'], DNI_P = ['poniedziałek', 'wtorek', 'środa', 'czwartek', 'piątek', 'sobota', 'niedziela'];
+  function siatka() {
+    const g = []; for (let d = 0; d < 7; d++) { g.push([]); for (let h = 0; h < 24; h++) g[d].push({ min: 0, pw: 0, pm: 0, lw: 0, lm: 0, n: 0 }); }
+    ses.forEach(s => { const t0 = sesT(s); if (!t0 || !s.min) return; let t = t0; const kon = t0 + s.min * 60000;
+      while (t < kon) { const d = new Date(t), h = d.getHours(), dw = (d.getDay() + 6) % 7, nast = new Date(d.getFullYear(), d.getMonth(), d.getDate(), h + 1).getTime(), m = (Math.min(nast, kon) - t) / 60000;
+        const c = g[dw][h]; c.min += m; if (s.ping != null) { c.pw += s.ping * m; c.pm += m; } t = nast; } });
+    meczeH.forEach(m => { if (m.lim == null) return; const d = new Date(m.t), c = g[(d.getDay() + 6) % 7][d.getHours()], w = m.min || 1; c.lw += m.lim * w; c.lm += w; c.n++; });
+    return g;
+  }
+  const mieszaj = (a, b, f) => a.map((v, i) => Math.round(v + (b[i] - v) * f));
+  const skala = (v, lo, hi, odw) => { let f = Math.max(0, Math.min(1, (v - lo) / (hi - lo))); if (odw) f = 1 - f; const c = f < 0.5 ? mieszaj([255, 59, 48], [255, 196, 0], f * 2) : mieszaj([255, 196, 0], [46, 230, 107], (f - 0.5) * 2); return `rgb(${c.join(',')})`; };
+  function renderGodziny() {
+    const g = siatka(), el = $('hm'); let html = '<div></div>';
+    for (let h = 0; h < 24; h++) html += `<div class="hd">${h % 3 === 0 ? h : ''}</div>`;
+    const maxMin = Math.max(1, ...g.flat().map(c => c.min));
+    for (let d = 0; d < 7; d++) {
+      html += `<div class="dz">${DNI[d]}</div>`;
+      for (let h = 0; h < 24; h++) { const c = g[d][h]; let bg = '', wart = '';
+        if (miara === 'czas' && c.min > 0) { bg = `rgba(227,179,65,${(0.14 + 0.86 * c.min / maxMin).toFixed(2)})`; wart = dur(c.min) + ' gry'; }
+        if (miara === 'ping' && c.pm >= 10) { const p = c.pw / c.pm; bg = skala(p, 22, 60, true); wart = 'ping ' + nf(p) + ' ms · ' + dur(c.pm); }
+        if (miara === 'lim' && c.lm >= 5) { const l = c.lw / c.lm; bg = skala(l, 30, 95, false); wart = '240 Hz ' + nf(l) + '% · ' + c.n + ' ' + plural(c.n, 'mecz', 'mecze', 'meczów'); }
+        html += `<div class="c" style="${bg ? 'background:' + bg : ''}" title="${DNI_P[d]} ${pad(h)}:00–${pad((h + 1) % 24)}:00${wart ? ' · ' + wart : ' · brak danych'}"></div>`; }
+    }
+    el.innerHTML = html;
+    const leg = { czas: ['mniej', 'rgba(227,179,65,.14)', 'rgba(227,179,65,1)', 'więcej gry'], ping: ['60+ ms', 'rgb(255,59,48)', 'rgb(46,230,107)', '22 ms'], lim: ['30%', 'rgb(255,59,48)', 'rgb(46,230,107)', '95% czasu na 240 Hz'] }[miara];
+    $('hmLeg').innerHTML = `<span>${leg[0]}</span><i style="background:linear-gradient(90deg,${leg[1]},${miara === 'czas' ? '' : 'rgb(255,196,0),'}${leg[2]})"></i><span>${leg[3]}</span>`;
+    // wnioski: godziny (wszystkie dni razem) z wystarczającą ilością danych
+    const poH = []; for (let h = 0; h < 24; h++) { let min = 0, pw = 0, pm = 0, lw = 0, lm = 0; for (let d = 0; d < 7; d++) { const c = g[d][h]; min += c.min; pw += c.pw; pm += c.pm; lw += c.lw; lm += c.lm; } poH.push({ h, min, p: pm >= 30 ? pw / pm : null, l: lm >= 20 ? lw / lm : null }); }
+    const poD = DNI_P.map((n, d) => ({ n, min: g[d].reduce((a, c) => a + c.min, 0) }));
+    const zak = h => pad(h) + '–' + pad((h + 1) % 24);
+    let wn = '';
+    if (miara === 'czas') { const top = poD.slice().sort((a, b) => b.min - a.min).slice(0, 2).filter(x => x.min), th = poH.slice().sort((a, b) => b.min - a.min).slice(0, 3).filter(x => x.min).map(x => x.h).sort((a, b) => a - b);
+      wn = top.length ? `Najwięcej grasz: ${top.map(x => x.n + ' (' + dur(x.min) + ')').join(', ')} · najczęściej o ${th.map(zak).join(', ')}.` : 'Brak sesji.'; }
+    if (miara === 'ping') { const ok = poH.filter(x => x.p != null).sort((a, b) => a.p - b.p);
+      wn = ok.length >= 2 ? `Najniższy ping: ${ok.slice(0, 2).map(x => zak(x.h) + ' (' + nf(x.p) + ' ms)').join(', ')} · najwyższy: ${ok.slice(-2).reverse().map(x => zak(x.h) + ' (' + nf(x.p) + ' ms)').join(', ')}.` : 'Za mało danych o pingu (potrzeba ok. 30 min gry w danej godzinie).'; }
+    if (miara === 'lim') { const ok = poH.filter(x => x.l != null).sort((a, b) => b.l - a.l);
+      wn = ok.length >= 2 ? `Najlepiej (najwięcej czasu na 240 Hz): ${ok.slice(0, 2).map(x => zak(x.h) + ' (' + nf(x.l) + '%)').join(', ')} · najsłabiej: ${ok.slice(-2).reverse().map(x => zak(x.h) + ' (' + nf(x.l) + '%)').join(', ')}. Zależy też od trybu i mapy.` : 'Za mało meczów (potrzeba ok. 20 min meczów w danej godzinie).'; }
+    $('hmWn').textContent = wn;
+    $('nGodz').textContent = { czas: 'wszystkie sesje z historii', ping: 'ping średni ważony minutami gry', lim: 'mecze z historii (od podziału na mecze)' }[miara];
+  }
+  $('miara').querySelectorAll('button').forEach(b => b.addEventListener('click', () => { miara = b.dataset.m; $('miara').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); renderGodziny(); }));
+
+  // ---------- v25: pasek sekcji – podświetla bieżącą ----------
+  const navA = [...document.querySelectorAll('#nav a')];
+  // v25 (poprawka): bieżąca = ostatnia sekcja, której początek minął pasek (wcześniej środek ekranu – przy krótkich sekcjach podświetlała następną)
+  const sekcje = [...document.querySelectorAll('section[id]')];
+  function spy() {
+    let id = sekcje.length ? sekcje[0].id : '';
+    const g = ($('nav') ? $('nav').getBoundingClientRect().bottom : 0) + 24;
+    if (innerHeight + scrollY >= document.documentElement.scrollHeight - 4 && sekcje.length) id = sekcje[sekcje.length - 1].id;
+    else sekcje.forEach(s => { if (s.getBoundingClientRect().top <= g) id = s.id; });
+    navA.forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + id));
+    const on = navA.find(a => a.classList.contains('on')); if (on) on.parentNode.scrollLeft = on.offsetLeft - 40;
+  }
+  let spyT = 0; window.addEventListener('scroll', () => { if (!spyT) spyT = requestAnimationFrame(() => { spyT = 0; spy(); }); }, { passive: true }); spy();
+
+  // ---------- v26: termika karty w czasie – temperatura przy tej samej mocy (sesje ≥20 min, 90 dni) ----------
+  function renderTermika() {
+    const el = $('cTerm'); if (!el) return;
+    const od = today.getTime() - 90 * 864e5;
+    const pk = ses.filter(s => s.gT != null && s.gW != null && s.gW > 40 && (s.min || 0) >= 20).map(s => ({ t: new Date(s.data + 'T' + (s.start || '12:00') + ':00').getTime(), T: s.gT, W: s.gW, s })).filter(p => p.t >= od).sort((a, b) => a.t - b.t);
+    if (pk.length < 6) { el.innerHTML = '<div class="empty">Za mało sesji z pomiarem karty (potrzeba co najmniej 6 sesji ≥20 min z ostatnich 90 dni)</div>'; $('nTerm').textContent = ''; return; }
+    const mW = pk.reduce((a, p) => a + p.W, 0) / pk.length, mT = pk.reduce((a, p) => a + p.T, 0) / pk.length;
+    let cov = 0, vr = 0; pk.forEach(p => { cov += (p.W - mW) * (p.T - mT); vr += (p.W - mW) ** 2; });
+    const b = Math.min(0.3, Math.max(0, vr > 0 ? cov / vr : 0));   // °C na 1 W
+    const ws = pk.map(p => p.W).sort((x, y) => x - y), wRef = Math.round(ws[Math.floor(ws.length / 2)] / 5) * 5;
+    pk.forEach(p => p.n = p.T + b * (wRef - p.W));
+    const med = a => { const s = a.slice().sort((x, y) => x - y); return s.length ? (s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2) : null; };
+    const baza = med(pk.slice(0, Math.max(3, Math.floor(pk.length * 0.4))).map(p => p.n));
+    const ost = pk.filter(p => p.t >= today.getTime() - 14 * 864e5), teraz = ost.length >= 2 ? med(ost.map(p => p.n)) : null;
+    $('tTermT').textContent = 'TERMIKA KARTY · TEMPERATURA PRZY ' + wRef + ' W (SPROWADZONA DO TEJ SAMEJ MOCY)';
+    const dTicks = (x0, x1, iw) => { const out = [], d = new Date(x0); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); const krok = (x1 - x0) / 864e5 > 50 ? 14 : 7;
+      for (let t = d.getTime(); t <= x1; t += krok * 864e5) if (t >= x0) { const q = new Date(t); out.push({ x: t, l: pad(q.getDate()) + '.' + pad(q.getMonth() + 1) }); } return out; };
+    chart(el, { h: 190, xt: dTicks, pad: 864e5, tipX: (x, i) => { const p = pk[i]; return p.s.data.slice(8, 10) + '.' + p.s.data.slice(5, 7) + ' ' + p.s.start + ' · ' + nf(p.T) + ' °C przy ' + nf(p.W) + ' W'; },
+      refs: baza != null ? [{ y: baza, c: 'rgba(160,170,180,.7)', l: 'POCZĄTEK ' + nf(baza, 1) + ' °C' }, { y: baza + 4, c: 'rgba(255,196,0,.8)', l: 'SYGNAŁ +4 °C' }] : [],
+      series: [{ n: 'Temp. przy ' + wRef + ' W', c: 'var(--temp)', pts: pk.map(p => [p.t, Math.round(p.n * 10) / 10]), dots: true, w: 1.2, dec: 1, u: '°C' }] });
+    const d = teraz != null && baza != null ? teraz - baza : null;
+    $('nTerm').innerHTML = d == null ? 'Za mało sesji z ostatnich 14 dni do porównania z początkiem okresu.'
+      : (d >= 4 ? '<span class="w">Karta jest o ' + nf(d, 1) + ' °C cieplejsza przy tej samej mocy niż na początku okresu – sprawdź kurz, pastę albo podkładkę.</span>'
+        : d >= 2 ? 'Lekki wzrost: ' + (d > 0 ? '+' : '') + nf(d, 1) + ' °C przy tej samej mocy względem początku okresu – obserwuj.'
+        : 'Stabilnie: ' + (d > 0 ? '+' : '') + nf(d, 1) + ' °C przy tej samej mocy względem początku okresu (' + pk.length + ' sesji, ok. ' + nf(b * 10, 1) + ' °C na każde 10 W).');
+  }
+
+  // ---------- v27: STABILNOŚĆ GRY – awarie na wersję sterownika (okresy z historii wersji), na 10 h gry ----------
+  function renderStabilnosc() {
+    const tb = $('tStab'); if (!tb) return;
+    const aw = lista(D.awarie).slice().sort((a, b) => a.t - b.t);
+    // starsze awarie (moment nieznany): ta sama reguła co w trybie gry – mecz z pomiarów łącza trwał do ≤45 s przed awarią = w meczu
+    const odc = Object.values(D.mecze || {}).flatMap(x => lista(x));
+    aw.forEach(a => { if (a.m !== '?') return; const sesja = odc.filter(o => o.od <= a.t && o.do >= a.t - 15 * 6e4); if (!sesja.length) return;
+      a.m = sesja.some(o => o.typ === 'mecz' && o.od <= a.t && o.do >= a.t - 45000) ? 'mecz' : 'wyjscie'; a.wnioskowany = true; });
+    const st = (D.wersje || []).filter(v => v.sk === 'sterownik').map(v => ({ w: v.w, od: v.od == null ? -Infinity : v.od })).sort((a, b) => a.od - b.od);
+    if (!st.length) { tb.innerHTML = '<tbody><tr><td class="l d">Brak historii wersji sterownika.</td></tr></tbody>'; return; }
+    const okr = st.map((v, i) => ({ w: v.w, od: v.od, do: i + 1 < st.length ? st[i + 1].od : Infinity, min: 0, n: 0, mecz: 0, wyj: 0, nz: 0 }));
+    const gdzie = t => okr.find(o => t >= o.od && t < o.do);
+    ses.forEach(s => { const t = new Date(s.data + 'T' + (s.start || '12:00') + ':00').getTime(), o = gdzie(t); if (o) { o.min += s.min || 0; o.n++; } });
+    aw.forEach(a => { const o = gdzie(a.t); if (!o) return; if (a.m === 'mecz') o.mecz++; else if (a.m === 'wyjscie') o.wyj++; else o.nz++; });
+    const dt = ms => { if (!isFinite(ms)) return '—'; const d = new Date(ms); return pad(d.getDate()) + '.' + pad(d.getMonth() + 1) + '.' + d.getFullYear(); };
+    const na10 = (n, m) => m >= 60 ? nf(n / (m / 600), 1) : '—';
+    const rows = okr.filter(o => o.n || o.mecz || o.wyj || o.nz).reverse();
+    $('nStab').textContent = aw.length ? aw.length + ' ' + plural(aw.length, 'awaria', 'awarie', 'awarii') + ' w historii · przy wyjściu: znany błąd gry (ntdll.dll 0xc000000d, od 10.11) · w meczu: ważne – porównaj sterowniki' : 'brak awarii w historii';
+    tb.innerHTML = '<thead><tr><th class="l">STEROWNIK</th><th class="l">OKRES</th><th>SESJE</th><th>CZAS GRY</th><th>AWARIE W MECZU</th><th>PRZY WYJŚCIU</th><th>MOMENT NIEZNANY</th><th>W MECZU NA 10 H</th><th>WSZYSTKIE NA 10 H</th></tr></thead><tbody>' +
+      rows.map(o => `<tr><td class="l">${esc(o.w)}</td><td class="l">${dt(o.od)} – ${isFinite(o.do) ? dt(o.do) : 'teraz'}</td><td>${o.n}</td><td>${dur(o.min)}</td><td class="${o.mecz ? 'w' : ''}">${o.mecz}</td><td>${o.wyj}</td><td class="d">${o.nz}</td><td class="${o.mecz ? 'w' : ''}">${na10(o.mecz, o.min)}</td><td>${na10(o.mecz + o.wyj + o.nz, o.min)}</td></tr>`).join('') + '</tbody>';
+  }
+
+  // ---------- v28: TAGI SESJI – porównanie sesji oznaczonych w panelu końcowym ----------
+  function renderTagi() {
+    const T = D.tagi || {}, g = {};
+    ses.forEach(s => { const t = T[s.plik]; if (!t) return; const x = g[t] || (g[t] = { n: 0, min: 0, lw: 0, l: 0, ow: 0, o: 0, pw: 0, p: 0 }); x.n++; x.min += s.min || 0;
+      if (s.fLimP != null && s.min) { x.l += s.fLimP * s.min; x.lw += s.min; } if (s.lat != null && s.min) { x.o += s.lat * s.min; x.ow += s.min; } if (s.ping != null && s.min) { x.p += s.ping * s.min; x.pw += s.min; } });
+    const k = Object.keys(g);
+    $('nTagi').textContent = k.length ? 'średnie ważone czasem sesji' : 'oznacz sesję w panelu końcowym (ranked, luźna, ze znajomymi, krótka) – tu pojawi się porównanie';
+    $('tTagi').innerHTML = k.length ? '<thead><tr><th class="l">TAG</th><th>SESJE</th><th>CZAS GRY</th><th>240 HZ</th><th>OPÓŹNIENIE</th><th>PING ŚR.</th></tr></thead><tbody>' +
+      k.sort((a, b) => g[b].min - g[a].min).map(t => { const x = g[t]; return `<tr><td class="l">${esc(t)}</td><td>${x.n}</td><td>${dur(x.min)}</td><td>${x.lw ? nf(x.l / x.lw) + '%' : '—'}</td><td>${x.ow ? nf(x.o / x.ow, 1) + ' ms' : '—'}</td><td>${x.pw ? nf(x.p / x.pw) + ' ms' : '—'}</td></tr>`; }).join('') + '</tbody>' : '';
+  }
+  // ---------- v28: PORÓWNANIE STEROWNIKÓW (A/B) – mecze z historii meczów na okres każdej wersji, różnica względem poprzedniej (Welch) ----------
+  function renderAB() {
+    const st = (D.wersje || []).filter(v => v.sk === 'sterownik').map(v => ({ w: v.w, od: v.od == null ? -Infinity : v.od })).sort((a, b) => a.od - b.od);
+    const mh = lista(D.meczeH).filter(m => m.lim != null && m.t != null);
+    if (!st.length || !mh.length) { $('tAB').innerHTML = '<tbody><tr><td class="l d">Za mało meczów w historii.</td></tr></tbody>'; return; }
+    const okr = st.map((v, i) => ({ w: v.w, od: v.od, do: i + 1 < st.length ? st[i + 1].od : Infinity }));
+    const sts = a => { const n = a.length; if (!n) return null; const m = a.reduce((x, y) => x + y, 0) / n; const v = n > 1 ? a.reduce((x, y) => x + (y - m) ** 2, 0) / (n - 1) : 0; return { n, m, v }; };
+    okr.forEach(o => { const w = mh.filter(m => m.t >= o.od && m.t < o.do); ['lekki', 'ciezki'].forEach(r => { const q = w.filter(m => m.r === r); o[r] = sts(q.map(m => m.lim)); o[r + 'L'] = sts(q.filter(m => m.lat != null).map(m => m.lat)); }); });
+    const rows = okr.filter(o => o.lekki || o.ciezki);
+    const roz = (a, b) => { if (!a || !b || a.n < 2 || b.n < 2) return '<span class="d">za mało meczów</span>'; const d = a.m - b.m, se = Math.sqrt(a.v / a.n + b.v / b.n), t = se > 0 ? Math.abs(d / se) : 0, pew = t >= 2 && a.n >= 5 && b.n >= 5;
+      return `<span class="${pew ? (d < 0 ? 'w' : 'o') : 'd'}">${d > 0 ? '+' : ''}${nf(d)} pp · ${pew ? 'pewna różnica' : 'w granicach przypadku'}</span>`; };
+    const kom = (o, r) => o[r] ? `${nf(o[r].m)}% <span class="d">(${o[r].n} m.)</span>` : '—';
+    $('nAB').textContent = 'czas na 240 Hz w meczach · różnica względem poprzedniej wersji: pewna, gdy test Welcha |t| ≥ 2 i ≥ 5 meczów po obu stronach';
+    $('tAB').innerHTML = '<thead><tr><th class="l">STEROWNIK</th><th>LEKKIE · 240 HZ</th><th>CIĘŻKIE · 240 HZ</th><th>OPÓŹNIENIE (L / C)</th><th class="l">LEKKIE VS POPRZEDNI</th><th class="l">CIĘŻKIE VS POPRZEDNI</th></tr></thead><tbody>' +
+      rows.map((o, i) => { const p = i ? rows[i - 1] : null; return `<tr><td class="l">${esc(o.w)}</td><td>${kom(o, 'lekki')}</td><td>${kom(o, 'ciezki')}</td><td>${o.lekkiL ? nf(o.lekkiL.m, 1) : '—'} / ${o.ciezkiL ? nf(o.ciezkiL.m, 1) : '—'} ms</td><td class="l">${p ? roz(o.lekki, p.lekki) : '—'}</td><td class="l">${p ? roz(o.ciezki, p.ciezki) : '—'}</td></tr>`; }).reverse().join('') + '</tbody>';
+  }
+
+  function renderAll() { renderSesja(); renderDni(); renderTygodnie(); try { renderTermika(); } catch (e) { } try { renderTagi(); } catch (e) { } try { renderStabilnosc(); } catch (e) { } try { renderAB(); } catch (e) { } renderGodziny(); renderBench(); renderWersje(); ['tMecze', 'tTyg', 'tBench', 'tWer'].forEach(id => sortable($(id))); podepnijSesje(); }
+  renderAll();
+
+  // ---------- v26: skok z panelu końcowego / powiadomienia: #m=<plik łącza>&nr=<mecz> albo #<sekcja> ----------
+  function skok() {
+    const h = (location.hash || '').slice(1); if (!h) return;
+    if (h.startsWith('m=')) {
+      const q = new URLSearchParams(h), pl = q.get('m'), nr = q.get('nr');
+      const i = list.findIndex(s => s.plik === pl); pokazSesje(i >= 0 ? i : 0);
+      const tr = nr ? document.querySelector(`#tMecze tr[data-nr="${nr}"]`) : null;
+      if (tr) { document.querySelectorAll('#tMecze tr.akt').forEach(r => r.classList.remove('akt')); tr.classList.add('akt'); tr.scrollIntoView({ block: 'center' }); }
+      else $('s-sesja').scrollIntoView();
+    } else { const el = document.getElementById(decodeURIComponent(h)); if (el) el.scrollIntoView(); }
+    spy();
+  }
+  setTimeout(skok, 80); window.addEventListener('hashchange', skok);
+  let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(renderAll, 120); });
+})();
+// v29: język EN (ten sam słownik co w programie – D.tr) i cel klatek z limitu gry zamiast stałego „240 Hz” – tłumaczenie gotowej strony
+const TR = (() => {
+  if (!D || D.jezyk !== 'en' || !D.tr) return null;
+  const dok = {}, dokI = {}, ma = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+  for (const p of (D.tr.dok || [])) { dok[p[0]] = p[1]; const l = String(p[0]).toLowerCase(); if (!ma(dokI, l)) dokI[l] = p[1]; }   // pary (klucze różniące się wielkością liter)
+  const rx = p => p.startsWith('(?i)') ? new RegExp(p.slice(4), 'i') : new RegExp(p);
+  const wz = (D.tr.wz || []).map(p => { try { return [rx(p[0]), p[1]]; } catch (e) { return null; } }).filter(x => x);
+  const L = 'A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźż', esc = t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const fr = (D.tr.fr || []).map(p => { try { return [new RegExp('(?<![' + L + '])' + esc(p[0]) + '(?![' + L + '])', 'g'), p[1]]; } catch (e) { return null; } }).filter(x => x);
+  const lit = /[A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźż]/, pam = new Map(), wlk = s => s === s.toUpperCase() && s !== s.toLowerCase();
+  const frazy = s => { const W = wlk(s); let r = W ? s.toLowerCase() : s; for (const [x, z] of fr) r = r.replace(x, z); if (W) r = r.toUpperCase(); return r !== s ? r : null; };
+  const pol = /[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]/g, ilePol = t => (t.match(pol) || []).length;
+  const czesc = s => { let r = rdzen(s); if (r == null) r = frazy(s); return r; };
+  const podzial = s => {
+    for (const sep of ['\n', ' · ', ' – ', '; ', ': ', ', ']) if (s.includes(sep)) {
+      let ok = false; const out = s.split(sep).map(c => { if (c && lit.test(c)) { const r = czesc(c); if (r != null) { ok = true; return r; } } return c; });
+      if (ok) return out.join(sep);
+    }
+    return null;
+  };
+  const rdzen = s => {
+    if (ma(dok, s)) return dok[s];
+    const t = s.trim(), W = wlk(s);
+    if (t !== s && t && ma(dok, t)) return s.replace(t, dok[t]);
+    if (W && ma(dokI, t.toLowerCase())) return s.replace(t, dokI[t.toLowerCase()].toUpperCase());
+    if (t.endsWith('.') && t.length > 1 && ma(dok, t.slice(0, -1))) return s.replace(t, dok[t.slice(0, -1)] + '.');
+    const pl = s.match(/^(.+?) \+(\d+)$/); if (pl) { const r = rdzen(pl[1]); if (r != null) return r + ' +' + pl[2]; }   // plakietka „powód +2”
+    for (const [x, z] of wz) {
+      const m = s.match(x);
+      if (m) {   // $1 = grupa bez zmian, $T1 = grupa przetłumaczona
+        let r = z.replace(/\$(T?)(\d)/g, (_, tt, n) => { const g = m[+n] || ''; if (!tt) return g; const q = czesc(g); return q == null ? g : q; });
+        if (W) r = r.toUpperCase();
+        if (ilePol(r)) { const sp = podzial(s); if (sp != null && ilePol(sp) < ilePol(r)) return sp; }
+        return r;
+      }
+    }
+    return podzial(s);
+  };
+  return s => { if (!s) return s; if (!lit.test(s)) return s.replace(/(\d),(\d)/g, '$1.$2'); if (pam.has(s)) return pam.get(s); const n = s.replace(/\u00a0/g, ' '); let v = rdzen(n); if (v == null) v = frazy(n); if (v == null) v = s; if (window.TR_BRAK && /[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]/.test(v)) TR_BRAK.add(s.trim()); v = v.replace(/(\d),(\d)/g, '$1.$2'); pam.set(s, v); return v; };
+})();
+const CELE = D && D.cel && D.cel !== '240 Hz' ? D.cel : null;
+const przeloz = s => { let v = TR ? TR(s) : s; if (CELE && v) v = v.replace(/240 HZ/g, CELE.toUpperCase()).replace(/240 Hz/g, CELE); return v; };
+function trWezel(n) {
+  if (n.nodeType === 3) { const v = n.nodeValue; if (v && v.trim()) { const t = przeloz(v); if (t !== v) n.nodeValue = t; } return; }
+  if (n.nodeType !== 1 || n.tagName === 'SCRIPT' || n.tagName === 'STYLE') return;
+  for (const a of ['title', 'placeholder', 'aria-label']) { const v = n.getAttribute(a); if (v) { const t = przeloz(v); if (t !== v) n.setAttribute(a, t); } }
+  for (const c of Array.from(n.childNodes)) trWezel(c);
+}
+if (TR || CELE) {
+  if (TR) { document.documentElement.lang = 'en'; document.title = 'COD Godmode · session report'; }
+  trWezel(document.body);
+  new MutationObserver(ms => { for (const m of ms) { if (m.type === 'characterData') trWezel(m.target); else m.addedNodes.forEach(trWezel); } }).observe(document.body, { childList: true, subtree: true, characterData: true });
+}
+</script>
+</body>
+</html>
+'@
+
+try {
+    # Sesje z historii + sesja w toku (raport otwarty z menu w trakcie gry)
+    $sesje = New-Object System.Collections.ArrayList
+    $znane = @{}
+    foreach ($r in (Read-HistoriaSesji)) { [void]$sesje.Add((ConvertTo-SesjaJs $r)); if ($r.plik_lacza) { $znane[[string]$r.plik_lacza] = $true } }
+    $biez = Get-ChildItem $netLogDir -Filter 'lacze_*.csv' -File -ErrorAction SilentlyContinue |
+            Where-Object { -not $znane.ContainsKey($_.Name) -and $_.LastWriteTime -gt (Get-Date).AddMinutes(-10) } | Sort-Object Name | Select-Object -Last 1
+    if ($biez) {
+        $s = Get-StatyZCsv $biez.FullName
+        if ($s) { $h = ConvertTo-HistRow $s 'w toku' $biez.Name; [void]$sesje.Add((ConvertTo-SesjaJs ([pscustomobject]$h))) }
+    }
+
+    # Przebiegi 12 ostatnich sesji
+    $serie = @{}
+    $zPlikiem = @($sesje | Where-Object { $_.plik -and (Test-Path (Join-Path $netLogDir $_.plik)) })
+    $mecze = @{}   # v17
+    foreach ($s in ($zPlikiem | Select-Object -Last 12)) {
+        $lp = Join-Path $netLogDir $s.plik; $sl = $null
+        try { $sl = Get-StarlinkSekundy $lp } catch {}
+        try { $z = Get-SeriaZCsv $lp 1200; if ($z) { try { Add-StarlinkDoSerii $z $sl } catch {}; $serie[$s.plik] = $z } } catch {}
+        try { $mm = @(Get-MeczeZCsv $lp $s.fLim $sl | Where-Object { $_ }); if ($mm.Count) { $mecze[$s.plik] = $mm } } catch {}   # v24: zawsze tablica
+    }
+    try { $slH = Get-StarlinkHistoria; foreach ($s in $sesje) { if ($s.plik -and $slH.ContainsKey([string]$s.plik)) { $s.sl = $slH[[string]$s.plik] } } } catch {}
+
+    # Benchmarki + wzorzec
+    $ref = Get-BenchRef
+    $bench = New-Object System.Collections.ArrayList
+    if (Test-Path $histBenchPath) {
+        foreach ($r in @(Import-Csv $histBenchPath -Delimiter ';' -Encoding UTF8)) {
+            [void]$bench.Add(@{ data = [string]$r.data; plik = [string]$r.plik; mapa = [string]$r.mapa; limit = [string]$r.limit; render = [string]$r.render; skal = [string]$r.skalowanie
+                fps = (ConvertTo-Liczba $r.fps); low1 = (ConvertTo-Liczba $r.low1); fg = (ConvertTo-Liczba $r.fg); fgLow1 = (ConvertTo-Liczba $r.fg_low1)
+                cpu = (ConvertTo-Liczba $r.cpu); cpuLow1 = (ConvertTo-Liczba $r.cpu_low1); gpu = (ConvertTo-Liczba $r.gpu); gpuLow1 = (ConvertTo-Liczba $r.gpu_low1)
+                lat = (ConvertTo-Liczba $r.opoznienie_ms); cpuBn = (ConvertTo-Liczba $r.cpu_bn); gT = (ConvertTo-Liczba $r.gpu_c); gTMax = (ConvertTo-Liczba $r.gpu_maks_c)
+                wzorzec = [bool]($ref -and [string]$r.plik -eq [string]$ref.plik) })
+        }
+    }
+    $wz = $null
+    if ($ref) { $wz = @{ plik = [string]$ref.plik; data = [string]$ref.data; mapa = [string]$ref.mapa; fps = (ConvertTo-Liczba $ref.fps); low1 = (ConvertTo-Liczba $ref.low1)
+                         fg = (ConvertTo-Liczba $ref.fg); fgLow1 = (ConvertTo-Liczba $ref.fgLow1); cpu = (ConvertTo-Liczba $ref.cpu); gpu = (ConvertTo-Liczba $ref.gpu); lat = (ConvertTo-Liczba $ref.lat) } }
+
+    # v21: historia wersji (sterownik, gra, Windows, grafika) i mecze z historii (lekkie / ciężkie) – porównanie przed i po zmianie
+    $msZ = { param($s) try { [double]([DateTimeOffset][datetime]::ParseExact([string]$s, 'yyyy-MM-dd HH:mm', $statIc)).ToUnixTimeMilliseconds() } catch { $null } }
+    $wersje = New-Object System.Collections.ArrayList; $meczeH = New-Object System.Collections.ArrayList
+    try { $pW = Join-Path $PSScriptRoot 'historia_wersji.csv'; if (Test-Path $pW) { foreach ($r in @(Import-Csv $pW -Delimiter ';' -Encoding UTF8)) { [void]$wersje.Add(@{ od = $(if ($r.od) { & $msZ $r.od } else { $null }); sk = [string]$r.skladnik; w = [string]$r.wersja; p = [string]$r.poprzednia; opis = [string]$r.opis }) } } } catch {}
+    try { $pM = Join-Path $PSScriptRoot 'historia_meczow.csv'; if (Test-Path $pM) { foreach ($r in @(Import-Csv $pM -Delimiter ';' -Encoding UTF8)) { [void]$meczeH.Add(@{ t = (& $msZ ("$($r.data) $($r.od)")); r = [string]$r.rodzaj; min = (ConvertTo-Liczba $r.min); lim = (ConvertTo-Liczba $r.lim); lat = (ConvertTo-Liczba $r.lat) }) } } } catch {}
+    # v27: awarie gry – historia_awarii.csv (moment w meczu / przy wyjściu) + starsze z dziennika trybu gry (moment nieznany albo „przy zamykaniu”)
+    $awarie = New-Object System.Collections.ArrayList; $msS = { param($s) try { [double]([DateTimeOffset][datetime]::ParseExact([string]$s, 'yyyy-MM-dd HH:mm:ss', $statIc)).ToUnixTimeMilliseconds() } catch { $null } }
+    try { $pA = Join-Path $PSScriptRoot 'historia_awarii.csv'; if (Test-Path $pA) { foreach ($r in @(Import-Csv $pA -Delimiter ';' -Encoding UTF8)) { $t = & $msS ("$($r.data) $($r.czas)"); if ($t) { [void]$awarie.Add(@{ t = $t; m = [string]$r.moment; mod = [string]$r.modul; kod = [string]$r.kod; st = [string]$r.sterownik }) } } } } catch {}
+    try {
+        if (Test-Path $log) {
+            foreach ($l in [IO.File]::ReadAllLines($log, [Text.Encoding]::UTF8)) {
+                $mA = [regex]::Match($l, '^(\d{4}-\d\d-\d\d) \d\d:\d\d:\d\d\s+(?:Gra zamknięta . awaria gry \((?:[^,]+), moduł (?<mod>[^,]+), kod 0x(?<kod>\w+), (?<cz>\d\d:\d\d:\d\d)\)|Po wyjściu: awaria gry przy zamykaniu \((?:[^,]+), (?<cz2>\d\d:\d\d:\d\d)\))')
+                if (-not $mA.Success) { continue }
+                $cz = $(if ($mA.Groups['cz'].Success) { $mA.Groups['cz'].Value } else { $mA.Groups['cz2'].Value }); $t = & $msS ($mA.Groups[1].Value + ' ' + $cz); if (-not $t) { continue }
+                if (@($awarie | Where-Object { [Math]::Abs([double]$_.t - $t) -lt 180000 }).Count) { continue }   # już w historii (±3 min)
+                [void]$awarie.Add(@{ t = $t; m = $(if ($mA.Groups['cz2'].Success) { 'wyjscie' } else { '?' }); mod = $mA.Groups['mod'].Value; kod = $mA.Groups['kod'].Value; st = '' })
+            }
+        }
+    } catch {}
+    $tagi = @{}; try { $tagi = Get-TagiSesji } catch {}   # v28
+    $kompN = ''; try { $kompN = [string](Get-NazwaKomputera) } catch {}
+    $maSl = $false; try { $maSl = [bool](Test-MaStarlink) -or [bool]@($sesje | Where-Object { $_.sl }).Count } catch {}   # v29
+    $celE = '240 Hz'; try { $celE = [string](Get-EtykietaCelu) } catch {}
+    $celN = 0; try { $celN = [int](Get-FpsLimit) } catch {}
+    $jzR = 'pl'; $trR = $null; try { $jzR = [string](Get-JezykApp); $trR = Get-TrDaneJs } catch {}   # v29: język
+    $dane = @{ jezyk = $jzR; tr = $trR; komputer = $kompN; starlink = $maSl; cel = $celE; celN = $celN; wygenerowano = (Get-Date).ToString('dd.MM.yyyy HH:mm'); sesje = $sesje; serie = $serie; bench = $bench; wzorzec = $wz; mecze = $mecze; wersje = $wersje; meczeH = $meczeH; awarie = $awarie; tagi = $tagi }
+    $sb = New-Object System.Text.StringBuilder 262144
+    Add-Js $sb $dane
+
+    $html = $szablon.Replace('/*__DANE__*/null', $sb.ToString())
+    $ikU = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'   # v23: ikona COD Godmode (pocisk) w nagłówku i na karcie
+    try { $ikP = Join-Path $PSScriptRoot 'ikony\godmode_64.png'; if (Test-Path $ikP) { $ikU = 'data:image/png;base64,' + [Convert]::ToBase64String([IO.File]::ReadAllBytes($ikP)) } } catch {}
+    $html = $html.Replace('__IKONA__', $ikU)
+    if (-not (Test-Path $codDir)) { New-Item -ItemType Directory -Force -Path $codDir | Out-Null }
+    [IO.File]::WriteAllText($raportPath, $html, $utf8)
+    if ($Otworz) { if ($Kotwica) { Start-Process (Get-RaportSkok $Kotwica) } else { Start-Process $raportPath } }   # v26
+} catch {
+    Log ('Raport: błąd – ' + $_.Exception.Message)
+}

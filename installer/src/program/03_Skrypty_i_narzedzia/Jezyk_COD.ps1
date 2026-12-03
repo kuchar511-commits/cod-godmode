@@ -1,0 +1,3064 @@
+﻿# Jezyk_COD.ps1 – język interfejsu COD Godmode: polski albo angielski (Ustawienia → Ogólne → Język; „auto” = wybór z instalatora,
+# a bez niego język Windows). Tłumaczenie w warstwie wyświetlania: logika, pliki danych i dzienniki zostają po polsku, a teksty
+# pokazywane użytkownikowi (panele, nakładka, ikona, menu, powiadomienia, Ustawienia, raport) przechodzą przez Tr.
+# Słownik: dokładne teksty + wzorce (wyrażenia regularne, wspólne z raportem w JavaScript) + teksty złożone z części „ · ”.
+# Autor: claude-opus-5-5, 02.12.2026 (v1, COD Godmode 1.16.0)
+
+$script:jezykApp = $null; $script:TrDok = $null; $script:TrDokI = $null; $script:TrWz = $null; $script:TrFr = $null; $script:TrPam = $null
+if ($null -eq $script:TrZbieraj) { $script:TrZbieraj = ($env:COD_TR_ZBIERAJ -eq '1') }   # testy: zbieranie tekstów bez tłumaczenia
+$script:TrBrak = New-Object 'System.Collections.Generic.HashSet[string]'
+
+function Get-JezykApp {   # 'pl' | 'en'
+    if ($script:jezykApp) { return $script:jezykApp }
+    $j = 'auto'
+    try {
+        if (Get-Command Get-UstawieniaTrybu -ErrorAction SilentlyContinue) { $j = [string](Get-UstawieniaTrybu).jezyk }
+        else { $p = Join-Path $PSScriptRoot 'tryb_gry_ustawienia.json'; if (Test-Path $p) { $x = ([IO.File]::ReadAllText($p) | ConvertFrom-Json).jezyk; if ($x) { $j = [string]$x } } }
+    } catch {}
+    if ($j -ne 'pl' -and $j -ne 'en') { try { $r = [string](Get-ItemProperty 'HKCU:\Software\COD_Godmode' -ErrorAction Stop).Jezyk; if ($r -eq 'pl' -or $r -eq 'en') { $j = $r } } catch {} }   # wybór w instalatorze
+    if ($j -ne 'pl' -and $j -ne 'en') { $j = $(if ([Globalization.CultureInfo]::CurrentUICulture.TwoLetterISOLanguageName -eq 'pl') { 'pl' } else { 'en' }) }
+    $script:jezykApp = $j; return $j
+}
+function Reset-JezykApp { $script:jezykApp = $null; $script:TrPam = $null }   # po zmianie w Ustawieniach
+function Test-JezykEn { return ((Get-JezykApp) -eq 'en') }
+
+function Initialize-Tr {
+    $script:TrDok = New-Object 'System.Collections.Generic.Dictionary[string,string]' ([StringComparer]::Ordinal)
+    $script:TrDokI = New-Object 'System.Collections.Generic.Dictionary[string,string]' ([StringComparer]::OrdinalIgnoreCase)
+    $script:TrWz = New-Object System.Collections.Generic.List[object]; $script:TrFr = New-Object System.Collections.Generic.List[object]
+    $script:TrPam = New-Object 'System.Collections.Generic.Dictionary[string,string]' ([StringComparer]::Ordinal)
+    try {
+        $d = $script:TrDaneEN | ConvertFrom-Json
+        foreach ($p in @($d.dok)) { $k = [string]$p[0]; $script:TrDok[$k] = [string]$p[1]; if (-not $script:TrDokI.ContainsKey($k)) { $script:TrDokI[$k] = [string]$p[1] } }   # pary (klucze różniące się wielkością liter)
+        foreach ($w in @($d.wz)) { try { $script:TrWz.Add(@((New-Object System.Text.RegularExpressions.Regex ([string]$w[0])), [string]$w[1])) } catch {} }
+        $lit = 'A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźż'
+        foreach ($f in @($d.fr)) { try { $script:TrFr.Add(@((New-Object System.Text.RegularExpressions.Regex ('(?<![' + $lit + '])' + [regex]::Escape([string]$f[0]) + '(?![' + $lit + '])')), [string]$f[1])) } catch {} }
+    } catch {}
+}
+$script:TrLitery = New-Object System.Text.RegularExpressions.Regex '[A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźż]'
+$script:TrPrzecinek = New-Object System.Text.RegularExpressions.Regex '(\d),(\d)'
+$script:TrPolskie = New-Object System.Text.RegularExpressions.Regex '[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]'
+function Get-TrFrazy([string]$S) {   # ostatnia deska: znane słowa i zwroty w tekście z liczbami (np. „lekkie 2 · ciężkie 3”)
+    $wielkie = ($S -ceq $S.ToUpper() -and $S -cne $S.ToLower()); $r = $(if ($wielkie) { $S.ToLower() } else { $S })
+    foreach ($f in $script:TrFr) { $r = $f[0].Replace($r, $f[1]) }
+    if ($wielkie) { $r = $r.ToUpper() }
+    if ($r -cne $S) { return $r }; return $null
+}
+function Get-TrCzesc([string]$S) { $r = Get-TrRdzen $S; if ($null -eq $r) { $r = Get-TrFrazy $S }; return $r }
+function Get-TrPodzial([string]$S) {   # tekst złożony z części („a · b”, „a – b”, wiersze)
+    foreach ($sep in "`n", ' · ', ' – ', '; ', ': ', ', ') {
+        if ($S.Contains($sep)) {
+            $cz = $S -split [regex]::Escape($sep); $ok = $false
+            $out = foreach ($c in $cz) { $r = $null; if ($c -and $script:TrLitery.IsMatch($c)) { $r = Get-TrCzesc $c }; if ($null -ne $r) { $ok = $true; $r } else { $c } }
+            if ($ok) { return (@($out) -join $sep) }
+        }
+    }
+    return $null
+}
+function Get-TrRdzen([string]$S) {   # bez pamięci podręcznej; $null = brak tłumaczenia
+    $v = $null
+    if ($script:TrDok.TryGetValue($S, [ref]$v)) { return $v }
+    $t = $S.Trim(); if ($t.Length -ne $S.Length -and $t -and $script:TrDok.TryGetValue($t, [ref]$v)) { return $S.Replace($t, $v) }
+    $wielkie = ($S -ceq $S.ToUpper() -and $S -cne $S.ToLower())
+    if ($wielkie -and $script:TrDokI.TryGetValue($t, [ref]$v)) { return $S.Replace($t, $v.ToUpper()) }   # nagłówki WIELKIMI LITERAMI
+    if ($t.EndsWith('.') -and $t.Length -gt 1 -and $script:TrDok.TryGetValue($t.Substring(0, $t.Length - 1), [ref]$v)) { return $S.Replace($t, $v + '.') }
+    if ($S -match '^(.+?) \+(\d+)$') { $p = $Matches[1]; $n = $Matches[2]; $r = Get-TrRdzen $p; if ($null -ne $r) { return ($r + ' +' + $n) } }   # plakietka „powód +2”
+    foreach ($w in $script:TrWz) {
+        $m = $w[0].Match($S)
+        if ($m.Success) {   # $1 = grupa bez zmian, $T1 = grupa przetłumaczona
+            $r = [regex]::Replace($w[1], '\$(T?)(\d)', { param($x) $g = $m.Groups[[int]$x.Groups[2].Value].Value; if ($x.Groups[1].Value) { $q = Get-TrCzesc $g; if ($null -eq $q) { $g } else { $q } } else { $g } })
+            if ($wielkie) { $r = $r.ToUpper() }
+            if ($script:TrPolskie.IsMatch($r)) { $sp = Get-TrPodzial $S; if ($null -ne $sp -and $script:TrPolskie.Matches($sp).Count -lt $script:TrPolskie.Matches($r).Count) { return $sp } }
+            return $r
+        }
+    }
+    return (Get-TrPodzial $S)
+}
+function Tr([string]$S) {   # tekst do wyświetlenia w wybranym języku
+    if (-not $S) { return $S }
+    if ((Get-JezykApp) -ne 'en') { return $S }
+    if (-not $script:TrDok) { Initialize-Tr }
+    $v = $null; if ($script:TrPam.TryGetValue($S, [ref]$v)) { return $v }
+    if (-not $script:TrLitery.IsMatch($S)) { $v = $script:TrPrzecinek.Replace($S, '$1.$2') }
+    else {
+        $n = $S.Replace([string][char]0x00A0, ' ')   # twarde spacje z paneli
+        $v = Get-TrRdzen $n
+        if ($null -eq $v) { $v = Get-TrFrazy $n }
+        if ($null -eq $v) { $v = $S }
+        if ($script:TrZbieraj -and $script:TrPolskie.IsMatch($v)) { [void]$script:TrBrak.Add($S) }
+        $v = $script:TrPrzecinek.Replace($v, '$1.$2')
+    }
+    if ($script:TrPam.Count -lt 5000) { $script:TrPam[$S] = $v }
+    return $v
+}
+function Convert-TrDrzewo($El) {   # WPF: teksty w całym drzewie (TextBlock, przyciski, pola wyboru, dymki)
+    if ($null -eq $El -or (Get-JezykApp) -ne 'en') { return }
+    try {
+        if ($El -is [System.Windows.Controls.TextBlock]) {
+            if ($El.Inlines.Count -ge 1) { foreach ($in in @($El.Inlines)) { if ($in -is [System.Windows.Documents.Run]) { $n = Tr $in.Text; if ($n -cne $in.Text) { $in.Text = $n } } } }
+            else { $n = Tr $El.Text; if ($n -cne $El.Text) { $El.Text = $n } }
+        } elseif ($El -is [System.Windows.Controls.ContentControl] -and $El.Content -is [string]) { $n = Tr $El.Content; if ($n -cne $El.Content) { $El.Content = $n } }
+        if ($El -is [System.Windows.FrameworkElement] -and $El.ToolTip -is [string]) { $n = Tr $El.ToolTip; if ($n -cne $El.ToolTip) { $El.ToolTip = $n } }
+        elseif ($El -is [System.Windows.FrameworkElement] -and $El.ToolTip -is [System.Windows.DependencyObject]) { Convert-TrDrzewo $El.ToolTip }
+        if ($El -is [System.Windows.DependencyObject]) { foreach ($c in @([System.Windows.LogicalTreeHelper]::GetChildren($El))) { if ($c -is [System.Windows.DependencyObject]) { Convert-TrDrzewo $c } } }
+    } catch {}
+}
+function Convert-TrMenu($Elementy) {   # WinForms: pozycje menu (oryginał po polsku pamiętany w AccessibleName)
+    if ($null -eq $Elementy) { return }
+    foreach ($i in @($Elementy)) {
+        try {
+            if ($i -is [System.Windows.Forms.ToolStripSeparator]) { continue }
+            $o = $(if ($i.AccessibleName) { $i.AccessibleName } else { $i.Text })
+            if ((Get-JezykApp) -eq 'en') { if (-not $i.AccessibleName) { $i.AccessibleName = $i.Text }; $n = Tr $o; if ($n -cne $i.Text) { $i.Text = $n } }
+            elseif ($i.AccessibleName -and $i.Text -cne $i.AccessibleName) { $i.Text = $i.AccessibleName }
+            if ($i -is [System.Windows.Forms.ToolStripMenuItem] -and $i.DropDownItems.Count) { Convert-TrMenu $i.DropDownItems }
+        } catch {}
+    }
+}
+function Get-TrDaneJs {   # słownik dla raportu HTML (ten sam co w programie)
+    if ((Get-JezykApp) -ne 'en') { return $null }
+    try { $d = $script:TrDaneEN | ConvertFrom-Json; $dok = @($d.dok | ForEach-Object { , @([string]$_[0], [string]$_[1]) }); return @{ dok = $dok; wz = @($d.wz | ForEach-Object { , @([string]$_[0], [string]$_[1]) }); fr = @($d.fr | ForEach-Object { , @([string]$_[0], [string]$_[1]) }) } } catch { return $null }
+}
+function Save-TrBrak([string]$Plik) {   # testy: teksty bez tłumaczenia
+    try { if ($script:TrBrak.Count) { [IO.File]::AppendAllLines($Plik, [string[]]@($script:TrBrak), (New-Object System.Text.UTF8Encoding($false))) } } catch {}
+}
+
+# --- słownik EN (generowany z i18n/slownik.py; wzorce: składnia wspólna dla .NET i JavaScript) ---
+$script:TrDaneEN = @'
+{
+"dok": [
+[
+"Gotowość do gry",
+"Ready to play"
+],
+[
+"Graj",
+"Play"
+],
+[
+"Raport",
+"Report"
+],
+[
+"Raport sesji",
+"Session report"
+],
+[
+"Dziennik",
+"Log"
+],
+[
+"Dziennik sesji",
+"Session log"
+],
+[
+"Dziennik trybu gry",
+"Game mode log"
+],
+[
+"Dziennik ikony",
+"Tray icon log"
+],
+[
+"Ustawienia",
+"Settings"
+],
+[
+"Ustawienia…",
+"Settings…"
+],
+[
+"Sprawdź aktualizacje",
+"Check for updates"
+],
+[
+"Zamknij (do następnego startu Windows)",
+"Close (until next Windows start)"
+],
+[
+"Ogólne",
+"General"
+],
+[
+"Tryb gry",
+"Game mode"
+],
+[
+"Powiadomienia",
+"Notifications"
+],
+[
+"Programy w tle",
+"Background apps"
+],
+[
+"Dźwięk",
+"Audio"
+],
+[
+"Diagnostyka i kopie",
+"Logs & backups"
+],
+[
+"Dodatki",
+"Extras"
+],
+[
+"O programie",
+"About"
+],
+[
+"Anuluj",
+"Cancel"
+],
+[
+"Zapisz",
+"Save"
+],
+[
+"Usuń",
+"Remove"
+],
+[
+"Zainstaluj",
+"Install"
+],
+[
+"Sprawdź teraz",
+"Check now"
+],
+[
+"Co nowego",
+"What's new"
+],
+[
+"Przypomnij później",
+"Remind me later"
+],
+[
+"Za 3 godziny",
+"In 3 hours"
+],
+[
+"Jutro",
+"Tomorrow"
+],
+[
+"Polski",
+"Polski"
+],
+[
+"English",
+"English"
+],
+[
+"Błąd",
+"Error"
+],
+[
+"Uwaga",
+"Attention"
+],
+[
+"Aktywny",
+"Active"
+],
+[
+"Gotowy",
+"Ready"
+],
+[
+"Sprawdzam",
+"Checking"
+],
+[
+"Sprawdzam…",
+"Checking…"
+],
+[
+"Brak łącza",
+"No connection"
+],
+[
+"brak danych",
+"no data"
+],
+[
+"brak odczytu",
+"no reading"
+],
+[
+"Na pewno?",
+"Are you sure?"
+],
+[
+"Zakończ",
+"End"
+],
+[
+"Zamknij grę",
+"Close game"
+],
+[
+"Otwórz raport",
+"Open report"
+],
+[
+"Otwórz Steam",
+"Open Steam"
+],
+[
+"Graj i zrób benchmark",
+"Play and run a benchmark"
+],
+[
+"Tygodnie w raporcie",
+"Weeks in report"
+],
+[
+"Windows Update",
+"Windows Update"
+],
+[
+"Panel NVIDIA",
+"NVIDIA panel"
+],
+[
+"Steam",
+"Steam"
+],
+[
+"Popraw teraz",
+"Fix now"
+],
+[
+"Tryb własny",
+"Custom mode"
+],
+[
+"Sprawdź ponownie",
+"Check again"
+],
+[
+"Nowa wersja",
+"New version"
+],
+[
+"Ustaw wzorzec",
+"Set as reference"
+],
+[
+"Zamknięte",
+"Closed"
+],
+[
+"Zasilanie",
+"Power"
+],
+[
+"Zasilacz",
+"Charger"
+],
+[
+"Chłodzenie",
+"Cooling"
+],
+[
+"Gra",
+"Game"
+],
+[
+"Grafika",
+"Graphics"
+],
+[
+"Grafika · DLSS",
+"Graphics · DLSS"
+],
+[
+"Ping",
+"Ping"
+],
+[
+"Przed startem",
+"Before start"
+],
+[
+"Sterownik",
+"Driver"
+],
+[
+"System",
+"System"
+],
+[
+"Windows",
+"Windows"
+],
+[
+"Windows OK",
+"Windows OK"
+],
+[
+"Karta graficzna",
+"Graphics card"
+],
+[
+"Procesor",
+"CPU"
+],
+[
+"Sieć",
+"Network"
+],
+[
+"Pamięć",
+"Memory"
+],
+[
+"Pamięć RAM",
+"RAM"
+],
+[
+"Obciążenie",
+"Load"
+],
+[
+"Temperatura",
+"Temperature"
+],
+[
+"Moc",
+"Power"
+],
+[
+"Zegar",
+"Clock"
+],
+[
+"Opóźnienie",
+"Latency"
+],
+[
+"Opóźnienie PC",
+"PC latency"
+],
+[
+"Opóźnienie gry",
+"Game latency"
+],
+[
+"Ostatnia sesja",
+"Last session"
+],
+[
+"ostatnia sesja",
+"last session"
+],
+[
+"Ostatni benchmark",
+"Last benchmark"
+],
+[
+"Benchmarki",
+"Benchmarks"
+],
+[
+"Sesja",
+"Session"
+],
+[
+"Sesje",
+"Sessions"
+],
+[
+"Mecze",
+"Matches"
+],
+[
+"Czas gry",
+"Play time"
+],
+[
+"Godziny",
+"Hours"
+],
+[
+"Tygodnie",
+"Weeks"
+],
+[
+"Wersje",
+"Versions"
+],
+[
+"Dni",
+"Days"
+],
+[
+"Łącze",
+"Connection"
+],
+[
+"Ping internet",
+"Internet ping"
+],
+[
+"Przerwy łącza",
+"Connection drops"
+],
+[
+"Klatki",
+"Frames"
+],
+[
+"FPS średnio",
+"Average FPS"
+],
+[
+"Na żywo",
+"Live"
+],
+[
+"Start sesji",
+"Session start"
+],
+[
+"Sesja zakończona",
+"Session ended"
+],
+[
+"Uruchamianie gry",
+"Starting game"
+],
+[
+"Steam uruchamia grę…",
+"Steam is starting the game…"
+],
+[
+"czas sesji",
+"session time"
+],
+[
+"Synchronizacja wstrzymana",
+"Sync paused"
+],
+[
+"Brak synchronizacji w tle",
+"No background sync"
+],
+[
+"Synchronizacja bez zmian",
+"Sync unchanged"
+],
+[
+"Chłodzenie: wentylatory MAX",
+"Cooling: fans MAX"
+],
+[
+"Chłodzenie: krzywa Legion",
+"Cooling: Legion curve"
+],
+[
+"krzywa Legion",
+"Legion curve"
+],
+[
+"wentylatory na czas gry",
+"fans for the game"
+],
+[
+"sterowane przez system",
+"controlled by the system"
+],
+[
+"komputer stacjonarny",
+"desktop PC"
+],
+[
+"bateria – podłącz zasilacz",
+"battery – plug in the charger"
+],
+[
+"nic nie działało",
+"nothing was running"
+],
+[
+"przed grą",
+"before the game"
+],
+[
+"Starlink · przed grą",
+"Starlink · before the game"
+],
+[
+"gra zamknięta",
+"game closed"
+],
+[
+"w trakcie gry",
+"during the game"
+],
+[
+"Posprzątane",
+"Cleaned up"
+],
+[
+"Zakończona",
+"Ended"
+],
+[
+"Zakończona ręcznie",
+"Ended manually"
+],
+[
+"Sesja zapisana w dzienniku",
+"Session saved in the log"
+],
+[
+"sesja zapisana w historii",
+"session saved in history"
+],
+[
+"GG · sesja zapisana w historii",
+"GG · session saved in history"
+],
+[
+"Gra wywaliła się przy wyjściu",
+"Game crashed on exit"
+],
+[
+"Gra wywaliła się w trakcie meczu",
+"Game crashed during a match"
+],
+[
+"Awaria w meczu – zapisana w raporcie",
+"Crash in a match – saved in the report"
+],
+[
+"Błąd gry przy wyjściu (od 10.11)",
+"Game error on exit (since 10.11)"
+],
+[
+"Tryb gry sprząta po nim sam",
+"Game mode cleans up after it"
+],
+[
+"Posprzątane – launcher zamknięty, Steam wolny",
+"Cleaned up – launcher closed, Steam free"
+],
+[
+"OneDrive · iCloud przywrócone",
+"OneDrive · iCloud restored"
+],
+[
+"COD Godmode już działa",
+"COD Godmode is already running"
+],
+[
+"Drugie uruchomienie pominięte",
+"Second launch skipped"
+],
+[
+"Sesja trwa – panel na żywo pod ikoną trybu gry.",
+"Session in progress – live panel under the game mode icon."
+],
+[
+"Klik: gotowość do gry",
+"Click: ready to play"
+],
+[
+"prawy przycisk: menu",
+"right click: menu"
+],
+[
+"Klik: gotowość do gry · prawy przycisk: menu",
+"Click: ready to play · right click: menu"
+],
+[
+"napraw jednym kliknięciem",
+"fix with one click"
+],
+[
+"sprawdzanie trwa kilka sekund",
+"the check takes a few seconds"
+],
+[
+"gotowy do gry",
+"ready to play"
+],
+[
+"zgodne z wzorcem",
+"matches the template"
+],
+[
+"ustawień zgodnych",
+"settings match"
+],
+[
+"ustawień zgodnych z wzorcem",
+"settings match the template"
+],
+[
+"Ustawienia gry",
+"Game settings"
+],
+[
+"Karta na limicie",
+"GPU at limit"
+],
+[
+"GPU obciąż.",
+"GPU load"
+],
+[
+"Łącze z telefonem",
+"Phone Link"
+],
+[
+"tryb własny",
+"custom mode"
+],
+[
+"tryb wydajność",
+"performance mode"
+],
+[
+"tryb zrównoważony",
+"balanced mode"
+],
+[
+"tryb cichy",
+"quiet mode"
+],
+[
+"wydajność",
+"performance"
+],
+[
+"zrównoważony",
+"balanced"
+],
+[
+"cichy",
+"quiet"
+],
+[
+"zasilacz",
+"charger"
+],
+[
+"kabel",
+"cable"
+],
+[
+"aktualna",
+"up to date"
+],
+[
+"Czeka",
+"Waiting"
+],
+[
+"aktualizacja w Steam",
+"update in Steam"
+],
+[
+"Tryb Legion",
+"Legion mode"
+],
+[
+"Ping niestabilny",
+"Unstable ping"
+],
+[
+"Oznacz sesję:",
+"Tag session:"
+],
+[
+"ranked",
+"ranked"
+],
+[
+"luźna",
+"casual"
+],
+[
+"ze znajomymi",
+"with friends"
+],
+[
+"krótka",
+"short"
+],
+[
+"Raport sesji gotowy",
+"Session report ready"
+],
+[
+"Kliknij, aby otworzyć raport ostatniej sesji.",
+"Click to open the report of the last session."
+],
+[
+"Ustawienia zapisane",
+"Settings saved"
+],
+[
+"Aktualizacja nie powiodła się",
+"Update failed"
+],
+[
+"Aktualizacje COD Godmode",
+"COD Godmode updates"
+],
+[
+"COD Godmode jest aktualny",
+"COD Godmode is up to date"
+],
+[
+"Pobrany instalator zniknął – spróbuj jeszcze raz.",
+"The downloaded installer is gone – try again."
+],
+[
+"COD Godmode – test",
+"COD Godmode – test"
+],
+[
+"Tak wyglądają powiadomienia COD Godmode – z przyciskami i przypomnieniem.",
+"This is how COD Godmode notifications look – with buttons and a reminder."
+],
+[
+"Panel niedostępny – szczegóły w Zasobnik_COD.log",
+"Panel unavailable – details in Zasobnik_COD.log"
+],
+[
+"Nowa wersja przed grą",
+"New version before playing"
+],
+[
+"Call of Duty czeka na aktualizację",
+"Call of Duty is waiting for an update"
+],
+[
+"Zaktualizuj grę w Steam przed meczem – inaczej Steam zrobi to przy starcie.",
+"Update the game in Steam before a match – otherwise Steam will do it at launch."
+],
+[
+"Windows czeka na restart",
+"Windows is waiting for a restart"
+],
+[
+"Zrób restart przed grą – aktualizacja Windows nie wejdzie w trakcie meczu.",
+"Restart before playing – the Windows update will not install during a match."
+],
+[
+"Zrób benchmark po zmianie",
+"Run a benchmark after the change"
+],
+[
+"Sterownik NVIDIA zmienił ustawienie",
+"NVIDIA driver changed a setting"
+],
+[
+"Brak innych otwartych programów z oknem.",
+"No other open apps with a window."
+],
+[
+"Wyślij powiadomienie testowe",
+"Send a test notification"
+],
+[
+"Legion Toolkit nie jest w trybie własnym – ustaw Tryb własny",
+"Legion Toolkit is not in Custom mode – set Custom mode"
+],
+[
+"Windows Update instaluje aktualizacje w tle",
+"Windows Update is installing updates in the background"
+],
+[
+"Windows czeka na restart po aktualizacji",
+"Windows is waiting for a restart after an update"
+],
+[
+"Xbox Game Bar nagrywa w tle: Ustawienia → Granie → Przechwytywanie → Nagrywaj, co się stało",
+"Xbox Game Bar is recording in the background: Settings → Gaming → Captures → Record what happened"
+],
+[
+"brak wzorca ustawień gry – menu Start → „Zapisz moje ustawienia gry jako wzorzec”",
+"no game settings template – Start menu → \"Save my game settings as template\""
+],
+[
+"gra czeka na aktualizację w Steam",
+"the game is waiting for an update in Steam"
+],
+[
+"gra pójdzie przez Wi-Fi – podłącz kabel sieciowy, Wi-Fi daje skoki pingu",
+"the game will use Wi-Fi – plug in a network cable, Wi-Fi causes ping spikes"
+],
+[
+"harmonogram GPU (HAGS) wyłączony – Frame Generation go wymaga: Ustawienia → System → Ekran → Grafika",
+"GPU scheduling (HAGS) is off – Frame Generation needs it: Settings → System → Display → Graphics"
+],
+[
+"integralność pamięci (izolacja rdzenia) włączona – kosztuje kilka % FPS; to wybór: bezpieczeństwo czy wydajność",
+"memory integrity (core isolation) is on – costs a few % FPS; your choice: security or performance"
+],
+[
+"laptop na baterii – podłącz zasilacz (pełna moc karty i procesora).",
+"laptop on battery – plug in the charger (full GPU and CPU power)."
+],
+[
+"laptop pracuje na baterii – podłącz zasilacz",
+"the laptop is on battery – plug in the charger"
+],
+[
+"słuchawki niepodłączone – dźwięk w grze bez zmian",
+"headset not connected – game audio unchanged"
+],
+[
+"pomiar klatek czeka na grupę „Performance Log Users” (instrukcja: README)",
+"frame measurement is waiting for the \"Performance Log Users\" group (see README)"
+],
+[
+"tryb gry Windows wyłączony: Ustawienia → Granie → Tryb gry",
+"Windows Game Mode is off: Settings → Gaming → Game Mode"
+],
+[
+"tryb zasilania Windows (na zasilaczu) inny niż „Najlepsza wydajność”: Ustawienia → System → Zasilanie",
+"Windows power mode (on charger) is not \"Best performance\": Settings → System → Power"
+],
+[
+"brak odpowiedzi na ping – sprawdź łącze.",
+"no ping response – check your connection."
+],
+[
+"Gra zaktualizowana – przed pierwszym meczem poczekaj ok. 2 min w menu",
+"Game updated – wait about 2 min in the menu before the first match"
+],
+[
+"gra zaktualizowana – przed pierwszym meczem poczekaj ok. 2 min w menu",
+"game updated – wait about 2 min in the menu before the first match"
+],
+[
+"Windows czeka na restart po aktualizacji.",
+"Windows is waiting for a restart after an update."
+],
+[
+"Przełącza Legion Toolkit na Tryb własny",
+"Switches Legion Toolkit to Custom mode"
+],
+[
+"Otwiera Windows Update – restart zrobisz tam",
+"Opens Windows Update – restart there"
+],
+[
+"Uruchamia grę w trybie gry – benchmark w ustawieniach grafiki gry",
+"Starts the game in game mode – benchmark in the game graphics settings"
+],
+[
+"Nowe sprawdzenie łącza i gotowości",
+"New connection and readiness check"
+],
+[
+"Benchmark z tej sesji stanie się wzorcem porównań benchmarków",
+"The benchmark from this session becomes the reference for comparisons"
+],
+[
+"panel zniknie, gdy pojawi się okno gry",
+"the panel disappears when the game window appears"
+],
+[
+"Uruchamianie gry · panel zniknie, gdy pojawi się okno gry",
+"Starting game · the panel disappears when the game window appears"
+],
+[
+"START Z WINDOWS",
+"START WITH WINDOWS"
+],
+[
+"Ikona COD Godmode przy zegarze od startu Windows",
+"COD Godmode tray icon from Windows startup"
+],
+[
+"Gotowość do gry, przycisk Graj i tryb gry także wtedy, gdy uruchomisz grę ze Steama.",
+"Ready-to-play check, Play button and game mode – also when you start the game from Steam."
+],
+[
+"Start od razu po zalogowaniu (Harmonogram zadań Windows)",
+"Start right after sign-in (Windows Task Scheduler)"
+],
+[
+"Bez czekania na programy z Autostartu – ikona pojawia się kilka sekund po zalogowaniu. Zadanie tylko dla Twojego konta, bez uprawnień administratora.",
+"No waiting for startup apps – the icon appears a few seconds after sign-in. A task for your account only, no administrator rights."
+],
+[
+"TŁO PANELI",
+"PANEL BACKGROUND"
+],
+[
+"Mrożona szyba – rozmyta tapeta (zalecane)",
+"Frosted glass – blurred wallpaper (recommended)"
+],
+[
+"Mocniej oszronione",
+"More frosted"
+],
+[
+"Przejrzyste – bez rozmycia",
+"Transparent – no blur"
+],
+[
+"Akryl systemowy – jak menu Windows",
+"System acrylic – like Windows menus"
+],
+[
+"Przezroczystość szyby (więcej = więcej tapety, zawsze rozmytej)",
+"Glass transparency (more = more wallpaper, always blurred)"
+],
+[
+"Dotyczy paneli, podglądu po najechaniu i tego okna. Przy bardzo jasnej tapecie zmniejsz przezroczystość.",
+"Applies to panels, the hover preview and this window. With a very bright wallpaper lower the transparency."
+],
+[
+"JĘZYK · LANGUAGE",
+"LANGUAGE · JĘZYK"
+],
+[
+"Automatycznie – jak w instalatorze albo w Windows",
+"Automatic – as in the installer or Windows"
+],
+[
+"Panele, nakładka, powiadomienia, menu i raport. Dziennik sesji zostaje po polsku. Okno Ustawień zmieni język przy następnym otwarciu.",
+"Panels, overlay, notifications, menu and report. The session log stays in Polish. This window changes language the next time it opens."
+],
+[
+"NA CZAS GRY",
+"FOR THE GAME"
+],
+[
+"Wentylatory na maksimum",
+"Fans at maximum"
+],
+[
+"Szybkie akcje Legion Toolkit COD-Wentylatory-MAX / -Auto. Głośno – domyślnie wyłączone.",
+"Legion Toolkit quick actions COD-Wentylatory-MAX / -Auto. Loud – off by default."
+],
+[
+"Wentylatory sterowane przez system (opcja „na maksimum” wymaga Lenovo Legion Toolkit).",
+"Fans controlled by the system (\"maximum\" needs Lenovo Legion Toolkit)."
+],
+[
+"PO SESJI",
+"AFTER THE SESSION"
+],
+[
+"Otwieraj raport sesji w przeglądarce od razu po grze",
+"Open the session report in the browser right after the game"
+],
+[
+"Panel końcowy widoczny przez",
+"End panel visible for"
+],
+[
+"PROGI UWAG (IKONA I PODGLĄD)",
+"WARNING THRESHOLDS (ICON AND PREVIEW)"
+],
+[
+"Ping – żółta ikona od",
+"Ping – yellow icon from"
+],
+[
+"Temperatura karty – żółta ikona od",
+"GPU temperature – yellow icon from"
+],
+[
+"RODZAJE",
+"TYPES"
+],
+[
+"Raport sesji gotowy ",
+"Session report ready "
+],
+[
+"Nowy sterownik NVIDIA, aktualizacja gry, zmienione ustawienie sterownika",
+"New NVIDIA driver, game update, changed driver setting"
+],
+[
+"Benchmark po zmianie wersji – przypomnienie i wynik",
+"Benchmark after a version change – reminder and result"
+],
+[
+"Podsumowanie tygodnia (niedziela 21:00)",
+"Weekly summary (Sunday 21:00)"
+],
+[
+"Sprzątanie po awarii gry",
+"Cleanup after a game crash"
+],
+[
+"Komunikaty trybu gry (już działa, gra się zamyka, przerwana sesja)",
+"Game mode messages (already running, game closing, interrupted session)"
+],
+[
+"Nowa wersja COD Godmode (raz na dobę, z przyciskiem Zainstaluj)",
+"New COD Godmode version (once a day, with an Install button)"
+],
+[
+"CISZA NOCNA",
+"QUIET HOURS"
+],
+[
+"Nie pokazuj powiadomień w nocy (krytyczne zawsze)",
+"Don't show notifications at night (critical always)"
+],
+[
+"od",
+"from"
+],
+[
+"do",
+"to"
+],
+[
+"Pominięte w nocy powiadomienia z ikony przy zegarze pojawią się po ciszy nocnej.",
+"Notifications skipped at night will appear after quiet hours."
+],
+[
+"ZAMYKANE NA CZAS GRY I PRZYWRACANE PO GRZE",
+"CLOSED FOR THE GAME AND RESTORED AFTER IT"
+],
+[
+"+ Dodaj otwarty program",
+"+ Add an open app"
+],
+[
+"Nie dodawaj tu SteelSeries (słuchawki), Steam ani Claude – nie ma ich na liście. Program dostaje 5 s na zwykłe zamknięcie, dopiero potem zamykany jest siłą.",
+"Don't add Steam or apps needed in game (e.g. headset software). An app gets 5 s to close normally, only then is it closed forcibly."
+],
+[
+"DŹWIĘK W GRZE",
+"GAME AUDIO"
+],
+[
+"Bez zmian (dźwięk ustawiony w grze)",
+"No change (audio set in the game)"
+],
+[
+"Ustaw też domyślny mikrofon Windows (np. dla Discorda)",
+"Also set the default Windows microphone (e.g. for Discord)"
+],
+[
+"(teraz niepodłączone)",
+"(not connected now)"
+],
+[
+"DIAGNOSTYKA",
+"DIAGNOSTICS"
+],
+[
+"Zapisuj ciche błędy skryptów (diagnostyka__COD.log)",
+"Log silent script errors (diagnostyka__COD.log)"
+],
+[
+"Plik, wiersz, liczba wystąpień i komunikat – co 5 minut i na końcu sesji. Pomaga znaleźć błędy, których nie widać.",
+"File, line, count and message – every 5 minutes and at the end of a session. Helps find hidden errors."
+],
+[
+"KOPIE ZAPASOWE",
+"BACKUPS"
+],
+[
+"Najnowszych kopii każdego pliku",
+"Newest copies of each file"
+],
+[
+"Starsze kopie trafiają do _kopie_zapasowe\\archiwum_kopii.zip – nic nie ginie.",
+"Older copies go to _kopie_zapasowe\\archiwum_kopii.zip – nothing is lost."
+],
+[
+"Otwórz folder kopii",
+"Open backup folder"
+],
+[
+"Otwórz diagnostykę",
+"Open diagnostics"
+],
+[
+"Otwórz dziennik",
+"Open log"
+],
+[
+"PODGLĄD PO NAJECHANIU NA IKONĘ (FUNKCJA DODATKOWA)",
+"HOVER PREVIEW ON THE ICON (EXTRA FEATURE)"
+],
+[
+"Pokazuj podgląd parametrów po najechaniu na ikonę przy zegarze",
+"Show a live preview when hovering the tray icon"
+],
+[
+"Jak w programach producenta laptopa. Działa tylko, gdy kursor jest na ikonie (ok. 3% jednego rdzenia), znika od razu po zjechaniu i nie pokazuje się, gdy gra jest na pierwszym planie. Wyłączony: zwykły dymek z powodem i pingiem.",
+"Like laptop maker apps. Works only while the cursor is on the icon (about 3% of one core), disappears right away and doesn't show when the game is in the foreground. Off: a normal tooltip with the reason and ping."
+],
+[
+"Pokazuj w podglądzie",
+"Show in the preview"
+],
+[
+"Karta graficzna – obciążenie, temperatura, moc, zegar, pamięć",
+"Graphics card – load, temperature, power, clock, memory"
+],
+[
+"Procesor – obciążenie i pamięć RAM",
+"CPU – load and RAM"
+],
+[
+"Sieć – ping (zapytanie co 2 s tylko przy otwartym podglądzie)",
+"Network – ping (every 2 s only while the preview is open)"
+],
+[
+"System – zasilanie, sterownik, ostatnia sesja (z Legion Toolkit także tryb Legion)",
+"System – power, driver, last session (with Legion Toolkit also Legion mode)"
+],
+[
+"AKTUALIZACJE",
+"UPDATES"
+],
+[
+"Sprawdzaj nowe wersje przy starcie i raz dziennie",
+"Check for new versions at startup and once a day"
+],
+[
+"Z publicznych wydań na GitHubie (github.com/kuchar511-commits/cod-godmode). Instalacja tylko po kliknięciu Zainstaluj i nigdy w trakcie gry; plik sprawdzany sumą SHA-256 z GitHuba, ikona przy zegarze wraca sama.",
+"From public releases on GitHub (github.com/kuchar511-commits/cod-godmode). Installs only after you click Install and never during a game; the file is verified with the SHA-256 from GitHub, the tray icon comes back by itself."
+],
+[
+"Folder programu",
+"Program folder"
+],
+[
+"Repozytorium na GitHubie",
+"GitHub repository"
+],
+[
+"Autor: Marcin",
+"Author: Marcin"
+],
+[
+"skrypty: claude-opus-5-5",
+"scripts: claude-opus-5-5"
+],
+[
+"Kopie zmienianych plików trafiają do _kopie_zapasowe. Zmiany trybu gry działają od następnej sesji.",
+"Copies of changed files go to _kopie_zapasowe. Game mode changes apply from the next session."
+],
+[
+"zmiany trybu gry działają od następnej sesji",
+"game mode changes apply from the next session"
+],
+[
+"Dane: historia sesji, meczów, benchmarków i wersji w 03_Skrypty_i_narzedzia; raport w 07_Call_of_Duty_MW4.",
+"Data: session, match, benchmark and version history in 03_Skrypty_i_narzedzia; report in 07_Call_of_Duty_MW4."
+],
+[
+"Sprawdzam GitHub…",
+"Checking GitHub…"
+],
+[
+"Masz najnowszą wersję",
+"You have the latest version"
+],
+[
+"jeszcze nie sprawdzano",
+"not checked yet"
+],
+[
+"nie udało się sprawdzić",
+"could not check"
+],
+[
+"wersja nieznana",
+"version unknown"
+],
+[
+"GitHub: brak opublikowanego wydania",
+"GitHub: no published release"
+],
+[
+"GitHub: chwilowy limit zapytań – spróbuję później",
+"GitHub: rate limit – will retry later"
+],
+[
+"Harmonogram zadań odmówił – zostaje skrót w Autostarcie.",
+"Task Scheduler refused – the Startup shortcut stays."
+],
+[
+"Mecze · kolor = czas na 240 Hz · okrągły lekki, kwadratowy ciężki",
+"Matches · color = time at 240 Hz · round light, square heavy"
+],
+[
+"okrągły lekki, kwadratowy ciężki",
+"round light, square heavy"
+],
+[
+"klik: raport na tym meczu",
+"click: report on this match"
+],
+[
+"najlepszy",
+"best"
+],
+[
+"najsłabszy",
+"worst"
+],
+[
+"lekki",
+"light"
+],
+[
+"ciężki",
+"heavy"
+],
+[
+"lekkie",
+"light"
+],
+[
+"ciężkie",
+"heavy"
+],
+[
+"mecz",
+"match"
+],
+[
+"w meczach",
+"in matches"
+],
+[
+"bez przerw",
+"no drops"
+],
+[
+"Przycięcia",
+"Stutters"
+],
+[
+"Prawdziwe",
+"Real"
+],
+[
+"Zamknięte programy",
+"Closed apps"
+],
+[
+"usunięty",
+"removed"
+],
+[
+"RAPORT SESJI",
+"SESSION REPORT"
+],
+[
+"COD Godmode · raport sesji",
+"COD Godmode · session report"
+],
+[
+"Wybór sesji",
+"Session selection"
+],
+[
+"Starsza sesja",
+"Older session"
+],
+[
+"Nowsza sesja",
+"Newer session"
+],
+[
+"‹ starsza",
+"‹ older"
+],
+[
+"nowsza ›",
+"newer ›"
+],
+[
+"Sortuj",
+"Sort"
+],
+[
+"Kliknij – pokaż tę sesję na górze",
+"Click – show this session at the top"
+],
+[
+"DORADCA",
+"ADVISOR"
+],
+[
+"SESJA",
+"SESSION"
+],
+[
+"SESJE",
+"SESSIONS"
+],
+[
+"MECZE",
+"MATCHES"
+],
+[
+"MECZE W SESJI",
+"MATCHES IN SESSION"
+],
+[
+"MECZE LEKKIE I CIĘŻKIE",
+"LIGHT AND HEAVY MATCHES"
+],
+[
+"MECZE PO",
+"MATCHES AFTER"
+],
+[
+"CZAS",
+"TIME"
+],
+[
+"CZAS GRY",
+"PLAY TIME"
+],
+[
+"CZAS GRY DZIENNIE (H)",
+"PLAY TIME PER DAY (H)"
+],
+[
+"CZAS GRY W TYGODNIU (H)",
+"PLAY TIME PER WEEK (H)"
+],
+[
+"DATA",
+"DATE"
+],
+[
+"TYP",
+"TYPE"
+],
+[
+"GODZINY",
+"HOURS"
+],
+[
+"TYDZIEŃ",
+"WEEK"
+],
+[
+"TYGODNIE",
+"WEEKS"
+],
+[
+"OKRES",
+"PERIOD"
+],
+[
+"ZMIANA",
+"CHANGE"
+],
+[
+"ZMIANY WERSJI",
+"VERSION CHANGES"
+],
+[
+"WERSJA",
+"VERSION"
+],
+[
+"STEROWNIK",
+"DRIVER"
+],
+[
+"PORÓWNANIE",
+"COMPARISON"
+],
+[
+"PORÓWNANIE STEROWNIKÓW (A/B)",
+"DRIVER COMPARISON (A/B)"
+],
+[
+"LEKKIE",
+"LIGHT"
+],
+[
+"CIĘŻKIE",
+"HEAVY"
+],
+[
+"LEKKIE VS POPRZEDNI",
+"LIGHT VS PREVIOUS"
+],
+[
+"CIĘŻKIE VS POPRZEDNI",
+"HEAVY VS PREVIOUS"
+],
+[
+"OPÓŹNIENIE",
+"LATENCY"
+],
+[
+"OPÓŹNIENIE PC",
+"PC LATENCY"
+],
+[
+"OPÓŹN.",
+"LATENCY"
+],
+[
+"OPÓŹNIENIE (L / C)",
+"LATENCY (L / H)"
+],
+[
+"PRZYCIĘCIA W MECZACH",
+"STUTTERS IN MATCHES"
+],
+[
+"KLATKI",
+"FRAMES"
+],
+[
+"KLATKI W MECZU",
+"FRAMES IN MATCH"
+],
+[
+"FPS PRAWDZIWE",
+"REAL FPS"
+],
+[
+"PRAWDZIWE",
+"REAL"
+],
+[
+"ŚREDNIO",
+"AVERAGE"
+],
+[
+"ŚREDNIO I 1% LOW",
+"AVERAGE AND 1% LOW"
+],
+[
+"WĄSKIE GARDŁO",
+"BOTTLENECK"
+],
+[
+"KARTA GRAFICZNA",
+"GRAPHICS CARD"
+],
+[
+"OBCIĄŻENIE GPU",
+"GPU LOAD"
+],
+[
+"OBCIĄŻENIE GPU vs CPU (%)",
+"GPU vs CPU LOAD (%)"
+],
+[
+"OBC. GPU",
+"GPU LOAD"
+],
+[
+"GPU MAKS.",
+"GPU MAX"
+],
+[
+"GPU ŚR. / MAKS.",
+"GPU AVG / MAX"
+],
+[
+"TEMPERATURA",
+"TEMPERATURE"
+],
+[
+"TEMPERATURA (°C)",
+"TEMPERATURE (°C)"
+],
+[
+"MOC",
+"POWER"
+],
+[
+"MOC (W)",
+"POWER (W)"
+],
+[
+"MOC ŚR.",
+"AVG POWER"
+],
+[
+"POBÓR",
+"DRAW"
+],
+[
+"ZEGAR",
+"CLOCK"
+],
+[
+"LIMIT MOCY",
+"POWER LIMIT"
+],
+[
+"LIMIT MOCY (PASEK U DOŁU)",
+"POWER LIMIT (BAR AT THE BOTTOM)"
+],
+[
+"TERMIKA KARTY",
+"GPU THERMALS"
+],
+[
+"SESJA (°C)",
+"SESSION (°C)"
+],
+[
+"CPU / RDZEŃ",
+"CPU / CORE"
+],
+[
+"CPU W TLE",
+"CPU IN BACKGROUND"
+],
+[
+"NAJBARDZIEJ OBCIĄŻONY RDZEŃ",
+"BUSIEST CORE"
+],
+[
+"ŁĄCZE",
+"CONNECTION"
+],
+[
+"SIEĆ",
+"NETWORK"
+],
+[
+"INTERNET",
+"INTERNET"
+],
+[
+"ANTENA",
+"DISH"
+],
+[
+"ANTENA STARLINK",
+"STARLINK DISH"
+],
+[
+"PRZERWA",
+"DROP"
+],
+[
+"PRZERWY",
+"DROPS"
+],
+[
+"UTRATA PAKIETÓW STARLINK (PASEK U DOŁU)",
+"STARLINK PACKET LOSS (BAR AT THE BOTTOM)"
+],
+[
+"STARLINK UTRATA",
+"STARLINK LOSS"
+],
+[
+"PING MAKS.",
+"MAX PING"
+],
+[
+"PING ŚR.",
+"AVG PING"
+],
+[
+"PING ŚR. / MAKS.",
+"AVG / MAX PING"
+],
+[
+"PING (MS)",
+"PING (MS)"
+],
+[
+"PING ŚREDNI (MS)",
+"AVERAGE PING (MS)"
+],
+[
+"STABILNOŚĆ GRY",
+"GAME STABILITY"
+],
+[
+"AWARIE NA WERSJĘ STEROWNIKA",
+"CRASHES PER DRIVER VERSION"
+],
+[
+"AWARIE W MECZU",
+"CRASHES IN MATCHES"
+],
+[
+"PRZY WYJŚCIU",
+"ON EXIT"
+],
+[
+"MOMENT NIEZNANY",
+"UNKNOWN MOMENT"
+],
+[
+"TAGI SESJI",
+"SESSION TAGS"
+],
+[
+"TAG",
+"TAG"
+],
+[
+"BENCHMARK",
+"BENCHMARK"
+],
+[
+"BENCHMARKI",
+"BENCHMARKS"
+],
+[
+"WZORZEC",
+"REFERENCE"
+],
+[
+"WZORZEC:",
+"REFERENCE:"
+],
+[
+"WYNIK",
+"RESULT"
+],
+[
+"RENDER",
+"RENDER"
+],
+[
+"MAPA",
+"MAP"
+],
+[
+"W TOKU",
+"IN PROGRESS"
+],
+[
+"CAŁOŚĆ",
+"TOTAL"
+],
+[
+"PO ZMIANIE",
+"AFTER THE CHANGE"
+],
+[
+"ZBIEŻNE Z",
+"COINCIDES WITH"
+],
+[
+"PODZIAŁ PO EKRANACH ŁADOWANIA",
+"SPLIT BY LOADING SCREENS"
+],
+[
+"FG ŚR.",
+"FG AVG"
+],
+[
+"Δ ŚR.",
+"Δ AVG"
+],
+[
+"Δ 1% LOW",
+"Δ 1% LOW"
+],
+[
+"LIMIT",
+"LIMIT"
+],
+[
+"GRA",
+"GAME"
+],
+[
+"ŚR",
+"WED"
+],
+[
+"PN",
+"MON"
+],
+[
+"WT",
+"TUE"
+],
+[
+"CZ",
+"THU"
+],
+[
+"PT",
+"FRI"
+],
+[
+"SO",
+"SAT"
+],
+[
+"ND",
+"SUN"
+],
+[
+"Raport generowany automatycznie przez COD Godmode po każdej sesji",
+"Report generated automatically by COD Godmode after each session"
+],
+[
+"dane: historia_sesji.csv, logi_lacza, historia_benchmarkow.csv, historia_starlink.csv, historia_meczow.csv, historia_wersji.csv",
+"data: historia_sesji.csv, logi_lacza, historia_benchmarkow.csv, historia_starlink.csv, historia_meczow.csv, historia_wersji.csv"
+],
+[
+"w granicach przypadku",
+"within chance"
+],
+[
+"pewna różnica",
+"real difference"
+],
+[
+"za mało meczów",
+"too few matches"
+],
+[
+"szczegóły niżej",
+"details below"
+],
+[
+"wszystkie sesje z historii",
+"all sessions in history"
+],
+[
+"tygodnie od poniedziałku",
+"weeks start on Monday"
+],
+[
+"średnie ważone czasem sesji",
+"averages weighted by session time"
+],
+[
+"ping średni ważony minutami gry",
+"average ping weighted by minutes played"
+],
+[
+"zmiana względem poprzedniego tygodnia",
+"change vs previous week"
+],
+[
+"mecze z historii (od podziału na mecze)",
+"matches in history (since the split into matches)"
+],
+[
+"mecze przed: ostatnie 15 każdego rodzaju",
+"matches before: last 15 of each type"
+],
+[
+"po: do następnej zmiany",
+"after: until the next change"
+],
+[
+"pierwszy po kolejnej zmianie",
+"first after the next change"
+],
+[
+"z dziennika trybu gry",
+"from the game mode log"
+],
+[
+"z logu Steam",
+"from the Steam log"
+],
+[
+"historia benchmarków",
+"benchmark history"
+],
+[
+"zapisano w benchmarkach",
+"saved in benchmarks"
+],
+[
+"inna mapa",
+"different map"
+],
+[
+"bez limitu",
+"no limit"
+],
+[
+"bez gry",
+"no game"
+],
+[
+"lobby / oglądanie",
+"lobby / spectating"
+],
+[
+"bez generatora i ekranu",
+"without frame generation and screen"
+],
+[
+"na ekranie / prawdziwe",
+"on screen / real"
+],
+[
+"FPS średnio · na ekranie / prawdziwe",
+"Average FPS · on screen / real"
+],
+[
+"aktualizacja gry",
+"game update"
+],
+[
+"sterownik NVIDIA",
+"NVIDIA driver"
+],
+[
+"instalacja (DriverStore)",
+"installation (DriverStore)"
+],
+[
+"ręcznie",
+"manually"
+],
+[
+"przerwana",
+"interrupted"
+],
+[
+"zakończona",
+"ended"
+],
+[
+"mniej",
+"less"
+],
+[
+"więcej gry",
+"more play"
+],
+[
+"w meczu: ważne – porównaj sterowniki",
+"in a match: important – compare drivers"
+],
+[
+"Unlimited",
+"Unlimited"
+],
+[
+"Poprawa",
+"Improvement"
+],
+[
+"NVIDIA",
+"NVIDIA"
+],
+[
+"MP / WARZONE",
+"MP / WARZONE"
+],
+[
+"bez związku",
+"unrelated"
+],
+[
+"karta 95–100%",
+"GPU 95–100%"
+],
+[
+"limit mocy karty",
+"GPU power limit"
+],
+[
+"rdzeń CPU 95%+",
+"CPU core 95%+"
+],
+[
+"skok pingu",
+"ping spike"
+],
+[
+"utrata Starlink",
+"Starlink loss"
+],
+[
+"bez związku z pingiem, łączem i obciążeniem – zwykle doczytywanie mapy lub shaderów",
+"unrelated to ping, connection and load – usually map or shader streaming"
+],
+[
+"ze skokami pingu – to łącze lub serwer, nie komputer",
+"with ping spikes – that is the connection or the server, not the PC"
+],
+[
+"z utratą pakietów Starlink – to łącze, nie komputer",
+"with Starlink packet loss – that is the connection, not the PC"
+],
+[
+"ostatnie 7 dni",
+"last 7 days"
+],
+[
+"Od zmiany",
+"Since the change"
+],
+[
+"porównam go z poprzednią wersją",
+"I will compare it with the previous version"
+],
+[
+"od zmiany",
+"since the change"
+],
+[
+"brak przebiegu",
+"no trace"
+],
+[
+"Czas gry dziennie",
+"Play time per day"
+],
+[
+"Zależy też od trybu i mapy.",
+"Also depends on mode and map."
+],
+[
+"czas na 240 Hz w meczach · różnica względem poprzedniej wersji: pewna, gdy test Welcha |t| ≥ 2 i ≥ 5 meczów po obu stronach",
+"time at 240 Hz in matches · difference vs previous version: real when Welch test |t| ≥ 2 and ≥ 5 matches on both sides"
+],
+[
+"różnica względem poprzedniej wersji: pewna, gdy test Welcha |t| ≥ 2 i ≥ 5 meczów po obu stronach",
+"difference vs previous version: real when Welch test |t| ≥ 2 and ≥ 5 matches on both sides"
+],
+[
+"Battle.net",
+"Battle.net"
+],
+[
+"Aplikacja Xbox",
+"Xbox app"
+],
+[
+"aplikacja Xbox",
+"Xbox app"
+],
+[
+"Platforma gry",
+"Game platform"
+],
+[
+"Automatycznie – tam, gdzie gra jest zainstalowana",
+"Automatic – where the game is installed"
+],
+[
+"Aplikacja Xbox (PC Game Pass)",
+"Xbox app (PC Game Pass)"
+],
+[
+"Nie wykryto zainstalowanej gry – Graj uruchomi ją przez Steam.",
+"No installed game found – Play will start it via Steam."
+],
+[
+"Gotowość do gry, przycisk Graj i tryb gry także wtedy, gdy uruchomisz grę sam – ze Steama, z Battle.net albo z aplikacji Xbox.",
+"Ready-to-play check, Play button and game mode – also when you start the game yourself from Steam, Battle.net or the Xbox app."
+],
+[
+"Battle.net uruchamia grę…",
+"Battle.net is starting the game…"
+],
+[
+"Aplikacja Xbox uruchamia grę…",
+"Xbox app is starting the game…"
+],
+[
+"Steam nie uruchomi gry, dopóki proces nie zniknie",
+"Steam won't start the game until the process is gone"
+],
+[
+"Battle.net nie uruchomi gry, dopóki proces nie zniknie",
+"Battle.net won't start the game until the process is gone"
+],
+[
+"Aplikacja Xbox nie uruchomi gry, dopóki proces nie zniknie",
+"The Xbox app won't start the game until the process is gone"
+],
+[
+"Posprzątane – launcher zamknięty",
+"Cleaned up – launcher closed"
+],
+[
+"Steam wolny",
+"Steam free"
+],
+[
+"Gdy gra nie ruszy – kliknij Graj w Battle.net",
+"If the game doesn't start – click Play in Battle.net"
+],
+[
+"W tle",
+"Busy"
+],
+[
+"brak",
+"none"
+],
+[
+"Windows Update instaluje",
+"Windows Update installing"
+],
+[
+"po aktualizacji",
+"after an update"
+],
+[
+"Restart",
+"Restart"
+],
+[
+"Brak okna gry przez 5 minut",
+"No game window for 5 minutes"
+],
+[
+"Gdy nie zniknie: restart komputera",
+"If it doesn't go away: restart the PC"
+],
+[
+"Gra nie wystartowała",
+"The game didn't start"
+],
+[
+"Gra po awarii jeszcze się zamyka",
+"The game is still closing after a crash"
+],
+[
+"Gra się zamyka",
+"Game closing"
+],
+[
+"Po awarii",
+"After crash"
+],
+[
+"Zwykle kilka minut – tryb gry poczeka",
+"Usually a few minutes – game mode will wait"
+],
+[
+"Zamknąć grę?",
+"Close the game?"
+],
+[
+"Z meczu wyjdziesz od razu",
+"You'll leave the match immediately"
+],
+[
+"Sesja zostanie zapisana",
+"The session will be saved"
+],
+[
+"Szczegóły w dzienniku",
+"Details in the log"
+],
+[
+"Tryb gry zakończony",
+"Game mode ended"
+],
+[
+"Pytanie",
+"Question"
+],
+[
+"Przerwany",
+"Interrupted"
+],
+[
+"Klik: panel na żywo · Zakończ w panelu",
+"Click: live panel · End in the panel"
+],
+[
+"COD Godmode · na żywo",
+"COD Godmode · live"
+],
+[
+"Błąd COD Godmode",
+"COD Godmode error"
+],
+[
+"Moc GPU",
+"GPU power"
+],
+[
+"Karta",
+"GPU"
+],
+[
+"Zgłoś problem…",
+"Report a problem…"
+],
+[
+"Zgłoś problem",
+"Report a problem"
+],
+[
+"Zgłoś problem otwiera formularz na GitHubie z diagnostyką: wersje, Windows, karta, platforma gry i ostatnie zdarzenia gry – bez nazwy użytkownika, ścieżek i nazw sieci. Sprawdzasz i wysyłasz go sam (potrzebne konto GitHub); diagnostyka trafia też do schowka.",
+"Report a problem opens a GitHub form with diagnostics: versions, Windows, GPU, game platform and recent game events – no user name, paths or network names. You review and send it yourself (GitHub account needed); the diagnostics are also copied to the clipboard."
+],
+[
+"Formularz na GitHubie ma już diagnostykę (bez danych osobistych) – opisz, co się stało, i wyślij. Diagnostyka jest też w schowku.",
+"The GitHub form already contains the diagnostics (no personal data) – describe what happened and send it. The diagnostics are also in your clipboard."
+]
+],
+"wz": [
+[
+"^poniedziałek (.+)$",
+"Monday $1"
+],
+[
+"^wtorek (.+)$",
+"Tuesday $1"
+],
+[
+"^środa (.+)$",
+"Wednesday $1"
+],
+[
+"^czwartek (.+)$",
+"Thursday $1"
+],
+[
+"^piątek (.+)$",
+"Friday $1"
+],
+[
+"^sobota (.+)$",
+"Saturday $1"
+],
+[
+"^niedziela (.+)$",
+"Sunday $1"
+],
+[
+"^(\\d+) h (\\d+) min gry$",
+"$1 h $2 min played"
+],
+[
+"^([\\d.,]+) min gry$",
+"$1 min played"
+],
+[
+"^([\\d.,]+) h gry$",
+"$1 h played"
+],
+[
+"^([\\d.,]+) h gry w (\\d+) tygodniach$",
+"$1 h played in $2 weeks"
+],
+[
+"^([\\d.,]+)% na limicie$",
+"$1% at cap"
+],
+[
+"^na limicie ([\\d.,]+)%$",
+"at cap $1%"
+],
+[
+"^na limicie ([\\d.,]+)% sesji$",
+"at cap $1% of session"
+],
+[
+"^1 mecz$",
+"1 match"
+],
+[
+"^(\\d+) (mecze|meczów)$",
+"$1 matches"
+],
+[
+"^Mecz (\\d+)$",
+"Match $1"
+],
+[
+"^GRA (\\d+)$",
+"GAME $1"
+],
+[
+"^(\\d+) (sesji|sesje)$",
+"$1 sessions"
+],
+[
+"^1 sesja$",
+"1 session"
+],
+[
+"^(\\d+) dni$",
+"$1 days"
+],
+[
+"(?i)^ostatnie (\\d+) dni$",
+"last $1 days"
+],
+[
+"^aktualizacja gry: (.+)$",
+"game update: $1"
+],
+[
+"^aktualizacja gry (.+)$",
+"game update $1"
+],
+[
+"^sterownik NVIDIA: (.+)$",
+"NVIDIA driver: $1"
+],
+[
+"^teraz: (.+)$",
+"now: $T1"
+],
+[
+"(?i)^sterownik NVIDIA (.+)$",
+"NVIDIA driver $T1"
+],
+[
+"(?i)^sterownik (.+)$",
+"driver $T1"
+],
+[
+"^opóźn\\. ([\\d.,]+) ms$",
+"latency $1 ms"
+],
+[
+"^opóźn\\. (.+)$",
+"latency $1"
+],
+[
+"^przerwy łącza: (\\d+)$",
+"connection drops: $1"
+],
+[
+"^Przerwy łącza: (.+)$",
+"Connection drops: $1"
+],
+[
+"^(\\d+) przerwa$",
+"$1 drop"
+],
+[
+"^(\\d+) (przerwy|przerw)$",
+"$1 drops"
+],
+[
+"^przerwy (\\d+)$",
+"drops $1"
+],
+[
+"^łącznie ([\\d.,]+) s$",
+"total $1 s"
+],
+[
+"^maks\\. (.+)$",
+"max. $1"
+],
+[
+"^śr\\. (.+)$",
+"avg. $1"
+],
+[
+"^min ([\\d.,]+)$",
+"min $1"
+],
+[
+"^poprz\\. (.+)$",
+"prev. $1"
+],
+[
+"^próg (.+)$",
+"threshold $1"
+],
+[
+"^rdzeń ([\\d.,]+)%$",
+"core $1%"
+],
+[
+"^rdzeń (.+)$",
+"core $1"
+],
+[
+"^najgorszy ([\\d.,]+)% (.+)$",
+"worst $1% $2"
+],
+[
+"^poza progiem ([\\d.,]+)% czasu$",
+"outside threshold $1% of time"
+],
+[
+"^([\\d.,]+)% czasu$",
+"$1% of time"
+],
+[
+"^([\\d.,]+)% czasu na (.+)$",
+"$1% of time at $2"
+],
+[
+"^czas na (.+) w meczach$",
+"time at $1 in matches"
+],
+[
+"^czas na (.+)$",
+"time at $1"
+],
+[
+"^na (\\d+ Hz)$",
+"at $1"
+],
+[
+"^kolor = czas na (.+)$",
+"color = time at $1"
+],
+[
+"^ostatnio (.+)$",
+"last $1"
+],
+[
+"^Mecze · kolor = czas na (.+) · okrągły lekki, kwadratowy ciężki$",
+"Matches · color = time at $1 · round light, square heavy"
+],
+[
+"^bez związku (.+)$",
+"unrelated $1"
+],
+[
+"^cel (.+)$",
+"target $T1"
+],
+[
+"^([\\d.,]+)% meczu$",
+"$1% of match"
+],
+[
+"^limit (\\d+)$",
+"limit $1"
+],
+[
+"^limit karty (.+)$",
+"GPU limit $1"
+],
+[
+"^od (\\d.*)$",
+"from $1"
+],
+[
+"^Od (\\d.*)$",
+"Since $1"
+],
+[
+"^od zmiany: (.+)$",
+"since change: $1"
+],
+[
+"(?i)^CEL (\\d+) FPS$",
+"TARGET $1 FPS"
+],
+[
+"^prawdziwe (.+)$",
+"real $1"
+],
+[
+"^na ekranie (.+)$",
+"on screen $1"
+],
+[
+"^przywrócono (.+)$",
+"restored $1"
+],
+[
+"^przeszkody (.+)$",
+"obstructions $1"
+],
+[
+"^utrata ([\\d.,]+)%$",
+"loss $1%"
+],
+[
+"^utrata (\\d+)/(\\d+)$",
+"loss $1/$2"
+],
+[
+"^skoki >(\\d+) ms: (\\d+)$",
+"spikes >$1 ms: $2"
+],
+[
+"^(\\d+) awarie w historii$",
+"$1 crashes in history"
+],
+[
+"^1 awaria$",
+"1 crash"
+],
+[
+"^(\\d+) (awaria|awarie|awarii)$",
+"$1 crashes"
+],
+[
+"^(\\d+) odcinek lobby$",
+"$1 lobby segment"
+],
+[
+"^z lobby i killcamami (.+)$",
+"with lobby and killcams $1"
+],
+[
+"^starsze zmiany bez meczów w historii: (\\d+)$",
+"older changes without matches in history: $1"
+],
+[
+"^wzorzec ([\\d.,]+)%$",
+"reference $1%"
+],
+[
+"^([\\d.,+−-]+)% vs poprzedni \\(ten sam render\\)$",
+"$1% vs previous (same render)"
+],
+[
+"(?i)^WYGENEROWANO (.+)$",
+"GENERATED $1"
+],
+[
+"(?i)^PRÓG (.+)$",
+"THRESHOLD $1"
+],
+[
+"(?i)^POCZĄTEK (.+)$",
+"START $1"
+],
+[
+"(?i)^SYGNAŁ (.+)$",
+"SIGNAL $1"
+],
+[
+"(?i)^MAKS\\. (.+)$",
+"MAX. $1"
+],
+[
+"(?i)^ŚREDNIO (.+)$",
+"AVERAGE $1"
+],
+[
+"(?i)^ŚREDNIO W OKNIE (\\d+) S$",
+"AVERAGE OVER $1 S"
+],
+[
+"(?i)^PRZYCIĘCI[AE] ≥(\\d+) MS$",
+"STUTTERS ≥$1 MS"
+],
+[
+"(?i)^FPS WYŚWIETLANE \\(CO (\\d+) S\\)$",
+"DISPLAYED FPS (EVERY $1 S)"
+],
+[
+"(?i)^OD STEROWANIA DO OBRAZU \\(MS, CO (\\d+) S\\)$",
+"INPUT TO PHOTON (MS, EVERY $1 S)"
+],
+[
+"(?i)^GPU NA LIMICIE ≥(\\d+)%$",
+"GPU AT LIMIT ≥$1%"
+],
+[
+"(?i)^RDZEŃ ≥(\\d+)%$",
+"CORE ≥$1%"
+],
+[
+"(?i)^W MECZU NA (\\d+) H$",
+"IN MATCH PER $1 H"
+],
+[
+"(?i)^WSZYSTKIE NA (\\d+) H$",
+"ALL PER $1 H"
+],
+[
+"(?i)^TEMPERATURA PRZY (\\d+) W \\(SPROWADZONA DO TEJ SAMEJ MOCY\\)$",
+"TEMPERATURE AT $1 W (NORMALIZED TO THE SAME POWER)"
+],
+[
+"(?i)^LIMIT (\\d+) °C$",
+"LIMIT $1 °C"
+],
+[
+"^(.+) HZ W MECZACH \\(%\\)$",
+"$1 HZ IN MATCHES (%)"
+],
+[
+"^Najlepiej \\(najwięcej czasu na (.+)\\): (.+)$",
+"Best (most time at $1): $2"
+],
+[
+"^najsłabiej: (.+)\\. Zależy też od trybu i mapy\\.$",
+"weakest: $1. Also depends on mode and map."
+],
+[
+"^Najniższy ping: (.+)$",
+"Lowest ping: $1"
+],
+[
+"^najwyższy: (.+)$",
+"highest: $1"
+],
+[
+"^najczęściej o (.+)$",
+"most often at $1"
+],
+[
+"^Najwięcej grasz: (.+)$",
+"You play most: $T1"
+],
+[
+"^mecze przed: ostatnie (\\d+) każdego rodzaju$",
+"matches before: last $1 of each type"
+],
+[
+"^Procesor ([\\d.,]+%\\+?)$",
+"CPU $1"
+],
+[
+"^Karta ([\\d.,]+ ?°C)$",
+"GPU $1"
+],
+[
+"^Brak przebiegu dla tej sesji \\(tylko (\\d+) ostatnich\\)$",
+"No trace for this session (only the last $1)"
+],
+[
+"^Ustawienia gry: (\\d+) (różnica|różnice|różnic) z wzorcem – Graj poprawi przy starcie$",
+"Game settings: $1 differences from the template – Play will fix them at start"
+],
+[
+"^Po zmianie \\((.+)\\) zrób benchmark w grze przed pierwszym meczem – porównam go z poprzednią wersją$",
+"After the change ($T1) run an in-game benchmark before the first match – I will compare it with the previous version"
+],
+[
+"^po zmianie \\((.+)\\) zrób benchmark w grze przed pierwszym meczem – porównam go z poprzednią wersją$",
+"after the change ($T1) run an in-game benchmark before the first match – I will compare it with the previous version"
+],
+[
+"^Po zmianie \\((.+)\\) zrób benchmark w grze przed pierwszym meczem$",
+"After the change ($T1) run an in-game benchmark before the first match"
+],
+[
+"^po zmianie \\((.+)\\) zrób benchmark w grze przed pierwszym meczem$",
+"after the change ($T1) run an in-game benchmark before the first match"
+],
+[
+"^Dostępna wersja (.+) \\(zainstalowana (.+)\\)$",
+"Version $1 available (installed $2)"
+],
+[
+"^Masz najnowszą wersję (.+)$",
+"You have the latest version $1"
+],
+[
+"^Wersja (.+) · jeszcze nie sprawdzano$",
+"Version $1 · not checked yet"
+],
+[
+"^Wersja (.+) · nie udało się sprawdzić$",
+"Version $1 · could not check"
+],
+[
+"^Zainstaluj (\\d.*)$",
+"Install $1"
+],
+[
+"^Zainstaluj COD Godmode (.+)$",
+"Install COD Godmode $1"
+],
+[
+"^wersja (\\d.*)$",
+"version $1"
+],
+[
+"^COD Godmode (.+) jest dostępny$",
+"COD Godmode $1 is available"
+],
+[
+"^Pobieram COD Godmode (.+)$",
+"Downloading COD Godmode $1"
+],
+[
+"^Zaktualizowano do (.+)$",
+"Updated to $1"
+],
+[
+"^COD Godmode (.+) pobrany$",
+"COD Godmode $1 downloaded"
+],
+[
+"^Zainstalowana: (.+)$",
+"Installed: $1"
+],
+[
+"^Masz najnowszą wersję (.+)\\.$",
+"You have the latest version $1."
+],
+[
+"^Nie udało się sprawdzić: (.+)$",
+"Could not check: $1"
+],
+[
+"^Nie mogę sprawdzić: (.+)$",
+"Can't check: $1"
+],
+[
+"^Zmienione: (.+)\\. Tryb gry: od następnej sesji\\.$",
+"Changed: $1. Game mode: from the next session."
+],
+[
+"^1 (uwaga|uwagi|uwag)$",
+"1 note"
+],
+[
+"^(\\d+) (uwaga|uwagi|uwag)$",
+"$1 notes"
+],
+[
+"^ping (\\d+) ms – powyżej 45 ms\\.$",
+"ping $1 ms – above 45 ms."
+],
+[
+"^ping średnio (\\d+) ms – powyżej 45 ms\\.$",
+"average ping $1 ms – above 45 ms."
+],
+[
+"^utrata pakietów przed grą: (\\d+) z 10 pingów – sprawdź (\\S+) i kabel$",
+"packet loss before the game: $1 of 10 pings – check $2 and the cable"
+],
+[
+"^duże wahania pingu przed grą \\((\\d+) ms\\) – ktoś w domu mocno używa łącza\\?$",
+"large ping fluctuation before the game ($1 ms) – is someone at home using the connection heavily?"
+],
+[
+"^gra wywaliła się w meczu (\\d+) razy w 7 dni – w raporcie stabilność gry na wersję sterownika$",
+"the game crashed in a match $1 times in 7 days – the report shows game stability per driver version"
+],
+[
+"^zaległy benchmark: (.+)$",
+"pending benchmark: $1"
+],
+[
+"^grafika: (.+)$",
+"graphics: $1"
+],
+[
+"^Legion Toolkit: (.+) – ustaw Tryb własny\\.$",
+"Legion Toolkit: $1 – set Custom mode."
+],
+[
+"^poprzednia sesja \\((.+)\\) została przerwana – aplikacje przywrócę po grze\\.$",
+"previous session ($1) was interrupted – apps will be restored after the game."
+],
+[
+"^bateria (\\d+)%$",
+"battery $1%"
+],
+[
+"^(\\d+) Hz$",
+"$1 Hz"
+],
+[
+"^COD Godmode (\\d[\\d.]*) · zmiany trybu gry działają od następnej sesji$",
+"COD Godmode $1 · game mode changes apply from the next session"
+],
+[
+"^sprawdzono (.+)$",
+"checked $1"
+],
+[
+"^sprawdzam…$",
+"checking…"
+],
+[
+"^Call of Duty · (.+) · sprawdzono (.+)$",
+"Call of Duty · $1 · checked $2"
+],
+[
+"^Folder: (.+)$",
+"Folder: $1"
+],
+[
+"^czas gry (.+)$",
+"play time $1"
+],
+[
+"^1 różnica – poprawię$",
+"1 difference – will fix"
+],
+[
+"^(\\d+) (różnica|różnice|różnic) – poprawię$",
+"$1 differences – will fix"
+],
+[
+"^Karta na limicie ([\\d.,]+)% czasu \\(śr\\. (.+), maks\\. (.+)\\)\\. (.+)$",
+"GPU at limit $1% of the time (avg. $2, max. $3). $T4"
+],
+[
+"^Stabilnie: (.+) przy tej samej mocy względem początku okresu \\((\\d+) sesji, ok\\. (.+) na każde (.+)\\)\\.$",
+"Stable: $1 at the same power vs the start of the period ($2 sessions, about $3 per $4)."
+],
+[
+"^Pamięć karty \\(VRAM\\) ≥95% przez (\\d+)% gry \\(maks\\. (.+)\\) – obniż jakość tekstur$",
+"GPU memory (VRAM) ≥95% for $1% of play (max. $2) – lower texture quality"
+],
+[
+"^Przycięcia w meczach: (.+)$",
+"Stutters in matches: $1"
+],
+[
+"^Od zmiany wersji \\(mecze tej samej wagi przed i po\\): (.+)$",
+"Since the version change (matches of the same weight before and after): $1"
+],
+[
+"^przy wyjściu: znany błąd gry \\((.+)\\)$",
+"on exit: known game error ($1)"
+],
+[
+"^aktualna · build (.+)$",
+"up to date · build $1"
+],
+[
+"^łącze: (\\d+) (przerwa|przerwy|przerw) \\((.+)\\)(.*)\\.$",
+"connection: $1 drops ($3)$4."
+],
+[
+"^Wykryto: (.+)\\. Graj uruchamia grę przez: (.+)\\.$",
+"Detected: $T1. Play starts the game via: $T2."
+],
+[
+"^poprzednia gra jeszcze się zamyka w tle, (.+?) na razie jej nie uruchomi – poczekam \\(do 15 min\\) i uruchomię ją sam; gdyby proces po awarii nie zniknął – restart komputera$",
+"the previous game is still closing in the background, $T1 won't start it yet – I'll wait (up to 15 min) and start it myself; if the crashed process doesn't go away – restart the PC"
+],
+[
+"^(\\s*)na (\\d+ (?:Hz|FPS))$",
+"$1at $2"
+]
+],
+"fr": [
+[
+"Wi-Fi albo router tej sieci",
+"Wi-Fi or this network's router"
+],
+[
+"Procesor ogranicza klatki",
+"CPU limits frames"
+],
+[
+"w sieci bez Starlinka",
+"on a network without Starlink"
+],
+[
+"sieć bez Starlinka",
+"network without Starlink"
+],
+[
+"antena Starlink",
+"Starlink dish"
+],
+[
+"karta średnio",
+"GPU average"
+],
+[
+"brak odczytu",
+"no reading"
+],
+[
+"ze znajomymi",
+"with friends"
+],
+[
+"vs poprzedni",
+"vs previous"
+],
+[
+"brak danych",
+"no data"
+],
+[
+"na limicie",
+"at cap"
+],
+[
+"kompilacja",
+"build"
+],
+[
+"najsłabszy",
+"worst"
+],
+[
+"opóźnienie",
+"latency"
+],
+[
+"tygodniach",
+"weeks"
+],
+[
+"przeszkody",
+"obstructions"
+],
+[
+"najlepszy",
+"best"
+],
+[
+"prawdziwe",
+"real"
+],
+[
+"w meczach",
+"in matches"
+],
+[
+"poprzedni",
+"previous"
+],
+[
+"sterownik",
+"driver"
+],
+[
+"ostatnio",
+"last"
+],
+[
+"na każde",
+"per"
+],
+[
+"zasilacz",
+"charger"
+],
+[
+"czas na",
+"time at"
+],
+[
+"ciężkie",
+"heavy"
+],
+[
+"przerwy",
+"drops"
+],
+[
+"przerwa",
+"drop"
+],
+[
+"wahania",
+"jitter"
+],
+[
+"min gry",
+"min played"
+],
+[
+"bateria",
+"battery"
+],
+[
+"lekkie",
+"light"
+],
+[
+"ciężki",
+"heavy"
+],
+[
+"meczów",
+"matches"
+],
+[
+"poprz.",
+"prev."
+],
+[
+"opóźn.",
+"latency"
+],
+[
+"oczek.",
+"exp."
+],
+[
+"przyc.",
+"stutters"
+],
+[
+"utrata",
+"loss"
+],
+[
+"krótka",
+"short"
+],
+[
+"lekki",
+"light"
+],
+[
+"mecze",
+"matches"
+],
+[
+"meczu",
+"match"
+],
+[
+"maks.",
+"max."
+],
+[
+"sesji",
+"sessions"
+],
+[
+"sesje",
+"sessions"
+],
+[
+"sesja",
+"session"
+],
+[
+"rdzeń",
+"core"
+],
+[
+"karta",
+"GPU"
+],
+[
+"luźna",
+"casual"
+],
+[
+"h gry",
+"h played"
+],
+[
+"mecz",
+"match"
+],
+[
+"śr.",
+"avg."
+],
+[
+"dni",
+"days"
+]
+]
+}
+'@

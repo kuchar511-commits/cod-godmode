@@ -1,0 +1,58 @@
+﻿COD Godmode v1.18.0 (03.12.2026)
+Game mode, overlay and performance tracker for Call of Duty (Call of Duty HQ – Modern Warfare / Warzone: Steam, Battle.net or the Xbox app / PC Game Pass)
+Author: Marcin · scripts: claude-opus-5-5 · github.com/kuchar511-commits/cod-godmode
+
+WHAT IT DOES
+• COD Godmode tray icon – runs from Windows startup. Click: "Ready to play" panel (game settings vs. your template,
+  driver, ping, Windows Update, game update, power, last session) with Play, Report, Session log and Settings buttons.
+  Notes have one-click fix buttons. Hover the icon for a live preview (GPU, CPU, RAM, ping) – optional, Settings → Extras.
+• Game mode: launches the game through its platform (Steam, Battle.net or the Xbox app – Settings → General → Game platform;
+  with Battle.net, click Play in Battle.net if the game doesn't start by itself), pauses OneDrive, iCloud, Phone Link and apps
+  you choose for the session, and restores everything after the game. A game started directly from its launcher is detected after ~10 s.
+• Tracker: FPS (average, 1% low, stutters), real frames with frame generation, PC latency (Reflex), time at your FPS cap
+  (e.g. "240 Hz" = the frame limit set in the game), GPU (temperature, power, clock – NVIDIA cards), CPU, ping and dropouts.
+  Matches are split into light and heavy.
+• Overlay and panels (Windows 11 style, frosted glass): session start, live status, end-of-session summary with a verdict.
+• Session report – an offline HTML page: history, weeks, hour map, driver comparison (A/B), game stability, benchmarks,
+  per-match details, CSV export, phone layout.
+• Windows notifications with buttons: report ready, new driver or game update, benchmark reminder, weekly summary,
+  new COD Godmode version (Install / What's new / Remind me later).
+• Updates: the icon checks GitHub for a new release at startup and once a day (no account needed). Installation only after
+  you click Install and never during a game; the file is verified with the SHA-256 from GitHub.
+• Report a problem: tray icon menu → Report a problem… (or Settings → About) opens a GitHub form with diagnostics
+  (versions, Windows, GPU, game platform, recent game events – no user name, paths or network names). You review and
+  send it yourself (GitHub account needed); the diagnostics are also copied to the clipboard.
+• Optional: Lenovo Legion Toolkit (Legion power mode, fans) and Starlink (dish statistics) – shown only if you have them.
+• Safe for anti-cheat: nothing is injected into the game; the game process is never opened or closed (detected only by
+  process name and window). Frames are measured by PresentMon (Intel) from Windows events. Use at your own risk.
+
+REQUIREMENTS
+• Windows 10 (1809 or newer) or Windows 11, Call of Duty HQ on Steam, Battle.net or the Xbox app (PC Game Pass).
+  The game-update check and tidying the Steam window after a game work only with the Steam version.
+• NVIDIA GPU with Reflex for full data (latency, GPU). Other GPUs: frames and network work, some tiles show "no reading".
+• Your account in the "Performance Log Users" group (frame measurement). The installer adds it after one administrator
+  prompt. Then sign out and sign in again (or restart the PC).
+
+FIRST STEPS
+1. Start the game normally, set graphics and audio, close the game.
+2. Start menu → COD Godmode → "Save my game settings as template". Without a template the settings check fixes nothing.
+3. Play with the Play button under the COD Godmode tray icon or with the COD Godmode shortcut (desktop / Start menu).
+4. After the game open the report from the Start menu → "Session report".
+• Changed game settings on purpose? Close the game and run "Save my game settings as template" again, otherwise the
+  check will revert the change at the next start.
+• Language: Settings → General → Language (Automatic / Polski / English). The session log stays in Polish.
+
+FILES (in the installation folder)
+• 03_Skrypty_i_narzedzia – scripts, session log Graj_COD.log, session history, connection logs.
+• 07_Call_of_Duty_MW4 – Raport_sesji_COD.html and copies of in-game benchmarks.
+• tryb_gry_programy.json – apps closed for the game (change them in Settings → Background apps).
+• tryb_gry_ustawienia.json – settings from the Settings window; Zasobnik_COD.log – tray icon log.
+
+NOTES
+• The installer is not code-signed yet: if Windows SmartScreen appears, click "More info" → "Run anyway".
+• Uninstall: Settings → Apps, or Start menu → COD Godmode → "Uninstall COD Godmode". History and reports stay unless
+  you choose to delete them.
+
+LICENSE
+MIT (LICENSE.txt). PresentMon © Intel Corporation – MIT (PresentMon_LICENSE.txt). grpcurl © FullStory – MIT.
+COD Godmode is not affiliated with Activision, Call of Duty, Lenovo, NVIDIA or Starlink.

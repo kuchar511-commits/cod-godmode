@@ -1,0 +1,1664 @@
+﻿# Zasobnik_COD.ps1 – COD Godmode przy zegarze: działa od startu Windows (skrót w Autostarcie, -Autostart = start po 30 s).
+# Klik w ikonę: panel „Gotowość do gry” (sterownik, ping, Windows, gra, ustawienia gry, Legion) z przyciskami Graj / Raport /
+# Dziennik / Ustawienia. Gdy gra wystartuje bez trybu gry (np. ze Steama), sam włącza tryb gry (Graj_COD.ps1 -Dolacz).
+# Ikona: kropka w środku celownika = stan (szara: spoczynek, żółta: uwaga, czerwona: brak łącza); w trakcie sesji ikonę pokazuje
+# tryb gry, a ta się chowa. Powiadomienia Windows (nowy sterownik, raport gotowy, komunikaty trybu gry) wyświetla ten program.
+# Gra wykrywana tylko po nazwie procesu i jego oknie – bez otwierania procesu gry (anti-cheat). Priorytet niski, w trakcie gry najniższy.
+# Sprawdzenia gotowości tylko do odczytu (bez zmian w ustawieniach gry i plikach wersji) i tylko, gdy gra nie działa.
+# Autor: claude-opus-5-5, 29.11.2026 (v1; v2: ikona gry MW4 z cod.exe + kropka stanu, skróty z ikoną gry)
+# v3 (29.11.2026): ikona COD Godmode – złoty pocisk (skróty, okno ustawień, ikona przy zegarze z kropką stanu); powiadomienia Windows
+#      z nazwą i ikoną COD Godmode (AppUserModelId COD.Godmode, zapas: dymek); podsumowanie tygodnia (niedziela 21:00 albo pierwsze
+#      uruchomienie po tygodniu); benchmark po zmianie sterownika / gry: podpowiedź w gotowości i powiadomienie z wynikiem przed / po.
+# v4 (29.11.2026, 1.8.1 – audyt): pętla zdarzeń zamiast pętli co 200 ms (Application.Run + zegar WinForms co 1 s; akcje z menu,
+#      panelu i powiadomień przez krótki zegar akcji) – mniej CPU w spoczynku; gra wykrywana z migawki systemu (Initialize-Migawka,
+#      bez otwierania procesów), Get-Process tylko gdy gra jest; tryb diagnostyczny (Save-BledyCiche co 5 min); porządek w kopiach
+#      zapasowych raz na uruchomienie (5 najnowszych wersji, starsze do archiwum ZIP); tryby testowe piszą do %TEMP%.
+# v13 (03.12.2026, 1.18.0): Zgłoś problem (menu ikony, Ustawienia → O programie) – formularz na GitHubie z diagnostyką
+#      (Get-DiagnostykaZgloszenia, bez danych osobistych), kopia diagnostyki w schowku; wysyła użytkownik. Uwaga „zrób benchmark po
+#      zmianie” znika od razu po benchmarku (Update-BenchGotowosci – nowy wpis w historii benchmarków), panel po sesji sprawdza gotowość
+#      od nowa; pamięć powiadomień scalana z plikiem przy zapisie (powiadomienie „już było” nie ginie), testy z osobną pamięcią w %TEMP%.
+# v12 (03.12.2026, 1.17.0): gra ze Steama, z Battle.net albo z aplikacji Xbox – Ustawienia → Ogólne → Platforma gry (auto / wybór),
+#      kafel „Gra” z nazwą platformy i wersją gry (Statystyki_COD.ps1: Get-CodPlatforma).
+# v11 (02.12.2026, 1.16.0): język PL / EN (Jezyk_COD.ps1: Ustawienia → Ogólne → Język; menu, dymek, powiadomienia z przyciskami,
+#      okno Ustawień, panele) – teksty tłumaczone przy wyświetlaniu, logika i dziennik bez zmian; dla każdego komputera – nazwa komputera z BIOS w panelu i Ustawieniach, kafel „Zasilanie” zamiast „Legion”
+#      bez Legion Toolkit, opcja wentylatorów tylko z Legion Toolkit, cel klatek z limitu gry zamiast stałego „240 Hz”.
+# v10 (02.12.2026, 1.15.0): aktualizacje z publicznego repozytorium github.com/kuchar511-commits/cod-godmode przez zwykłe HTTPS
+#      (bez GitHub CLI i logowania – każdy użytkownik); gh tylko jako zapas. Przed instalacją zawsze świeże dane wydania z tego
+#      uruchomienia ikony (nie z aktualizacja.json).
+# v9.1 (01.12.2026, 1.14.1): przycisk „Zainstaluj” w powiadomieniu działa (sygnał był odrzucany jako stary – czas pliku czytany po usunięciu).
+# v9 (01.12.2026, 1.14.0): aktualizacje z GitHub Releases – sprawdzenie przy starcie (po 2 min) i co 24 h przez GitHub CLI (repo
+#      prywatne), powiadomienie „COD Godmode X jest dostępny” z przyciskami Zainstaluj / Co nowego / Przypomnij później; pobranie
+#      Setup.exe, sprawdzenie sumy SHA-256 z GitHuba, cicha instalacja tylko przy zamkniętej grze (osobny proces), ikona wraca sama
+#      i pokazuje „Zaktualizowano do X”. Ustawienia → O programie: stan, Sprawdź teraz, Zainstaluj; menu ikony: Sprawdź aktualizacje.
+# v8.1 (01.12.2026, 1.13.1): po zamknięciu Ustawień zwalniane całe okno (odwołania w zmiennych skryptu, kompaktowanie dużych obiektów);
+#      plik znów z końcami linii CRLF (1.11.0–1.13.0 miał LF – bez wpływu na działanie).
+# v8 (01.12.2026, 1.12.0): uwaga w Gotowości przy ≥2 awariach gry w meczu w 7 dni (przycisk: raport na stabilności gry).
+# v7 (01.12.2026, 1.11.0): strona Ustawień „Dodatki” – podgląd po najechaniu jako funkcja dodatkowa z wyborem sekcji (karta,
+#      procesor, sieć, system); przezroczystość szyby w % (Ogólne); okno Ustawień też jako mrożona szyba (rozmyta tapeta).
+# v6 (29.11.2026, 1.10.0): naprawa jednym kliknięciem w Gotowości do gry (Tryb własny Legion, Windows Update, Steam, Panel NVIDIA,
+#      Graj na benchmark, ustawienia Windows, „Popraw teraz” – wzorzec ustawień gry przy zamkniętej grze); plakietka i dymek ikony
+#      z konkretnym powodem; przyciski w powiadomieniach (Otwórz raport, Dziennik sesji, Graj, Steam, Windows Update, Tygodnie
+#      w raporcie, „Przypomnij później” – drzemka systemowa) i zastępowanie powiadomień tego samego rodzaju (Tag).
+# v5.1 (29.11.2026, 1.9.1): odczyt GPU (NVML) włączany w głównym wątku zaraz po starcie, zanim sprawdzenie gotowości w tle wczyta
+#      ten sam kod – podgląd po najechaniu ma dane karty i nie kompiluje niczego w obsłudze ruchu myszy.
+# v5 (29.11.2026, 1.9.0): szybszy start z Windows (ikona od razu, bez 30 s czekania; kod C# z pamięci podręcznej DLL; opcjonalnie start
+#      z Harmonogramu zadań od razu po zalogowaniu); podgląd parametrów po najechaniu na ikonę (jak w Legion Toolkit); drugie kliknięcie
+#      zamyka otwarty panel; powiadomienia według Ustawień (rodzaje, cisza nocna); nowe okno Ustawień z nawigacją (Ogólne, Tryb gry,
+#      Powiadomienia, Programy, Dźwięk, Diagnostyka, O programie).
+param([switch]$Autostart, [switch]$TestPanel, [string]$TestOut, [switch]$TestDolacz, [switch]$Aktualizuj, [switch]$Wymus)
+if ($Aktualizuj) {   # v9: przycisk „Zainstaluj” w powiadomieniu (skrót) – sygnał dla działającej ikony przy zegarze; -Wymus: ta sama wersja (test)
+    $dA = Join-Path $env:LOCALAPPDATA 'COD_Godmode'
+    try { if (-not (Test-Path $dA)) { New-Item -ItemType Directory -Force -Path $dA | Out-Null }; [IO.File]::WriteAllText((Join-Path $dA 'aktualizuj.flag'), $(if ($Wymus) { 'wymus' } else { 'zainstaluj' })) } catch {}
+    $mA = $null; if ([System.Threading.Mutex]::TryOpenExisting('Local\COD_Godmode_Zasobnik', [ref]$mA)) { $mA.Dispose(); exit }   # ikona działa – ona zainstaluje; inaczej startujemy jako ikona
+}
+
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+$utf8 = New-Object System.Text.UTF8Encoding($false)
+$logZ = Join-Path $PSScriptRoot 'Zasobnik_COD.log'
+if ($TestPanel -or $TestDolacz) { $logZ = Join-Path $env:TEMP 'Zasobnik_COD_test.log' }   # v4: testy nie piszą do dziennika
+$global:MaximumErrorCount = 1024   # v4: tryb diagnostyczny
+function LogZ([string]$t) {
+    try {
+        $l = @(); if (Test-Path $logZ) { $l = @([IO.File]::ReadAllLines($logZ, $utf8) | Select-Object -Last 299) }
+        $l += ('{0:yyyy-MM-dd HH:mm:ss}  {1}' -f (Get-Date), $t)
+        [IO.File]::WriteAllLines($logZ, [string[]]$l, $utf8)
+    } catch {}
+}
+function Log($t) { LogZ $t }   # komunikaty modułu Statystyki (Stat-Log) trafiają do dziennika programu przy zegarze
+
+# Jedna kopia programu (Statystyki: Test-ZasobnikDziala sprawdza ten sam mutex – wtedy tryb gry wysyła powiadomienia tutaj)
+$script:mutex = $null
+if (-not $TestPanel) {
+    $nowy = $false
+    try { $script:mutex = [System.Threading.Mutex]::new($true, 'Local\COD_Godmode_Zasobnik', [ref]$nowy) } catch {}
+    if (-not $nowy) { exit }
+}
+# v5: ikona przy zegarze od razu (tooltip „uruchamiam…”), moduły ładują się po niej; ta sama ikona zostaje później jako właściwa
+$script:trayStart = $null
+if (-not $TestPanel) {
+    try {
+        $p0 = Join-Path $PSScriptRoot 'ikony\godmode_spoczynek.ico'
+        if (Test-Path $p0) { $script:trayStart = New-Object System.Windows.Forms.NotifyIcon; $script:trayStart.Icon = New-Object System.Drawing.Icon($p0, [System.Windows.Forms.SystemInformation]::SmallIconSize); $script:trayStart.Text = 'COD Godmode – uruchamiam…'; $script:trayStart.Visible = $true }
+    } catch {}
+}
+if ($Autostart) { Start-Sleep -Seconds 2 }   # v5: było 30 s – ciężkie sprawdzenie i tak startuje dopiero po 45 s
+try { [System.Diagnostics.Process]::GetCurrentProcess().PriorityClass = 'BelowNormal' } catch {}
+
+# --- moduły (te same co tryb gry) ---
+$script:statOk = $false; $script:panelOk = $false
+try { . (Join-Path $PSScriptRoot 'Statystyki_COD.ps1'); $script:statOk = $true } catch { LogZ ('Statystyki: nie załadowano – ' + $_.Exception.Message) }
+try { . (Join-Path $PSScriptRoot 'Hud_COD.ps1'); . (Join-Path $PSScriptRoot 'Panel_COD.ps1'); $script:panelOk = $true } catch { LogZ ('Panel: nie załadowano – ' + $_.Exception.Message) }
+$zasobnikNatSrc = @'
+using System;
+using System.Runtime.InteropServices;
+public static class ZasobnikNat {
+    [DllImport("user32.dll")] public static extern bool AllowSetForegroundWindow(int pid);
+    [DllImport("psapi.dll")] public static extern bool EmptyWorkingSet(IntPtr h);
+    [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int a, ref int v, int s);
+    public static void CiemnyPasek(IntPtr h) { int jeden = 1; DwmSetWindowAttribute(h, 20, ref jeden, 4); }   // ciemny pasek tytułu (Windows 11)
+}
+'@
+if (-not ('ZasobnikNat' -as [type])) {   # v5: kompilacja raz do DLL
+    try { if (Get-Command Add-TypeCache -ErrorAction SilentlyContinue) { [void](Add-TypeCache 'ZasobnikNat' $zasobnikNatSrc) } } catch {}
+    if (-not ('ZasobnikNat' -as [type])) { try { Add-Type -TypeDefinition $zasobnikNatSrc } catch {} }
+}
+
+$grajPath = Join-Path $PSScriptRoot 'Graj_COD.ps1'
+$stanPath = Join-Path $PSScriptRoot 'Graj_COD.stan.json'
+$codNames = $(if ($codProcNames) { $codProcNames } else { @('cod', 'sp26-cod', 'cod25-cod', 'cod24-cod') })   # v4: jedna lista – $codProcNames w Statystyki_COD.ps1
+$script:migawkaOk = $false; try { $script:migawkaOk = [bool](Initialize-Migawka) } catch {}
+if ($script:statOk -and -not $TestPanel) { try { [void](Start-GpuTelemetry) } catch {} }   # v5.1: NVML w głównym wątku od startu (podgląd po najechaniu)   # v4: procesy z migawki systemu (bez otwierania procesów)
+function Get-ProcesyGry {   # v4: najpierw tania migawka (tylko nazwy); Get-Process (okno gry) dopiero, gdy gra jest
+    if ($script:migawkaOk) { try { if (-not @([CodGm.Procesy]::Lista([string[]]$codNames)).Count) { return @() } } catch {} }
+    return @(Get-Process -Name $codNames -ErrorAction SilentlyContinue)
+}
+if (-not $godmodeLocal) { $godmodeLocal = Join-Path $env:LOCALAPPDATA 'COD_Godmode' }
+if (-not $powiadomieniaPath) { $powiadomieniaPath = Join-Path $godmodeLocal 'powiadomienia.jsonl' }
+$stanZPath = Join-Path $godmodeLocal 'zasobnik.json'
+if ($TestPanel -or $TestDolacz) { $stanZTest = Join-Path $env:TEMP 'Zasobnik_COD_test_pamiec.json'; try { if (Test-Path $stanZPath) { Copy-Item $stanZPath $stanZTest -Force } } catch {}; $stanZPath = $stanZTest }   # v13: testy nie zapisują pamięci powiadomień programu
+$startupLnk = Join-Path ([Environment]::GetFolderPath('Startup')) 'COD Godmode - ikona przy zegarze.lnk'
+$repoGitHub = 'kuchar511-commits/cod-godmode'   # v9: aktualizacje z wydań (GitHub Releases); v10: repozytorium publiczne
+$aktPath = Join-Path $godmodeLocal 'aktualizacja.json'; $aktFlaga = Join-Path $godmodeLocal 'aktualizuj.flag'; $aktWynikPath = Join-Path $godmodeLocal 'aktualizacja_wynik.json'
+$aktLnk = Join-Path $godmodeLocal 'Zainstaluj aktualizacje COD Godmode.lnk'
+$ikonaApp = Join-Path (Split-Path $PSScriptRoot -Parent) 'godmode.ico'
+$script:codExe = $null; try { $script:codExe = Get-CodExe } catch {}   # v2: ikona gry (MW4) – skróty, okno ustawień, ikona przy zegarze
+$ikonaSkrotu = if (Test-Path $ikonaApp) { "$ikonaApp,0" } elseif ($script:codExe) { "$($script:codExe),0" } else { $null }   # v3: złoty pocisk
+
+# --- stan zapamiętany między uruchomieniami: które powiadomienia już były ---
+$script:pamiec = @{ powiadomione = @{} }
+try { if (Test-Path $stanZPath) { $j = [IO.File]::ReadAllText($stanZPath) | ConvertFrom-Json; foreach ($p in @($j.powiadomione.PSObject.Properties)) { $script:pamiec.powiadomione[$p.Name] = [string]$p.Value } } } catch {}
+function Save-Pamiec {
+    try {
+        if (-not (Test-Path $godmodeLocal)) { New-Item -ItemType Directory -Force -Path $godmodeLocal | Out-Null }
+        if (Test-Path $stanZPath) {   # v13: scalenie z plikiem – wpisy zapisane w międzyczasie przez inną kopię programu zostają
+            try { $j = [IO.File]::ReadAllText($stanZPath) | ConvertFrom-Json; foreach ($p in @($j.powiadomione.PSObject.Properties)) { if (-not $script:pamiec.powiadomione.ContainsKey($p.Name)) { $script:pamiec.powiadomione[$p.Name] = [string]$p.Value } } } catch {}
+        }
+        [IO.File]::WriteAllText($stanZPath, ($script:pamiec | ConvertTo-Json -Depth 4), $utf8)
+    } catch {}
+}
+
+# =====================================================================================================
+# Sprawdzenie gotowości – w osobnym wątku (ping, Starlink, sterownik, Legion trwają kilka sekund; ikona nie może się zawiesić)
+# =====================================================================================================
+$skryptTla = {
+    param($dir)
+    $ErrorActionPreference = 'SilentlyContinue'
+    . (Join-Path $dir 'Statystyki_COD.ps1')
+    if (Test-Path (Join-Path $dir 'Starlink_COD.ps1')) { try { . (Join-Path $dir 'Starlink_COD.ps1'); [void](Test-Starlink) } catch {} }
+    $w = @{ czas = (Get-Date) }
+    try { $w.kps = Invoke-KontrolaPrzedStartem -TylkoOdczyt } catch { $w.blad = $_.Exception.Message }
+    try {
+        $kon = @(& (Join-Path $dir 'Kontrola_COD.ps1') -TylkoSprawdz)
+        $razem = 0
+        try { $wz = [IO.File]::ReadAllText((Join-Path $dir 'COD_wzorzec.json')) | ConvertFrom-Json; foreach ($s in $wz.PSObject.Properties) { if ($s.Name -eq 'audio') { $razem += 3 + $(if ($s.Value.domyslnyMikrofonWindows) { 1 } else { 0 }); continue }; $razem += @($s.Value.PSObject.Properties).Count } } catch {}
+        $w.kontrola = @{ razem = $razem; roznice = @($kon | Where-Object { $_ -like 'Roznica*' }); uwagi = @($kon | Where-Object { $_ -like 'UWAGA*' }); brakWzorca = [bool]@($kon | Where-Object { $_ -like 'BRAK WZORCA*' }).Count }
+    } catch {}
+    try {
+        $llt = 'C:\Program Files\LenovoLegionToolkit\llt.exe'
+        if (Test-Path $llt) { $w.legionTryb = ([string](& $llt feature get power-mode 2>$null | Select-Object -First 1)).Trim() }
+        $moc = (& nvidia-smi --query-gpu=enforced.power.limit --format=csv,noheader,nounits 2>$null | Select-Object -First 1)
+        if ($moc) { $w.moc = [int][double]::Parse("$moc".Trim(), [Globalization.CultureInfo]::InvariantCulture) }
+    } catch {}
+    try { $wt = Get-WersjeTeraz $(if ($w.kps) { $w.kps.sterownik } else { $null }); $w.gra = $(if ($wt.gra) { $wt.gra.w } else { $null }); $w.windows = $(if ($wt.windows) { $wt.windows.w } else { $null }) } catch {}
+    try {
+        $h = @(Read-HistoriaSesji | Where-Object { $_.fps_limit_proc -and (ConvertTo-Liczba $_.minuty) -ge 10 }) | Select-Object -Last 1
+        if ($h) { $w.ostatnia = @{ data = [string]$h.data; start = [string]$h.start; lim = (ConvertTo-Liczba $h.fps_limit_proc); lat = (ConvertTo-Liczba $h.opozn_sr); min = (ConvertTo-Liczba $h.minuty) } }
+    } catch {}
+    try { $w.awarieMecz = Get-AwarieOstatnie 7 'mecz' } catch {}   # v8: awarie gry w meczu z 7 dni
+    try { $w.bench = Get-BenchPoZmianie } catch {}   # v3: benchmark po ostatniej zmianie sterownika / gry
+    try {
+        $hw = Join-Path $dir 'historia_wersji.csv'
+        if (Test-Path $hw) { $s = @(Import-Csv $hw -Delimiter ';' -Encoding UTF8 | Where-Object { $_.skladnik -eq 'sterownik' -and $_.od }) | Select-Object -Last 1; if ($s) { $w.sterownikOd = [string]$s.od } }
+    } catch {}
+    return $w
+}
+$script:bg = $null; $script:got = $null; $script:ostSpr = [datetime]::MinValue
+# Po sprawdzeniu i po zamknięciu okien oddajemy pamięć (wątek sprawdzenia ładuje moduły – bez tego ok. 200 MB zamiast kilkudziesięciu)
+function Clear-Pamiec { try { [System.GC]::Collect(); [System.GC]::WaitForPendingFinalizers(); [System.GC]::Collect(); [void][ZasobnikNat]::EmptyWorkingSet([System.Diagnostics.Process]::GetCurrentProcess().Handle) } catch {} }
+function Start-Sprawdzenie {
+    if ($script:bg) { return }
+    try {
+        $rs = [runspacefactory]::CreateRunspace(); $rs.ApartmentState = 'STA'; $rs.ThreadOptions = 'ReuseThread'; $rs.Open()
+        $ps = [powershell]::Create(); $ps.Runspace = $rs
+        [void]$ps.AddScript($skryptTla.ToString()).AddArgument($PSScriptRoot)
+        $script:bg = @{ ps = $ps; rs = $rs; h = $ps.BeginInvoke(); t = (Get-Date) }
+        $script:ostSpr = Get-Date
+    } catch { LogZ ('Sprawdzenie gotowości: ' + $_.Exception.Message); $script:bg = $null }
+}
+function Receive-Sprawdzenie {
+    if (-not $script:bg) { return $false }
+    if (-not $script:bg.h.IsCompleted) {
+        if (((Get-Date) - $script:bg.t).TotalSeconds -gt 120) { try { $script:bg.ps.Stop() } catch {}; LogZ 'Sprawdzenie gotowości: przerwane po 120 s' } else { return $false }
+    }
+    try { $r = $script:bg.ps.EndInvoke($script:bg.h); if ($r -and $r.Count) { $script:got = $r[$r.Count - 1]; Update-PoSprawdzeniu } }
+    catch { LogZ ('Sprawdzenie gotowości: ' + $_.Exception.Message) }
+    finally { try { $script:bg.ps.Dispose(); $script:bg.rs.Dispose() } catch {}; $script:bg = $null; Clear-Pamiec }
+    return $true
+}
+
+# Uwagi do gotowości (krótko, dla panelu i ikony)
+function Get-UwagiGotowosci {
+    $g = $script:got; $u = New-Object System.Collections.Generic.List[string]
+    if (-not $g) { return @() }
+    if ($g.kps) { foreach ($x in @($g.kps.uwagi)) { if ($x) { $u.Add([string]$x) } } }
+    if ($g.kps -and $g.kps.aktualizacja) { $u.Add(([string]$g.kps.aktualizacja -replace ' – pierwsze uruchomienie.*$', ' – przed pierwszym meczem poczekaj ok. 2 min w menu')) }
+    if ($g.kontrola) {
+        foreach ($x in @($g.kontrola.uwagi)) { if ($x -match 'NVIDIA') { $u.Add(([string]$x -replace '^UWAGA: ', '' -replace ' - zmienione w sterowniku.*$', ' – zmienione w sterowniku NVIDIA')) } elseif ($x -match 'dzwiek') { $u.Add('słuchawki niepodłączone – dźwięk w grze bez zmian') } }
+        if ($g.kontrola.brakWzorca) { $u.Add('brak wzorca ustawień gry – menu Start → „Zapisz moje ustawienia gry jako wzorzec”') }
+    }
+    if ($g.awarieMecz -ge 2) { $u.Add("gra wywaliła się w meczu $($g.awarieMecz) razy w 7 dni – w raporcie stabilność gry na wersję sterownika") }   # v8
+    if ($g.legionTryb -and $g.legionTryb -ne 'godmode') { $u.Add('Legion Toolkit nie jest w trybie własnym – ustaw Tryb własny') }
+    if ($g.bench -and -not $g.bench.po -and $g.bench.dni -le 14) { $u.Add('po zmianie (' + (Get-OpisZmiany $g.bench.zmiana) + ') zrób benchmark w grze przed pierwszym meczem – porównam go z poprzednią wersją') }   # v3
+    return $u.ToArray()
+}
+function Get-StanGotowosci {
+    $g = $script:got
+    if (-not $g) { return 'spoczynek' }
+    if ($g.kps -and $g.kps.siec -and $null -eq $g.kps.siec.mediana) { return 'brak' }
+    if (@(Get-UwagiGotowosci).Count) { return 'uwaga' }
+    return 'spoczynek'
+}
+
+# =====================================================================================================
+# Ikona przy zegarze
+# =====================================================================================================
+$script:ikony = @{}
+foreach ($n in 'spoczynek', 'uwaga', 'brak') { $p = Join-Path $PSScriptRoot "ikony\godmode_$n.ico"; if (Test-Path $p) { try { $script:ikony[$n] = New-Object System.Drawing.Icon($p, [System.Windows.Forms.SystemInformation]::SmallIconSize) } catch {} } }   # v3: złoty pocisk
+if (-not $script:ikony.Count -and $script:codExe -and (Get-Command New-IkonaStanuGry -ErrorAction SilentlyContinue)) {   # v2 jako zapas: ikona gry + kropka stanu
+    foreach ($s in @(@('spoczynek', '#9AA0A6'), @('uwaga', '#FFC400'), @('brak', '#FF3B30'))) { $i = New-IkonaStanuGry $script:codExe $s[1]; if ($i) { $script:ikony[$s[0]] = $i } }
+}
+if (-not $script:ikony.Count) { foreach ($n in 'spoczynek', 'uwaga', 'brak') { $p = Join-Path $PSScriptRoot "ikony\godmode_$n.ico"; if (Test-Path $p) { try { $script:ikony[$n] = New-Object System.Drawing.Icon($p, [System.Windows.Forms.SystemInformation]::SmallIconSize) } catch {} } } }
+$tray = if ($script:trayStart) { $script:trayStart } else { New-Object System.Windows.Forms.NotifyIcon }   # v5: ta sama ikona co przy starcie
+$script:trayStart = $null
+if ($script:ikony.spoczynek) { $tray.Icon = $script:ikony.spoczynek } elseif (Test-Path $ikonaApp) { try { $tray.Icon = New-Object System.Drawing.Icon($ikonaApp) } catch {} }
+if (-not $tray.Icon) { $tray.Icon = [System.Drawing.SystemIcons]::Application }
+$tray.Text = 'COD Godmode'
+function Set-TrayTekst([string]$T) { $T = Tr $T; if (-not $script:CodPodgladWl -or -not $script:panelOk) { try { $tray.Text = $(if ($T.Length -gt 63) { $T.Substring(0, 62) + '…' } else { $T }) } catch {} } }   # v5: przy podglądzie bez natywnego dymka
+function Update-Ikona {
+    $st = Get-StanGotowosci
+    if ($script:ikony.ContainsKey($st)) { try { $tray.Icon = $script:ikony[$st] } catch {} }
+    Set-TrayTekst (Get-DymekIkony $st)   # v6: dymek z danymi (powód, ping, ostatnia sesja)
+}
+# v6: krótki powód uwagi – plakietka panelu, podgląd i dymek ikony („Windows Update”, „Tryb Legion”, „Restart Windows”…)
+function Get-PowodUwagi([string]$U) {
+    switch -Regex ($U) {
+        'wywaliła się w meczu' { return 'Awarie gry' }   # v8
+        'przed pierwszym meczem' { return 'Nowa wersja' }
+        '^Legion Toolkit' { return 'Tryb Legion' }
+        'czeka na restart' { return 'Restart Windows' }
+        'Windows Update' { return 'Windows Update' }
+        'czeka na aktualizację' { return 'Aktualizacja gry' }
+        '^Steam pobiera' { return 'Steam pobiera' }
+        'benchmark' { return 'Benchmark' }   # przed NVIDIA – tekst benchmarku zawiera „sterownik NVIDIA …”
+        'NVIDIA' { return 'Ustawienie NVIDIA' }
+        'słuchawki' { return 'Słuchawki' }
+        'brak wzorca' { return 'Brak wzorca' }
+        'Wi-Fi' { return 'Wi-Fi' }
+        'utrata pakietów|wahania pingu' { return 'Ping niestabilny' }
+        'Starlink' { return 'Starlink' }
+        'baterii' { return 'Bateria' }
+        'dysku' { return 'Mało miejsca' }
+        'pamięci RAM' { return 'Mało RAM' }
+        'HAGS' { return 'HAGS wyłączony' }
+        'tryb gry Windows' { return 'Tryb gry Windows' }
+        'Game Bar' { return 'Nagrywanie w tle' }
+        'Performance Log' { return 'Pomiar klatek' }
+    }
+    return 'Uwaga'
+}
+function Get-PowodTekst {   # „Windows Update” albo „Windows Update +1”
+    $uw = @(Get-UwagiGotowosci); if (-not $uw.Count) { return '' }
+    return (Get-PowodUwagi $uw[0]) + $(if ($uw.Count -gt 1) { ' +' + ($uw.Count - 1) } else { '' })
+}
+function Get-DymekIkony([string]$St) {   # do 63 znaków (limit Windows)
+    $g = $script:got
+    if (-not $g) { return 'COD Godmode' }
+    $pg = $(if ($g.kps -and $g.kps.siec -and $null -ne $g.kps.siec.mediana) { " · ping $($g.kps.siec.mediana) ms" } else { '' })
+    $os = $(if ($g.ostatnia -and $null -ne $g.ostatnia.lim) { " · $(Get-EtykietaCelu) $([int]$g.ostatnia.lim)%" } else { '' })
+    switch ($St) { 'brak' { return 'COD Godmode · brak internetu' } 'uwaga' { return 'COD Godmode · ' + (Get-PowodTekst) + $pg } default { return 'COD Godmode · gotowy' + $pg + $os } }
+}
+
+$zasobnikKoloSrc = @'
+using System.Drawing;
+using System.Windows.Forms;
+public class ZasobnikKolory : ProfessionalColorTable {
+    static readonly Color Bg = Color.FromArgb(32, 32, 32);
+    static readonly Color Sel = Color.FromArgb(55, 55, 55);
+    static readonly Color Ram = Color.FromArgb(70, 70, 70);
+    public override Color ToolStripDropDownBackground { get { return Bg; } }
+    public override Color ImageMarginGradientBegin { get { return Bg; } }
+    public override Color ImageMarginGradientMiddle { get { return Bg; } }
+    public override Color ImageMarginGradientEnd { get { return Bg; } }
+    public override Color MenuBorder { get { return Ram; } }
+    public override Color MenuItemBorder { get { return Sel; } }
+    public override Color MenuItemSelected { get { return Sel; } }
+    public override Color MenuItemSelectedGradientBegin { get { return Sel; } }
+    public override Color MenuItemSelectedGradientEnd { get { return Sel; } }
+    public override Color MenuItemPressedGradientBegin { get { return Sel; } }
+    public override Color MenuItemPressedGradientEnd { get { return Sel; } }
+    public override Color SeparatorDark { get { return Ram; } }
+    public override Color SeparatorLight { get { return Bg; } }
+}
+'@
+if (-not ('ZasobnikKolory' -as [type])) {   # v5: kompilacja raz do DLL
+    try { if (Get-Command Add-TypeCache -ErrorAction SilentlyContinue) { [void](Add-TypeCache 'ZasobnikKolory' $zasobnikKoloSrc @('System.Windows.Forms', 'System.Drawing')) } } catch {}
+    if (-not ('ZasobnikKolory' -as [type])) { try { Add-Type -ReferencedAssemblies System.Windows.Forms, System.Drawing -TypeDefinition $zasobnikKoloSrc } catch {} }
+}
+$script:akcja = $null
+# v4: akcje z menu, ikony, panelu i powiadomień – krótki zegar akcji (start na żądanie), wykonanie poza obsługą kliknięcia
+$script:tAkcja = New-Object System.Windows.Forms.Timer; $script:tAkcja.Interval = 40
+function Set-Akcja([string]$A) { if (-not $A) { return }; $script:akcja = $A; try { $script:tAkcja.Interval = 40; $script:tAkcja.Start() } catch {} }
+$menu = New-Object System.Windows.Forms.ContextMenuStrip
+try { $menu.Renderer = New-Object System.Windows.Forms.ToolStripProfessionalRenderer((New-Object ZasobnikKolory)) } catch {}
+$menu.ShowImageMargin = $false; $menu.BackColor = [System.Drawing.Color]::FromArgb(32, 32, 32); $menu.ForeColor = [System.Drawing.Color]::FromArgb(240, 240, 240)
+$fMenu = New-Object System.Drawing.Font('Segoe UI', 10); $fMenuB = New-Object System.Drawing.Font('Segoe UI Semibold', 10)
+function Add-Pozycja([string]$t, [string]$a, [switch]$Gruba) {
+    $i = $menu.Items.Add((Tr $t)); $i.AccessibleName = $t; $i.Font = $(if ($Gruba) { $fMenuB } else { $fMenu }); $i.ForeColor = [System.Drawing.Color]::FromArgb(240, 240, 240)
+    $i.Padding = New-Object System.Windows.Forms.Padding(4, 3, 4, 3); $i.Tag = $a
+    $i.add_Click({ param($s, $e) Set-Akcja ([string]$s.Tag) })
+}
+Add-Pozycja 'Graj' 'graj' -Gruba
+Add-Pozycja 'Gotowość do gry' 'panel'
+[void]$menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
+Add-Pozycja 'Raport sesji' 'raport'
+Add-Pozycja 'Dziennik trybu gry' 'dziennik'
+Add-Pozycja 'Ustawienia…' 'ustawienia'
+Add-Pozycja 'Sprawdź aktualizacje' 'aktualizacje'; $script:miAkt = $menu.Items[$menu.Items.Count - 1]   # v9: po wykryciu nowej wersji – „Zainstaluj …”
+Add-Pozycja 'Zgłoś problem…' 'zglos'   # v13
+[void]$menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
+Add-Pozycja 'Zamknij (do następnego startu Windows)' 'zamknij'
+$tray.ContextMenuStrip = $menu
+$menu.add_Opening({ try { Convert-TrMenu $menu.Items } catch {} })   # v11: język (także po zmianie w Ustawieniach)
+$tray.add_MouseClick({ param($s, $e) if ($e.Button -eq [System.Windows.Forms.MouseButtons]::Left) { try { Hide-CodPodglad } catch {}; $zam = $false; try { $zam = Close-CodPanel } catch {}; if (-not $zam) { Set-Akcja 'panel' } } })   # v5: drugie kliknięcie zamyka panel
+$tray.add_MouseDown({ param($s, $e) if ($e.Button -eq [System.Windows.Forms.MouseButtons]::Right) { try { Hide-CodPodglad } catch {} } })
+$script:balonAkcja = $null; $script:balonUkryj = $null
+$tray.add_BalloonTipClicked({ if ($script:balonAkcja) { Set-Akcja $script:balonAkcja } })
+
+# v3: powiadomienia Windows z nazwą i ikoną COD Godmode – rejestracja AppUserModelId (HKCU, jak instalator) i powiadomienie Windows
+$script:aumid = 'COD.Godmode'; $script:toastOk = $false; $script:toasty = @{}
+function Register-Aumid {
+    try {
+        $k = 'HKCU:\Software\Classes\AppUserModelId\' + $script:aumid
+        if (-not (Test-Path $k)) { New-Item -Path $k -Force | Out-Null }
+        Set-ItemProperty -Path $k -Name DisplayName -Value 'COD Godmode'
+        $png = Join-Path $PSScriptRoot 'ikony\godmode_256.png'; if (Test-Path $png) { Set-ItemProperty -Path $k -Name IconUri -Value $png }
+        New-ItemProperty -Path $k -Name ShowInSettings -Value 1 -PropertyType DWord -Force | Out-Null
+        return $true
+    } catch { LogZ ('Powiadomienia: rejestracja – ' + $_.Exception.Message); return $false }
+}
+try {
+    [void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
+    [void][Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime]
+    if (-not $TestPanel) { $script:toastOk = Register-Aumid }
+} catch { LogZ ('Powiadomienia Windows niedostępne – dymki z ikony: ' + $_.Exception.Message) }
+# v6: przyciski w powiadomieniach – otwierane przez Windows (protokół: plik, steam:, ms-settings:), bez czekania na ten program;
+# „Przypomnij później” = drzemka systemowa Windows (3 godziny albo jutro). Rodzaj = prefiks klucza powiadomienia albo nazwa.
+function Get-PrzyciskiToastu([string]$Rodzaj) {
+    $u = { param($p) if ($p -and (Test-Path $p)) { ([Uri]$p).AbsoluteUri } else { $null } }
+    $logG = Join-Path $PSScriptRoot 'Graj_COD.log'
+    $lnkG = Join-Path ([Environment]::GetFolderPath('Programs')) 'COD Godmode\COD Godmode - Graj.lnk'
+    $l = @()
+    switch -Regex ($Rodzaj) {
+        '^(raport|benchwyn)$' { $l += @{ t = 'Otwórz raport'; uri = (& $u $raportPath) }; $l += @{ t = 'Dziennik sesji'; uri = (& $u $logG) } }
+        '^tydz' { $sk = $null; try { $sk = Get-RaportSkok 's-tyg' 'raport_tygodnie' } catch {}; $l += @{ t = 'Tygodnie w raporcie'; uri = (& $u $sk) }; $l += @{ t = 'Raport'; uri = (& $u $raportPath) } }
+        '^bench$' { $l += @{ t = 'Graj i zrób benchmark'; uri = (& $u $lnkG) }; $l += @{ drzemka = $true } }
+        '^akt$' { $l += @{ t = 'Graj'; uri = (& $u $lnkG) } }
+        '^steam$' { $l += @{ t = 'Otwórz Steam'; uri = 'steam://nav/downloads' } }
+        '^(restart|windows)$' { $l += @{ t = 'Windows Update'; uri = 'ms-settings:windowsupdate' }; $l += @{ drzemka = $true } }
+        '^program$' { $l += @{ t = 'Zainstaluj'; uri = (& $u $aktLnk) }; if ($script:akt.info -and $script:akt.info.url) { $l += @{ t = 'Co nowego'; uri = [string]$script:akt.info.url } }; $l += @{ drzemka = $true } }   # v9
+        '^programok$' { if ($script:akt.info -and $script:akt.info.url) { $l += @{ t = 'Co nowego'; uri = [string]$script:akt.info.url } } }
+        '^(awaria|test)$' { $l += @{ t = 'Dziennik sesji'; uri = (& $u $logG) }; if ($Rodzaj -eq 'test') { $l += @{ drzemka = $true } } }
+    }
+    return @($l | Where-Object { $_.drzemka -or $_.uri })
+}
+function Show-Toast([string]$Tytul, [string]$Tekst, [string]$Stan, [string]$Akcja, [string]$Rodzaj = '') {
+    if (-not $script:toastOk) { return $false }
+    try {
+        $e = { param($s) [System.Security.SecurityElement]::Escape([string]$s) }
+        $launch = ''
+        if ($Akcja -eq 'raport' -and $raportPath -and (Test-Path $raportPath)) { $launch = ' activationType="protocol" launch="' + (& $e ([Uri]$raportPath).AbsoluteUri) + '"' }
+        $audio = if (@('warn', 'crit') -contains $Stan) { '' } else { '<audio silent="true"/>' }
+        $akc = ''   # v6: przyciski
+        $pz = @(); try { $pz = @(Get-PrzyciskiToastu $Rodzaj) } catch {}
+        if ($pz.Count) {
+            $akc = '<actions>'
+            if (@($pz | Where-Object { $_.drzemka }).Count) { $akc += '<input id="drzemka" type="selection" defaultInput="1440"><selection id="180" content="' + (& $e (Tr 'Za 3 godziny')) + '"/><selection id="1440" content="' + (& $e (Tr 'Jutro')) + '"/></input>' }
+            foreach ($b in $pz) { if ($b.uri) { $akc += '<action content="' + (& $e (Tr $b.t)) + '" activationType="protocol" arguments="' + (& $e $b.uri) + '"/>' } }
+            if (@($pz | Where-Object { $_.drzemka }).Count) { $akc += '<action activationType="system" arguments="snooze" hint-inputId="drzemka" content="' + (& $e (Tr 'Przypomnij później')) + '"/>' }
+            $akc += '</actions>'
+        }
+        $x = '<toast' + $launch + '><visual><binding template="ToastGeneric"><text>' + (& $e $Tytul) + '</text><text>' + (& $e $Tekst) + '</text></binding></visual>' + $akc + $audio + '</toast>'
+        $doc = New-Object Windows.Data.Xml.Dom.XmlDocument; $doc.LoadXml($x)
+        $t = [Windows.UI.Notifications.ToastNotification]::new($doc); $t.Group = 'COD Godmode'
+        if ($Rodzaj) { try { $t.Tag = ($Rodzaj -replace '[^\w]', '').Substring(0, [Math]::Min(16, ($Rodzaj -replace '[^\w]', '').Length)) } catch {} }   # v6: nowe powiadomienie tego rodzaju zastępuje poprzednie
+        if ($Akcja -and -not $launch) {   # kliknięcie: zdarzenie w tym procesie (panel, ustawienia) – odbierane w pętli co 2 s
+            try { $id = 'GodmodeToast_' + [guid]::NewGuid().ToString('N'); Register-ObjectEvent -InputObject $t -EventName Activated -SourceIdentifier $id -MessageData $Akcja | Out-Null; $script:toasty[$id] = Get-Date } catch {}
+        }
+        [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($script:aumid).Show($t)
+        return $true
+    } catch { LogZ ('Powiadomienie Windows: ' + $_.Exception.Message + ' – dymek z ikony'); $script:toastOk = $false; return $false }
+}
+function Receive-KlikniecieToast {
+    foreach ($ev in @(Get-Event -ErrorAction SilentlyContinue | Where-Object { $_.SourceIdentifier -like 'GodmodeToast_*' })) {
+        $a = [string]$ev.MessageData; try { Remove-Event -EventIdentifier $ev.EventIdentifier } catch {}
+        if ($a) { Invoke-Akcja $a }
+    }
+    foreach ($id in @($script:toasty.Keys)) {   # sprzątanie po 6 h
+        if (((Get-Date) - $script:toasty[$id]).TotalHours -ge 6) { try { Unregister-Event -SourceIdentifier $id } catch {}; $script:toasty.Remove($id) }
+    }
+}
+# Powiadomienie: najpierw powiadomienie Windows z nazwą i ikoną COD Godmode, a gdy niedostępne – dymek z ikony przy zegarze
+# (w trakcie gry pełnoekranowej Windows sam je wycisza)
+function Show-Balon([string]$Tytul, [string]$Tekst, [string]$Stan = 'info', [string]$Akcja = '', [string]$Rodzaj = '') {
+    $Tytul = Tr $Tytul; $Tekst = Tr $Tekst   # v11: język
+    if (Show-Toast $Tytul $Tekst $Stan $Akcja $Rodzaj) { LogZ ('Powiadomienie: ' + $Tytul + $(if ($Tekst) { ' – ' + $Tekst } else { '' })); return }
+    try {
+        if (-not $tray.Visible) { $tray.Visible = $true; $script:balonUkryj = (Get-Date).AddSeconds(12) }   # w trakcie sesji ikonę pokazuje tryb gry – nasza tylko na chwilę
+        $ik = switch ($Stan) { 'crit' { [System.Windows.Forms.ToolTipIcon]::Error } 'warn' { [System.Windows.Forms.ToolTipIcon]::Warning } default { [System.Windows.Forms.ToolTipIcon]::Info } }
+        $script:balonAkcja = $(if ($Akcja) { $Akcja } else { $null })
+        $tx = if ($Tekst.Length -gt 250) { $Tekst.Substring(0, 249) + '…' } else { $Tekst }
+        $tray.ShowBalloonTip(8000, $(if ($Tytul.Length -gt 60) { $Tytul.Substring(0, 59) + '…' } else { $Tytul }), $(if ($tx) { $tx } else { ' ' }), $ik)
+        LogZ ('Powiadomienie: ' + $Tytul + $(if ($Tekst) { ' – ' + $Tekst } else { '' }))
+    } catch {}
+}
+function Show-PowiadomieniaZKolejki {
+    try {
+        if (-not (Test-Path $powiadomieniaPath)) { return }
+        if ((Get-Item $powiadomieniaPath).Length -eq 0) { return }
+        $l = @([IO.File]::ReadAllLines($powiadomieniaPath, $utf8)); [IO.File]::WriteAllText($powiadomieniaPath, '', $utf8)
+        foreach ($x in $l) { if ($x.Trim()) { try { $o = $x | ConvertFrom-Json; $typ = $(if ([string]$o.t -match '(?i)awari|wywali') { 'awaria' } else { 'tryb' }); $wl = 'ok'; try { $wl = Test-PowiadomienieWl $typ ([string]$o.s) } catch {}; if ($wl -eq 'ok') { Show-Balon ([string]$o.t) ([string]$o.x) ([string]$o.s) ([string]$o.a) $typ } else { LogZ ('Powiadomienie pominięte (' + $wl + '): ' + [string]$o.t) } } catch {} } }   # v5: rodzaj + cisza nocna
+    } catch {}
+}
+# Powiadomienia z wyniku sprawdzenia – każde raz (pamięć w %LOCALAPPDATA%\COD_Godmode\zasobnik.json)
+function Get-TypPowiadomienia([string]$Klucz) {   # v5: rodzaj z prefiksu klucza (Ustawienia → Powiadomienia)
+    switch -Regex ($Klucz) { '^(akt|steam|nv):' { 'aktualizacja' } '^restart:' { 'windows' } '^bench(wyn)?:' { 'bench' } '^tydz:' { 'tydzien' } default { '' } }
+}
+function Send-Raz([string]$Klucz, [string]$Tytul, [string]$Tekst, [string]$Stan = 'info', [string]$Akcja = 'panel') {
+    if ($script:pamiec.powiadomione.ContainsKey($Klucz)) { return }
+    $wl = 'ok'; try { $wl = Test-PowiadomienieWl (Get-TypPowiadomienia $Klucz) $Stan } catch {}
+    if ($wl -eq 'cisza') { return }   # pokażemy po ciszy nocnej (przy kolejnym sprawdzeniu)
+    if ($wl -eq 'wylaczone') { $script:pamiec.powiadomione[$Klucz] = (Get-Date).ToString('s'); Save-Pamiec; LogZ ('Powiadomienie wyłączone w Ustawieniach: ' + $Tytul); return }
+    $script:pamiec.powiadomione[$Klucz] = (Get-Date).ToString('s'); Save-Pamiec
+    Show-Balon $Tytul $Tekst $Stan $Akcja ($Klucz -replace ':.*$', '')   # v6: rodzaj = prefiks klucza (przyciski, Tag)
+}
+function Update-PoSprawdzeniu {
+    Update-Ikona
+    $g = $script:got; if (-not $g) { return }
+    $n = @(Get-UwagiGotowosci).Count
+    LogZ ('Gotowość: ' + $(if ($n) { "$n " + (Get-Odmiana $n 'uwaga' 'uwagi' 'uwag') + ' – ' + ((Get-UwagiGotowosci) -join '; ') } else { 'gotowy do gry' }))
+    if ($g.kps -and $g.kps.aktualizacja) { Send-Raz ('akt:' + $g.kps.sterownik + ':' + $g.gra) 'Nowa wersja przed grą' ([string]$g.kps.aktualizacja -replace ' – pierwsze uruchomienie potrwa', '. Pierwsze uruchomienie potrwa') 'info' }
+    if ($g.kps -and @($g.kps.uwagi | Where-Object { $_ -like 'gra czeka na aktualizację*' }).Count) { Send-Raz ('steam:' + $g.gra + ':' + (Get-Date).ToString('yyyyMMdd')) 'Call of Duty czeka na aktualizację' 'Zaktualizuj grę w Steam przed meczem – inaczej Steam zrobi to przy starcie.' 'warn' }
+    if ($g.kps -and @($g.kps.uwagi | Where-Object { $_ -like 'Windows czeka na restart*' }).Count) { Send-Raz ('restart:' + (Get-Date).ToString('yyyyMMdd')) 'Windows czeka na restart' 'Zrób restart przed grą – aktualizacja Windows nie wejdzie w trakcie meczu.' 'warn' }
+    if ($g.bench -and -not $g.bench.po -and $g.bench.dni -le 14) { Send-Raz ('bench:' + $g.bench.klucz) 'Zrób benchmark po zmianie' ('Po zmianie (' + (Get-OpisZmiany $g.bench.zmiana) + ') uruchom benchmark w grze przed pierwszym meczem – porównam go z poprzednią wersją (ta sama mapa i render).') 'info' }
+    if ($g.bench -and $g.bench.po -and $g.bench.dni -le 30) {   # v3: wynik benchmarku po zmianie – raz
+        $bz = $g.bench
+        $pr = { param($d) if ($null -eq $d) { '—' } elseif ([Math]::Abs([double]$d) -lt 0.5) { 'bez zmian' } else { $(if ($d -gt 0) { '+' } else { '−' }) + ([string][Math]::Abs([Math]::Round([double]$d, 1))).Replace('.', ',') + '%' } }
+        $tx = if ($bz.przed -and $null -ne $bz.dFps -and [Math]::Abs([double]$bz.dFps) -lt 0.5 -and ($null -eq $bz.dLow -or [Math]::Abs([double]$bz.dLow) -lt 0.5)) { 'Prawdziwe {0} fps, 1% low {1} – bez zmian względem ostatniego benchmarku przed zmianą (ta sama mapa, render i limit).' -f [int]$bz.po.fps, [int]$bz.po.low1 }
+              elseif ($bz.przed) { 'Prawdziwe {0} fps ({1}), 1% low {2} ({3}) względem ostatniego benchmarku przed zmianą – ta sama mapa, render i limit.' -f [int]$bz.po.fps, (& $pr $bz.dFps), [int]$bz.po.low1, (& $pr $bz.dLow) }
+              else { 'Prawdziwe {0} fps, 1% low {1}. Przed zmianą nie było benchmarku z tą samą mapą, renderem i limitem – ten będzie punktem odniesienia.' -f [int]$bz.po.fps, [int]$bz.po.low1 }
+        Send-Raz ('benchwyn:' + $bz.klucz) ('Benchmark po zmianie: ' + (Get-OpisZmiany $bz.zmiana)) $tx 'info' 'raport'
+    }
+    if ($g.kontrola) { foreach ($x in @($g.kontrola.uwagi | Where-Object { $_ -match 'NVIDIA - ' })) { Send-Raz ('nv:' + $x) 'Sterownik NVIDIA zmienił ustawienie' (([string]$x -replace '^UWAGA: NVIDIA - ', '') -replace ' - zmienione w sterowniku.*$', ' – popraw w Panelu sterowania NVIDIA') 'warn' } }
+}
+
+# =====================================================================================================
+# v9: aktualizacje z GitHub Releases; v10: repozytorium publiczne – zwykłe HTTPS (api.github.com), GitHub CLI tylko jako zapas.
+# Sprawdzenie i pobranie w osobnym wątku; instalacja w osobnym procesie (instalator zamyka ikonę), tylko przy zamkniętej grze.
+# =====================================================================================================
+$skryptAkt = {
+    param($gh, $repo, $tryb, $tag, $katalog, $digest, $rozmiar, $url)
+    $ErrorActionPreference = 'Stop'
+    try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch {}
+    function New-Wc {   # v10: HTTPS bez logowania (repozytorium publiczne)
+        $c = New-Object System.Net.WebClient; $c.Encoding = [Text.Encoding]::UTF8
+        $c.Headers['User-Agent'] = 'COD-Godmode-aktualizator'; $c.Headers['Accept'] = 'application/vnd.github+json'
+        return $c
+    }
+    function Get-OpisBleduWeb($E) {
+        $we = $E.Exception; while ($we -and -not ($we -is [System.Net.WebException])) { $we = $we.InnerException }
+        if ($we -and $we.Response) { $k = [int]$we.Response.StatusCode; if ($k -eq 404) { return 'GitHub: brak opublikowanego wydania' }; if ($k -eq 403) { return 'GitHub: chwilowy limit zapytań – spróbuję później' }; return "GitHub: błąd HTTP $k" }
+        return ('brak połączenia z GitHubem – ' + $E.Exception.Message)
+    }
+    function Invoke-Gh([string]$Arg, [int]$Sek) {   # wyjście gh w UTF-8 (opis wydania z polskimi znakami), bez okna
+        $psi = New-Object System.Diagnostics.ProcessStartInfo $gh
+        $psi.Arguments = $Arg; $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
+        $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
+        $psi.StandardOutputEncoding = [Text.Encoding]::UTF8; $psi.StandardErrorEncoding = [Text.Encoding]::UTF8
+        foreach ($k in 'GH_NO_UPDATE_NOTIFIER', 'GH_PROMPT_DISABLED', 'NO_COLOR') { $psi.EnvironmentVariables[$k] = '1' }
+        $p = [System.Diagnostics.Process]::Start($psi)
+        $o = $p.StandardOutput.ReadToEndAsync(); $e = $p.StandardError.ReadToEndAsync()
+        if (-not $p.WaitForExit($Sek * 1000)) { try { $p.Kill() } catch {}; throw "GitHub CLI nie odpowiada ($Sek s)" }
+        $p.WaitForExit()
+        if ($p.ExitCode) { $m = ([string]$e.Result + ' ' + [string]$o.Result).Trim(); throw ('GitHub CLI: ' + $(if ($m) { ($m -split "`n")[0].Trim() } else { 'kod ' + $p.ExitCode })) }
+        return [string]$o.Result
+    }
+    $w = @{ tryb = $tryb; czas = (Get-Date) }
+    try {
+        if ($tryb -eq 'sprawdz') {
+            $tx = $null
+            try { $tx = (New-Wc).DownloadString('https://api.github.com/repos/' + $repo + '/releases/latest'); $w.zrodlo = 'HTTPS' }
+            catch { $bw = Get-OpisBleduWeb $_; if ($gh) { try { $tx = Invoke-Gh ('api repos/' + $repo + '/releases/latest') 60; $w.zrodlo = 'GitHub CLI' } catch { throw $bw } } else { throw $bw } }
+            $j = $tx | ConvertFrom-Json
+            $a = @($j.assets | Where-Object { $_.name -eq 'COD_Godmode_Setup.exe' }) | Select-Object -First 1
+            $w.tag = [string]$j.tag_name; $w.wersja = ([string]$j.tag_name) -replace '^[vV]', ''; $w.url = [string]$j.html_url; $w.opis = [string]$j.body; $w.data = [string]$j.published_at
+            if ($a) { $w.rozmiar = [long]$a.size; $w.digest = [string]$a.digest; $w.pobierz = [string]$a.browser_download_url } else { $w.blad = 'wydanie ' + $w.tag + ' nie ma pliku COD_Godmode_Setup.exe' }
+        } else {
+            if (-not (Test-Path $katalog)) { New-Item -ItemType Directory -Force -Path $katalog | Out-Null }
+            $plik = Join-Path $katalog 'COD_Godmode_Setup.exe'
+            if (Test-Path $plik) { Remove-Item $plik -Force }
+            if ($url -match '^https://github\.com/') { try { (New-Wc).DownloadFile($url, $plik) } catch { if (Test-Path $plik) { Remove-Item $plik -Force }; if (-not $gh) { throw (Get-OpisBleduWeb $_) } } }   # v10: HTTPS
+            if (-not (Test-Path $plik)) { if ($gh) { [void](Invoke-Gh ('release download ' + $tag + ' -R ' + $repo + ' -p COD_Godmode_Setup.exe -D "' + $katalog + '" --clobber') 600) } else { throw 'brak adresu pliku w wydaniu' } }
+            if (-not (Test-Path $plik)) { throw 'pobrany plik nie istnieje' }
+            $dl = (Get-Item $plik).Length
+            if ([long]$rozmiar -and $dl -ne [long]$rozmiar) { Remove-Item $plik -Force; throw ('pobrany plik ma ' + $dl + ' B zamiast ' + $rozmiar + ' B') }
+            $sha = (Get-FileHash $plik -Algorithm SHA256).Hash.ToLower()
+            if ([string]$digest -match '^sha256:([0-9a-fA-F]{64})$') {
+                if ($sha -ne $Matches[1].ToLower()) { Remove-Item $plik -Force; throw 'suma SHA-256 pliku nie zgadza się z GitHubem – plik usunięty' }
+                $w.suma = 'suma SHA-256 zgodna z GitHubem'
+            } else { $w.suma = 'GitHub nie podał sumy – sprawdzony rozmiar' }
+            $w.plik = $plik; $w.sha = $sha
+        }
+    } catch { $w.blad = $_.Exception.Message }
+    return $w
+}
+$script:akt = @{ bg = $null; ost = [datetime]::MinValue; nowa = $null; info = $null; blad = $null; instaluj = $false; wymus = $false; gotowa = $false; plik = $null; reczne = $false; cicho = $false; czekaInfo = $false; wynikSpr = $false }
+$script:aktAuto = $true; try { $script:aktAuto = [bool](Get-UstawieniaTrybu).aktualizacjeAuto } catch {}
+function Get-WersjaZainstalowana { try { return [string](Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\COD_Godmode' -ErrorAction Stop).DisplayVersion } catch { return '' } }
+function ConvertTo-WersjaAkt([string]$S) { try { return [version](([string]$S).Trim() -replace '^[vV]', '') } catch { return $null } }
+function Test-WersjaNowsza([string]$Nowa, [string]$Jest) { $n = ConvertTo-WersjaAkt $Nowa; $j = ConvertTo-WersjaAkt $Jest; return [bool]($n -and $j -and $n -gt $j) }
+function Get-GhExe {
+    $c = Get-Command gh.exe -ErrorAction SilentlyContinue | Select-Object -First 1; if ($c) { return $c.Source }
+    foreach ($p in (Join-Path $env:ProgramFiles 'GitHub CLI\gh.exe'), (Join-Path $env:LOCALAPPDATA 'Programs\GitHub CLI\gh.exe')) { if (Test-Path $p) { return $p } }
+    return $null
+}
+function Save-AktStan {
+    try {
+        $i = $script:akt.info; if (-not $i) { return }
+        $o = [ordered]@{ opis = 'COD Godmode – ostatnie sprawdzenie aktualizacji (GitHub Releases)'; info = [ordered]@{ tag = $i.tag; wersja = $i.wersja; url = $i.url; opis = $i.opis; data = $i.data; digest = $i.digest; rozmiar = $i.rozmiar; pobierz = $i.pobierz; czas = ([datetime]$i.czas).ToString('s') } }
+        if (-not (Test-Path $godmodeLocal)) { New-Item -ItemType Directory -Force -Path $godmodeLocal | Out-Null }
+        [IO.File]::WriteAllText($aktPath, ($o | ConvertTo-Json -Depth 4), $utf8)
+    } catch {}
+}
+try {   # stan z poprzedniego uruchomienia: najnowsza wersja i opis zmian (menu i Ustawienia od razu, sprawdzenie i tak po 2 min)
+    if (Test-Path $aktPath) {
+        $j = [IO.File]::ReadAllText($aktPath) | ConvertFrom-Json
+        if ($j.info -and $j.info.wersja) {
+            $script:akt.info = @{ tag = [string]$j.info.tag; wersja = [string]$j.info.wersja; url = [string]$j.info.url; opis = [string]$j.info.opis; data = [string]$j.info.data; digest = [string]$j.info.digest; rozmiar = [long]$j.info.rozmiar; pobierz = [string]$j.info.pobierz; czas = [datetime]::MinValue }
+            try { $script:akt.info.czas = [datetime]::ParseExact([string]$j.info.czas, 's', [Globalization.CultureInfo]::InvariantCulture) } catch {}
+            if (Test-WersjaNowsza $script:akt.info.wersja (Get-WersjaZainstalowana)) { $script:akt.nowa = $script:akt.info.wersja }
+        }
+    }
+} catch {}
+function Get-AktOpisKrotki([int]$Max = 180) {   # pierwsze punkty z opisu wydania, bez Markdown
+    $i = $script:akt.info; if (-not $i -or -not $i.opis) { return 'Nowa wersja na GitHubie.' }
+    $l = @(([string]$i.opis -split "`r?`n") | Where-Object { $_ -match '^\s*[-*]\s+' } | ForEach-Object { (($_ -replace '^\s*[-*]\s+', '') -replace '\*\*|`', '').Trim() } | Where-Object { $_ })
+    $t = $(if ($l.Count) { ($l | Select-Object -First 2) -join ' · ' } else { (([string]$i.opis -replace '\*\*|`|#', '') -split "`r?`n" | Where-Object { $_.Trim() } | Select-Object -First 1) })
+    if ($t.Length -gt $Max) { $t = $t.Substring(0, $Max - 1).TrimEnd() + '…' }
+    return $t
+}
+function Set-AktSkrot {   # skrót dla przycisku „Zainstaluj” w powiadomieniu (Windows otwiera go sam, także gdy ten program nie czeka)
+    try {
+        if (-not (Test-Path $godmodeLocal)) { New-Item -ItemType Directory -Force -Path $godmodeLocal | Out-Null }
+        $sh = New-Object -ComObject WScript.Shell; $l = $sh.CreateShortcut($aktLnk)
+        $l.TargetPath = "$env:SystemRoot\System32\conhost.exe"
+        $l.Arguments = '--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path $PSScriptRoot 'Zasobnik_COD.ps1') + '" -Aktualizuj'
+        $l.WorkingDirectory = $PSScriptRoot; if ($ikonaSkrotu) { $l.IconLocation = $ikonaSkrotu }
+        $l.Description = 'COD Godmode: zainstaluj nową wersję (przycisk w powiadomieniu)'; $l.Save()
+        return $true
+    } catch { LogZ ('Aktualizacje: skrót przycisku – ' + $_.Exception.Message); return $false }
+}
+function Update-MenuAkt {
+    try {
+        $tA = $(if ($script:akt.nowa) { 'Zainstaluj COD Godmode ' + $script:akt.nowa } else { 'Sprawdź aktualizacje' })
+        $script:miAkt.AccessibleName = $tA; $script:miAkt.Text = (Tr $tA)   # v11: język
+        if ($script:akt.nowa) { $script:miAkt.Tag = 'aktualizuj'; $script:miAkt.Font = $fMenuB } else { $script:miAkt.Tag = 'aktualizacje'; $script:miAkt.Font = $fMenu }
+    } catch {}
+}
+function Start-AktZadanie([string]$Tryb) {
+    if ($script:akt.bg) { return $true }
+    $gh = Get-GhExe   # v10: tylko zapas – zwykle HTTPS bez logowania
+    $i = $script:akt.info
+    try {
+        $rs = [runspacefactory]::CreateRunspace(); $rs.Open(); $ps = [powershell]::Create(); $ps.Runspace = $rs
+        [void]$ps.AddScript($skryptAkt.ToString()).AddArgument($gh).AddArgument($repoGitHub).AddArgument($Tryb).AddArgument($(if ($i) { [string]$i.tag } else { '' })).AddArgument((Join-Path $godmodeLocal 'aktualizacja')).AddArgument($(if ($i) { [string]$i.digest } else { '' })).AddArgument($(if ($i) { [long]$i.rozmiar } else { [long]0 })).AddArgument($(if ($i) { [string]$i.pobierz } else { '' }))
+        $script:akt.bg = @{ ps = $ps; rs = $rs; h = $ps.BeginInvoke(); t = Get-Date; tryb = $Tryb }
+        return $true
+    } catch { LogZ ('Aktualizacje: ' + $_.Exception.Message); $script:akt.bg = $null; return $false }
+}
+function Receive-AktZadanie {
+    $b = $script:akt.bg; if (-not $b) { return $false }
+    $w = $null
+    if (-not $b.h.IsCompleted) {
+        if (((Get-Date) - $b.t).TotalSeconds -lt $(if ($b.tryb -eq 'sprawdz') { 120 } else { 900 })) { return $false }
+        try { $b.ps.Stop() } catch {}; $w = @{ blad = 'brak odpowiedzi GitHuba' }
+    } else {
+        try { $r = $b.ps.EndInvoke($b.h); if ($r -and $r.Count) { $w = $r[$r.Count - 1] } } catch { $w = @{ blad = $_.Exception.Message } }
+    }
+    try { $b.ps.Dispose(); $b.rs.Dispose() } catch {}
+    $script:akt.bg = $null; Clear-Pamiec
+    if (-not $w) { $w = @{ blad = 'brak wyniku' } }
+    if ($b.tryb -eq 'sprawdz') { Complete-AktSprawdzenie $w } else { Complete-AktPobranie $w }
+    return $true
+}
+function Complete-AktSprawdzenie($W) {
+    $script:akt.ost = Get-Date; $jest = Get-WersjaZainstalowana
+    $rc = $script:akt.reczne; $ci = $script:akt.cicho; $script:akt.reczne = $false; $script:akt.cicho = $false
+    if ($W.blad) {
+        $script:akt.blad = [string]$W.blad; $script:akt.ost = (Get-Date).AddHours(-23)   # kolejna próba za godzinę
+        LogZ ('Aktualizacje: sprawdzenie nieudane – ' + $W.blad)
+        if ($script:akt.instaluj) { $script:akt.instaluj = $false; Show-Balon 'Aktualizacja nie powiodła się' ([string]$W.blad + ' – COD Godmode działa dalej w wersji ' + $jest + '.') 'warn' '' 'programblad' }
+        elseif ($rc -and -not $ci) { Show-Balon 'Aktualizacje COD Godmode' ('Nie udało się sprawdzić: ' + $W.blad) 'warn' '' 'programblad' }
+        return
+    }
+    $script:akt.blad = $null
+    $script:akt.info = @{ tag = [string]$W.tag; wersja = [string]$W.wersja; url = [string]$W.url; opis = [string]$W.opis; data = [string]$W.data; digest = [string]$W.digest; rozmiar = [long]$W.rozmiar; pobierz = [string]$W.pobierz; czas = Get-Date }
+    $nowsza = Test-WersjaNowsza $W.wersja $jest
+    $script:akt.nowa = $(if ($nowsza) { [string]$W.wersja } else { $null })
+    Save-AktStan; Update-MenuAkt
+    LogZ ('Aktualizacje: ' + $(if ($nowsza) { 'dostępna ' + $W.wersja + ' (zainstalowana ' + $jest + ')' } else { 'najnowsza wersja ' + $W.wersja + ' – zainstalowana ' + $jest }))
+    if ($script:akt.instaluj) {
+        if ($nowsza -or $script:akt.wymus) { Start-AktPobranie } else { $script:akt.instaluj = $false; Show-Balon 'COD Godmode jest aktualny' ('Masz najnowszą wersję ' + $jest + '.') 'info' '' 'programok' }
+        return
+    }
+    if ($nowsza -and -not $ci) { Show-AktPowiadomienie -Wymus:$rc }
+    elseif ($rc -and -not $ci) { Show-Balon 'COD Godmode jest aktualny' ('Masz najnowszą wersję ' + $jest + '.') 'info' '' 'programok' }
+}
+function Show-AktPowiadomienie([switch]$Wymus) {   # raz na dobę dla danej wersji; nie w trakcie gry; Ustawienia → Powiadomienia
+    $n = $script:akt.nowa; if (-not $n -or $script:sesja -or $script:graDziala) { return }
+    $k = 'program:' + $n
+    if (-not $Wymus -and $script:pamiec.powiadomione.ContainsKey($k)) { try { if (((Get-Date) - [datetime]$script:pamiec.powiadomione[$k]).TotalHours -lt 20) { return } } catch {} }
+    $wl = 'ok'; try { $wl = Test-PowiadomienieWl 'program' 'info' } catch {}
+    if (-not $Wymus -and $wl -ne 'ok') { if ($wl -eq 'wylaczone') { $script:pamiec.powiadomione[$k] = (Get-Date).ToString('s'); Save-Pamiec }; return }
+    $script:pamiec.powiadomione[$k] = (Get-Date).ToString('s'); Save-Pamiec
+    [void](Set-AktSkrot)
+    Show-Balon ('COD Godmode ' + $n + ' jest dostępny') ((Get-AktOpisKrotki) + ' Zainstalowana: ' + (Get-WersjaZainstalowana) + '.') 'info' 'aktinfo' 'program'
+}
+function Start-AktInstalacja([switch]$Wymus) {   # przycisk Zainstaluj (powiadomienie, menu, Ustawienia): świeże dane wydania → pobranie → instalacja
+    $script:akt.instaluj = $true; $script:akt.wymus = [bool]$Wymus
+    if ($script:akt.bg) { return }   # trwa sprawdzenie albo pobieranie – instalacja po nim
+    if (-not $script:akt.info -or ((Get-Date) - $script:akt.ost).TotalMinutes -gt 30) {   # v9.2: tylko sprawdzenie z tego uruchomienia (nie zapamiętane z pliku)
+        if (-not (Start-AktZadanie 'sprawdz')) { $script:akt.instaluj = $false; Show-Balon 'Aktualizacja nie powiodła się' ([string]$script:akt.blad) 'warn' '' 'programblad' }
+        return
+    }
+    if (-not $script:akt.nowa -and -not $Wymus) { $script:akt.instaluj = $false; Show-Balon 'COD Godmode jest aktualny' ('Masz najnowszą wersję ' + (Get-WersjaZainstalowana) + '.') 'info' '' 'programok'; return }
+    Start-AktPobranie
+}
+function Start-AktPobranie {
+    LogZ ('Aktualizacje: pobieram ' + $script:akt.info.tag)
+    Show-Balon ('Pobieram COD Godmode ' + $script:akt.info.wersja) 'Po pobraniu i sprawdzeniu pliku instalacja ruszy sama (przy zamkniętej grze) – ikona przy zegarze zniknie na kilkanaście sekund.' 'info' '' 'programok'
+    if (-not (Start-AktZadanie 'pobierz')) { $script:akt.instaluj = $false; Show-Balon 'Aktualizacja nie powiodła się' ([string]$script:akt.blad) 'warn' '' 'programblad' }
+}
+function Complete-AktPobranie($W) {
+    $script:akt.instaluj = $false
+    if ($W.blad) { LogZ ('Aktualizacje: pobieranie nieudane – ' + $W.blad); Show-Balon 'Aktualizacja nie powiodła się' ([string]$W.blad + ' – COD Godmode działa dalej w wersji ' + (Get-WersjaZainstalowana) + '.') 'warn' '' 'programblad'; return }
+    LogZ ('Aktualizacje: pobrano ' + $script:akt.info.tag + ' (' + $W.suma + ')')
+    $script:akt.plik = [string]$W.plik; $script:akt.gotowa = $true; $script:akt.czekaInfo = $false   # instalacja z zegara, gdy gra zamknięta
+}
+function Invoke-AktInstalator {   # osobny proces: chwila na zamknięcie tej ikony, cicha instalacja, wynik do pliku, ikona startuje ponownie
+    $script:akt.gotowa = $false
+    if (-not $script:akt.plik -or -not (Test-Path $script:akt.plik)) { Show-Balon 'Aktualizacja nie powiodła się' 'Pobrany instalator zniknął – spróbuj jeszcze raz.' 'warn' '' 'programblad'; return }
+    $q = { param($s) ([string]$s).Replace("'", "''") }
+    $lnkZ = Join-Path ([Environment]::GetFolderPath('Programs')) 'COD Godmode\COD Godmode - ikona przy zegarze.lnk'
+    $kod = @'
+$ErrorActionPreference = 'Stop'
+$w = [ordered]@{ z = '__Z__'; na = '__NA__'; start = (Get-Date).ToString('s') }
+try {
+    Start-Sleep -Seconds 4
+    $p = Start-Process -FilePath '__SETUP__' -ArgumentList '/S', '/D=__DIR__' -Wait -PassThru
+    $w.kod = $p.ExitCode
+    $w.jest = [string](Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\COD_Godmode').DisplayVersion
+    $w.wynik = $(if ($w.kod -eq 0 -and $w.jest -eq $w.na) { 'ok' } else { 'blad' })
+    if ($w.wynik -ne 'ok') { $w.blad = 'instalator zakończył się kodem ' + $w.kod + ', zainstalowana wersja ' + $w.jest }
+} catch { $w.wynik = 'blad'; $w.blad = $_.Exception.Message }
+$w.koniec = (Get-Date).ToString('s')
+try { [IO.File]::WriteAllText('__WYNIK__', ($w | ConvertTo-Json), (New-Object System.Text.UTF8Encoding($false))) } catch {}
+try { Remove-Item '__SETUP__' -Force } catch {}
+Start-Sleep -Seconds 1
+if (Test-Path '__LNK__') { Start-Process '__LNK__' } else { Start-Process "$env:SystemRoot\System32\conhost.exe" -ArgumentList '--headless', 'powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', '"__ZAS__"' }
+'@
+    $kod = $kod.Replace('__Z__', (& $q (Get-WersjaZainstalowana))).Replace('__NA__', (& $q $script:akt.info.wersja)).Replace('__SETUP__', (& $q $script:akt.plik)).Replace('__DIR__', (& $q (Split-Path $PSScriptRoot -Parent)))
+    $kod = $kod.Replace('__WYNIK__', (& $q $aktWynikPath)).Replace('__LNK__', (& $q $lnkZ)).Replace('__ZAS__', (& $q (Join-Path $PSScriptRoot 'Zasobnik_COD.ps1')))
+    try {
+        Start-Process "$env:SystemRoot\System32\conhost.exe" -ArgumentList '--headless', 'powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', ([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($kod)))
+        LogZ ('Aktualizacje: instaluję ' + $script:akt.info.wersja + ' (z ' + (Get-WersjaZainstalowana) + ') – ikona wróci po instalacji')
+        $script:koniec = $true   # zamykamy się sami (czysto, bez ducha ikony); instalator czeka 4 s
+    } catch { LogZ ('Aktualizacje: instalator – ' + $_.Exception.Message); Show-Balon 'Aktualizacja nie powiodła się' $_.Exception.Message 'warn' '' 'programblad' }
+}
+function Show-AktWynikInstalacji {   # po ponownym starcie: „Zaktualizowano do X” albo błąd instalatora
+    $script:akt.wynikSpr = $true
+    if (-not (Test-Path $aktWynikPath)) { return }
+    $w = $null; try { $w = [IO.File]::ReadAllText($aktWynikPath) | ConvertFrom-Json } catch {}
+    try { Remove-Item $aktWynikPath -Force } catch {}
+    if (-not $w) { return }
+    if ($w.wynik -eq 'ok') { LogZ ('Aktualizacje: zainstalowano ' + $w.na + ' (było ' + $w.z + ')'); Show-Balon ('Zaktualizowano do ' + $w.na) ('COD Godmode ' + $w.z + ' → ' + $w.na + '. ' + (Get-AktOpisKrotki 150)) 'info' '' 'programok' }
+    else { LogZ ('Aktualizacje: instalacja nieudana – ' + $w.blad); Show-Balon 'Aktualizacja nie powiodła się' ([string]$w.blad + ' – działa wersja ' + (Get-WersjaZainstalowana) + '.') 'warn' '' 'programblad' }
+}
+function Receive-AktFlaga {   # przycisk „Zainstaluj” z powiadomienia (skrót -Aktualizuj zostawia plik-sygnał)
+    if (-not (Test-Path $aktFlaga)) { return }
+    $wt = [datetime]::MinValue; try { $wt = [IO.File]::GetLastWriteTime($aktFlaga); $tr = ([IO.File]::ReadAllText($aktFlaga)).Trim(); Remove-Item $aktFlaga -Force } catch { return }   # v9.1: czas przed usunięciem (po usunięciu FileInfo podaje 1601 r.)
+    if (((Get-Date) - $wt).TotalMinutes -gt 10) { LogZ 'Aktualizacje: stary sygnał instalacji pominięty'; return }   # ikona nie działała, gdy kliknięto – pomijamy
+    Set-Akcja $(if ($tr -eq 'wymus') { 'aktualizuj-wymus' } else { 'aktualizuj' })
+}
+function Get-AktStanTekst {   # Ustawienia → O programie
+    $jest = Get-WersjaZainstalowana; $i = $script:akt.info
+    if ($script:akt.bg) { return @{ t = $(if ($script:akt.bg.tryb -eq 'sprawdz') { 'Sprawdzam GitHub…' } else { 'Pobieram ' + $i.wersja + '…' }); o = '' } }
+    if ($script:akt.nowa) { return @{ t = 'Dostępna wersja ' + $script:akt.nowa + ' (zainstalowana ' + $jest + ')'; o = (Get-AktOpisKrotki 300) } }
+    $kiedy = $(if ($i -and ([datetime]$i.czas) -gt [datetime]::MinValue) { ' · sprawdzono ' + ([datetime]$i.czas).ToString('dd.MM HH:mm') } else { '' })
+    if ($script:akt.blad) { return @{ t = 'Wersja ' + $jest + ' · nie udało się sprawdzić'; o = [string]$script:akt.blad } }
+    if ($i) { return @{ t = 'Masz najnowszą wersję ' + $jest + $kiedy; o = '' } }
+    return @{ t = 'Wersja ' + $jest + ' · jeszcze nie sprawdzano'; o = '' }
+}
+function Update-UstAkt($ui) {
+    try {
+        $s = Get-AktStanTekst; $ui.FindName('AktStan').Text = (Tr $s.t); $o = $ui.FindName('AktOpis'); $o.Text = (Tr $s.o); $o.Visibility = $(if ($s.o) { 'Visible' } else { 'Collapsed' })
+        $z = $ui.FindName('AktZainstaluj'); $z.Visibility = $(if ($script:akt.nowa -and -not $script:akt.bg) { 'Visible' } else { 'Collapsed' }); $z.Content = (Tr 'Zainstaluj') + ' ' + $script:akt.nowa
+        $ui.FindName('AktCoNowego').Visibility = $(if ($script:akt.info -and $script:akt.info.url) { 'Visible' } else { 'Collapsed' })
+        $ui.FindName('AktSprawdz').IsEnabled = -not [bool]$script:akt.bg
+    } catch {}
+}
+
+# v13: zgłoszenie problemu – formularz „problem.yml” w publicznym repozytorium, pole „diag” wypełnione z góry (parametr adresu);
+# gdy formularza nie ma albo adres za długi – sama strona zgłoszenia, diagnostyka w schowku. Nic nie jest wysyłane bez użytkownika.
+function Get-AdresZgloszenia([string]$Diag) {
+    $baza = 'https://github.com/' + $repoGitHub + '/issues/new?template=problem.yml'
+    $u = $baza + '&diag=' + [Uri]::EscapeDataString($Diag)
+    if ($u.Length -gt 7000) { return $baza }
+    return $u
+}
+function Open-ZgloszenieProblemu {
+    $d = ''; try { $d = Get-DiagnostykaZgloszenia } catch {}
+    if (-not $d) { $d = 'COD Godmode ' + (Get-WersjaZainstalowana) }
+    $wSchowku = $false; try { [System.Windows.Forms.Clipboard]::SetText($d); $wSchowku = $true } catch {}
+    try { [void][ZasobnikNat]::AllowSetForegroundWindow(-1) } catch {}
+    try { Start-Process (Get-AdresZgloszenia $d) } catch { LogZ ('Zgłoszenie problemu: ' + $_.Exception.Message); return }
+    LogZ ('Zgłoszenie problemu: formularz na GitHubie otwarty' + $(if ($wSchowku) { ' (diagnostyka w schowku)' } else { '' }))
+    Show-Balon 'Zgłoś problem' 'Formularz na GitHubie ma już diagnostykę (bez danych osobistych) – opisz, co się stało, i wyślij. Diagnostyka jest też w schowku.' 'info'
+}
+# v12: platforma gry (Statystyki_COD.ps1); bez modułu Statystyki – Steam jak dotąd
+function Get-PlatformaIdZ { try { if (Get-Command Get-CodPlatforma -ErrorAction SilentlyContinue) { return [string](Get-CodPlatforma).id } } catch {}; return 'steam' }
+if (-not (Get-Command Get-NazwaPlatformy -ErrorAction SilentlyContinue)) { function Get-NazwaPlatformy([switch]$Duza) { 'Steam' } }
+function Get-OpisPlatformy {   # Ustawienia → Ogólne → Platforma gry
+    $w = @(); try { $w = @(Get-CodPlatformyWykryte) } catch {}
+    if (-not $w.Count) { return 'Nie wykryto zainstalowanej gry – Graj uruchomi ją przez Steam.' }
+    return ('Wykryto: ' + (@($w | ForEach-Object { $_.nazwa }) -join ', ') + '. Graj uruchamia grę przez: ' + (Get-NazwaPlatformy) + '.')
+}
+# =====================================================================================================
+# Panel „Gotowość do gry”
+# =====================================================================================================
+function Get-PanelGotowoscModel {
+    $g = $script:got; $tr = [bool]$script:bg
+    $m = @{ tytul = 'Gotowość do gry'; podtytul = 'Call of Duty · ' + (Get-NazwaKomputera) + $(if ($g) { ' · sprawdzono ' + ([datetime]$g.czas).ToString('HH:mm') } else { '' }) + $(if ($tr) { ' · sprawdzam…' } else { '' })
+            stan = 'off'; stanTekst = 'Sprawdzam'; hero = '…'; heroOpis = 'sprawdzanie trwa kilka sekund'; prawo1 = ''; prawo2 = ''; kafle = @(); mecze = $null; stopka = '' }
+    if (-not $g) { return $m }
+    $uw = @(Get-UwagiGotowosci); $st = Get-StanGotowosci
+    $m.stan = switch ($st) { 'brak' { 'crit' } 'uwaga' { 'warn' } default { 'ok' } }
+    $m.stanTekst = switch ($st) { 'brak' { 'Brak łącza' } 'uwaga' { Get-PowodTekst } default { 'Gotowy' } }   # v6: powód zamiast „Uwaga”
+    if ($uw.Count) { $m.hero = "$($uw.Count) " + (Get-Odmiana $uw.Count 'uwaga' 'uwagi' 'uwag'); $m.heroOpis = 'szczegóły niżej'; $m.heroOpisStan = $(if ($st -eq 'brak') { 'crit' } else { 'warn' }) }
+    else { $m.hero = 'Gotowy'; $m.heroOpis = 'wszystko sprawdzone'; $m.heroOpisStan = 'ok' }
+    if ($g.ostatnia) {
+        $d = $null; try { $d = [datetime]::ParseExact("$($g.ostatnia.data) $($g.ostatnia.start)", 'yyyy-MM-dd HH:mm', $statIc) } catch {}
+        $m.prawo1 = 'ostatnio ' + (Get-EtykietaCelu) + ' ' + $(if ($null -ne $g.ostatnia.lim) { "$([int]$g.ostatnia.lim)%" } else { '—' })
+        $m.prawo2 = $(if ($null -ne $g.ostatnia.lat) { 'opóźn. ' + (Format-Ms $g.ostatnia.lat) + ' ms · ' } else { '' }) + $(if ($d) { $d.ToString('dd.MM HH:mm') } else { '' })
+    }
+    $m.uwagi = @(Get-UwagiZNaprawa)   # v6: uwagi z przyciskiem naprawy (zamiast listy tekstu)
+    $k = $g.kps; $kon = $g.kontrola; $k6 = @()
+    # 1. ustawienia gry (wzorzec)
+    if ($kon -and $kon.brakWzorca) { $k6 += @{ l = 'Ustawienia gry'; v = '—'; u = ''; st = 'warn'; s = 'brak wzorca' } }
+    elseif ($kon -and $kon.razem) { $nr = @($kon.roznice).Count; $k6 += @{ l = 'Ustawienia gry'; v = "$([int]$kon.razem - $nr)/$([int]$kon.razem)"; u = ''; st = $(if ($nr) { 'warn' } else { 'ok' }); s = $(if ($nr) { "$nr do poprawy – Graj poprawi" } else { 'zgodne z wzorcem' }) } }
+    else { $k6 += @{ l = 'Ustawienia gry'; v = '—'; u = ''; st = 'off'; s = 'brak odczytu' } }
+    # 2. sterownik NVIDIA
+    $nowySt = ($k -and $k.aktualizacja -and [string]$k.aktualizacja -match 'sterownik')
+    $nvUw = ($kon -and @($kon.uwagi | Where-Object { $_ -match 'NVIDIA' }).Count)
+    $odT = ''; if ($g.sterownikOd) { try { $odT = 'od ' + ([datetime]::ParseExact([string]$g.sterownikOd, 'yyyy-MM-dd HH:mm', $statIc)).ToString('dd.MM') } catch {} }
+    $k6 += @{ l = 'Sterownik'; v = $(if ($k -and $k.sterownik) { [string]$k.sterownik } else { '—' }); u = ''; st = $(if ($nowySt -or $nvUw) { 'warn' } else { 'ok' })
+              s = $(if ($nowySt) { 'nowy – shadery ok. 2 min' } elseif ($nvUw) { 'zmienione ustawienie' } else { (@('NVIDIA', $odT) | Where-Object { $_ }) -join ' · ' }) }
+    # 3. ping
+    $sn = if ($k) { $k.siec } else { $null }
+    if ($sn -and $null -ne $sn.mediana) {
+        $pst = if ($sn.utrata -ge 3 -or $sn.wahania -ge 15 -or $sn.kabel -eq $false) { 'warn' } else { 'ok' }
+        $k6 += @{ l = 'Ping'; v = "$($sn.mediana)"; u = 'ms'; st = $pst; s = (@($(if ($sn.kabel -eq $false) { 'Wi-Fi' } elseif ($sn.kabel) { 'kabel' }), $(if ($null -ne $sn.wahania) { "wahania $($sn.wahania) ms" }), $(if ($null -ne $sn.utrata) { "utrata $($sn.utrata)/10" })) | Where-Object { $_ }) -join ' · ' }
+    } else { $k6 += @{ l = 'Ping'; v = '—'; u = ''; st = 'crit'; s = 'brak internetu' } }
+    # 4. Windows
+    $wRes = ($k -and @($k.uwagi | Where-Object { $_ -like 'Windows czeka na restart*' }).Count); $wUpd = ($k -and @($k.uwagi | Where-Object { $_ -like 'Windows Update instaluje*' }).Count)
+    $k6 += @{ l = 'Windows'; v = $(if ($wRes) { 'Restart' } elseif ($wUpd) { 'W tle' } else { 'OK' }); u = ''; st = $(if ($wRes -or $wUpd) { 'warn' } else { 'ok' }); s = $(if ($wRes) { 'po aktualizacji' } elseif ($wUpd) { 'Windows Update instaluje' } elseif ($g.windows) { 'kompilacja' + [char]10 + $g.windows } else { '' }) }
+    # 5. gra
+    $gUpd = ($k -and @($k.uwagi | Where-Object { $_ -like 'gra czeka na aktualizację*' }).Count)
+    $k6 += @{ l = 'Gra'; v = $(if ($gUpd) { 'Czeka' } else { 'OK' }); u = ''; st = $(if ($gUpd) { 'warn' } else { 'ok' }); s = $(if ($gUpd) { 'aktualizacja w Steam' } elseif ((Get-PlatformaIdZ) -ne 'steam') { (Get-NazwaPlatformy -Duza) + $(if ($g.gra) { ' · ' + $g.gra } else { '' }) } elseif ($g.gra) { 'aktualna · build ' + $g.gra } else { 'Steam' }) }   # v12
+    # 6. Legion (v11: bez Legion Toolkit – zasilanie)
+    if (-not (Test-LegionToolkit) -and -not $g.legionTryb) {
+        $zs = Get-Zasilanie
+        $k6 += @{ l = 'Zasilanie'; v = $(if ($zs.ac) { 'Zasilacz' } else { "$($zs.proc)%" }); u = ''; st = $(if ($zs.ac) { 'ok' } else { 'warn' })
+                  s = (@($(if ($zs.ac) { $(if ($zs.bateria) { "bateria $($zs.proc)%" } else { 'komputer stacjonarny' }) } else { 'bateria – podłącz zasilacz' }), $(if ($g.moc) { "limit karty $($g.moc) W" })) | Where-Object { $_ }) -join ' · ' }
+    } else {
+    $k6 += @{ l = 'Legion'; v = $(if ($g.moc) { "$($g.moc)" } else { '—' }); u = $(if ($g.moc) { 'W' } else { '' }); st = $(if ($g.legionTryb -and $g.legionTryb -ne 'godmode') { 'warn' } elseif ($g.legionTryb) { 'ok' } else { 'off' })
+              s = $(switch ($g.legionTryb) { 'godmode' { 'tryb własny' } 'performance' { 'tryb wydajność' } 'balance' { 'tryb zrównoważony' } 'quiet' { 'tryb cichy' } $null { 'brak odczytu' } default { [string]$g.legionTryb } }) }
+    }
+    $m.kafle = $k6
+    return $m
+}
+# v6: naprawa jednym kliknięciem – przycisk przy uwadze; akcja zwraca napis na przycisku po wykonaniu
+function Get-NaprawaUwagi([string]$U) {
+    $ust = { param($s) @{ b = 'Ustawienia'; opis = 'Otwiera właściwą stronę Ustawień Windows'; a = [scriptblock]::Create("Start-Process '$s'; 'otwarte'") } }
+    switch -Regex ($U) {
+        'wywaliła się w meczu' { return @{ b = 'Raport'; opis = 'Raport otwarty na stabilności gry (awarie na wersję sterownika i gry)'; a = { try { [void][ZasobnikNat]::AllowSetForegroundWindow(-1) } catch {}; Start-Process (Get-RaportSkok 's-stab' 'raport_stabilnosc'); 'otwarte' } } }   # v8
+        '^Legion Toolkit' { return @{ b = 'Tryb własny'; opis = 'Przełącza Legion Toolkit na Tryb własny'; a = { Invoke-NaprawLegion } } }
+        'czeka na restart|Windows Update' { return @{ b = 'Windows Update'; opis = 'Otwiera Windows Update – restart zrobisz tam'; a = { Start-Process 'ms-settings:windowsupdate'; 'otwarte' } } }
+        'czeka na aktualizację|^Steam pobiera' { return @{ b = 'Steam'; opis = 'Otwiera pobieranie w Steam'; a = { Start-Process 'steam://nav/downloads'; 'otwarte' } } }
+        'benchmark' { return @{ b = 'Graj'; opis = 'Uruchamia grę w trybie gry – benchmark w ustawieniach grafiki gry'; a = { try { [void](Close-CodPanel) } catch {}; Start-Graj; 'start' } } }   # przed NVIDIA
+        'NVIDIA' { return @{ b = 'Panel NVIDIA'; opis = 'Otwiera Panel sterowania NVIDIA'; a = { Open-PanelNvidia } } }
+        'utrata pakietów|wahania pingu|Starlink' { return @{ b = 'Sprawdź ponownie'; opis = 'Nowe sprawdzenie łącza i gotowości'; a = { $script:naprawSpr = Get-Date; 'sprawdzam' } } }
+        'HAGS' { return (& $ust 'ms-settings:display-advancedgraphics') }
+        'tryb gry Windows' { return (& $ust 'ms-settings:gaming-gamemode') }
+        'Game Bar' { return (& $ust 'ms-settings:gaming-gamedvr') }
+        'dysku' { return (& $ust 'ms-settings:storagesense') }
+    }
+    return $null
+}
+function Get-UwagiZNaprawa {
+    $w = @()
+    foreach ($u in @(Get-UwagiGotowosci)) {
+        $r = @{ t = $u.Substring(0, 1).ToUpper() + $u.Substring(1); st = 'warn' }
+        $n = Get-NaprawaUwagi $u; if ($n) { $r.b = $n.b; $r.a = $n.a; $r.opis = $n.opis }
+        $w += $r
+    }
+    $kon = if ($script:got) { $script:got.kontrola } else { $null }
+    if ($kon -and -not $kon.brakWzorca -and @($kon.roznice).Count -and -not $script:graDziala) {   # ustawienia gry różne od wzorca – Graj i tak poprawi
+        $nr = @($kon.roznice).Count
+        $w += @{ t = "Ustawienia gry: $nr " + (Get-Odmiana $nr 'różnica' 'różnice' 'różnic') + ' z wzorcem – Graj poprawi przy starcie'; st = 'info'; b = 'Popraw teraz'; opis = 'Przywraca ustawienia gry z wzorca (tylko przy zamkniętej grze)'; a = { Invoke-NaprawWzorzec } }
+    }
+    return $w
+}
+function Invoke-NaprawLegion {
+    $llt = 'C:\Program Files\LenovoLegionToolkit\llt.exe'
+    if (-not (Test-Path $llt)) { return 'brak LLT' }
+    try { $o = (& $llt feature set power-mode godmode 2>&1 | Out-String).Trim(); if ($LASTEXITCODE -ne 0) { LogZ ('Napraw: Tryb własny – nie udało się: ' + $o); return 'Błąd' } } catch { return 'Błąd' }
+    LogZ 'Napraw: Legion Toolkit → Tryb własny (przycisk w Gotowości do gry)'
+    $script:naprawSpr = (Get-Date).AddSeconds(2); return 'ustawione'
+}
+function Open-PanelNvidia {
+    try { Start-Process explorer.exe -ArgumentList 'shell:AppsFolder\NVIDIACorp.NVIDIAControlPanel_56jybvy8sckqj!NVIDIACorp.NVIDIAControlPanel'; LogZ 'Napraw: Panel sterowania NVIDIA otwarty'; return 'otwarte' } catch { return 'Błąd' }
+}
+$script:naprawSpr = $null; $script:naprawProc = $null
+function Invoke-NaprawWzorzec {   # Kontrola_COD.ps1 bez parametrów (sama pilnuje zamkniętej gry) – w osobnym procesie, wynik do dziennika
+    if (@(Get-ProcesyGry).Count) { return 'gra działa' }
+    $k = Join-Path $PSScriptRoot 'Kontrola_COD.ps1'; if (-not (Test-Path $k)) { return 'Błąd' }
+    $out = Join-Path $godmodeLocal 'naprawa_wzorzec.txt'
+    try {
+        $cmd = "& '" + $k.Replace("'", "''") + "' *> '" + $out.Replace("'", "''") + "'"
+        $script:naprawProc = Start-Process conhost.exe -ArgumentList @('--headless', 'powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', ('"' + $cmd + '"')) -WindowStyle Hidden -PassThru
+        LogZ 'Napraw: przywracam ustawienia gry z wzorca (Kontrola_COD.ps1)'
+        return 'poprawiam…'
+    } catch { return 'Błąd' }
+}
+function Receive-Naprawa {   # z odświeżania panelu: koniec Kontroli → dziennik + nowe sprawdzenie
+    if ($script:naprawProc -and $script:naprawProc.HasExited) {
+        $script:naprawProc = $null
+        try { $o = @([IO.File]::ReadAllLines((Join-Path $godmodeLocal 'naprawa_wzorzec.txt')) | Where-Object { $_.Trim() }); foreach ($x in ($o | Select-Object -First 12)) { LogZ ('Napraw (wzorzec): ' + $x) } } catch {}
+        $script:naprawSpr = Get-Date
+    }
+    if ($script:naprawSpr -and (Get-Date) -ge $script:naprawSpr -and -not $script:bg) { $script:naprawSpr = $null; Start-Sprawdzenie }
+}
+function Get-PrzyciskiGotowosci {
+    return ,@(@{ t = 'Graj'; styl = 'glowny'; a = { Set-Akcja 'graj' } }, @{ t = 'Raport'; a = { Set-Akcja 'raport' } },
+              @{ t = 'Dziennik'; a = { Set-Akcja 'dziennik' } }, @{ t = 'Ustawienia'; a = { Set-Akcja 'ustawienia' } })
+}
+# v13: uwaga „zrób benchmark po zmianie” – od razu po nowym benchmarku (historia_benchmarkow.csv / historia_wersji.csv nowsze niż
+# ostatnie sprawdzenie), bez czekania na pełne sprawdzenie gotowości; dwa małe pliki CSV, bez sieci
+$script:benchSpr = $null; $script:tBench = [datetime]::MinValue
+function Update-BenchGotowosci {
+    $g = $script:got; if (-not $g -or -not $script:statOk) { return $false }
+    $t = [datetime]::MinValue
+    foreach ($p in $histBenchPath, $histWersjiPath) { try { if ($p -and (Test-Path $p)) { $x = [IO.File]::GetLastWriteTime($p); if ($x -gt $t) { $t = $x } } } catch {} }
+    $od = [datetime]::MinValue; try { $od = [datetime]$g.czas } catch {}
+    if ($script:benchSpr -and $script:benchSpr -gt $od) { $od = $script:benchSpr }
+    if ($t -le $od) { return $false }
+    $script:benchSpr = Get-Date
+    $przed = [bool]($g.bench -and -not $g.bench.po)
+    try { $g.bench = Get-BenchPoZmianie } catch { return $false }
+    if ($przed -and $g.bench -and $g.bench.po) { LogZ ('Benchmark po zmianie wykryty (' + $g.bench.po.t.ToString('dd.MM HH:mm') + ') – uwaga o benchmarku zdjęta') }
+    return $true
+}
+function Show-Gotowosc {
+    if (-not $script:panelOk) { Show-Balon 'COD Godmode' 'Panel niedostępny – szczegóły w Zasobnik_COD.log' 'warn'; return }
+    try { if (Update-BenchGotowosci) { if (-not $script:sesja -and -not $script:graDziala) { Update-PoSprawdzeniu } else { Update-Ikona } } } catch {}   # v13
+    $poSesji = $false; try { $poSesji = [bool]($script:got -and $script:koniecSesji -and [datetime]$script:got.czas -lt $script:koniecSesji) } catch {}   # v13: gotowość sprzed sesji – od nowa
+    if (-not $script:bg -and (-not $script:got -or $poSesji -or ((Get-Date) - [datetime]$script:got.czas).TotalMinutes -ge 5) -and -not $script:graDziala) { Start-Sprawdzenie }
+    $me = [System.Diagnostics.Process]::GetCurrentProcess()
+    try { $me.PriorityClass = 'Normal' } catch {}
+    try { Show-CodPanel -Model (Get-PanelGotowoscModel) -Seconds 20 -Przyciski (Get-PrzyciskiGotowosci) -Odswiez { try { Receive-Naprawa } catch {}; [void](Receive-Sprawdzenie); Get-PanelGotowoscModel } }   # v6: naprawa
+    catch { LogZ ('Panel gotowości: ' + $_.Exception.Message) }
+    try { $me.PriorityClass = 'BelowNormal' } catch {}
+    Clear-Pamiec
+}
+
+# =====================================================================================================
+# Ustawienia (okno): autostart, wentylatory MAX, programy zamykane na czas gry, urządzenie audio
+# =====================================================================================================
+$script:blokowane = @('steam', 'steamwebhelper', 'steamservice', 'claude', 'explorer', 'powershell', 'pwsh', 'conhost', 'cmd', 'WindowsTerminal', 'ApplicationFrameHost', 'TextInputHost',
+    'SystemSettings', 'ShellExperienceHost', 'StartMenuExperienceHost', 'SearchHost', 'LockApp', 'LenovoLegionToolkit', 'Lenovo Legion Toolkit', 'MSIAfterburner', 'RTSS', 'Rainmeter',
+    'wallpaper32', 'wallpaper64', 'webwallpaper32', 'TranslucentTB', 'NVIDIA app', 'NVIDIA Overlay', 'nvcontainer', 'Taskmgr', 'notepad') + $codNames
+function Get-OknaProgramow {
+    $o = @()
+    foreach ($p in @(Get-Process -ErrorAction SilentlyContinue)) {
+        $n = $p.ProcessName
+        if ($script:blokowane -contains $n -or $n -like 'SteelSeries*' -or $n -like 'Claude*' -or $n -like 'cod*') { continue }   # nazwa najpierw – procesu gry nie dotykamy wcale
+        if ($p.MainWindowHandle -eq [IntPtr]::Zero -or -not $p.MainWindowTitle) { continue }
+        $sciezka = $null; try { $sciezka = $p.Path } catch {}
+        if (-not $sciezka -or $sciezka -like "$env:SystemRoot\*") { continue }
+        $opis = $null; try { $opis = $p.MainModule.FileVersionInfo.FileDescription } catch {}
+        $o += [pscustomobject]@{ nazwa = $(if ($opis) { [string]$opis } else { $n }); proces = $n; uruchom = $sciezka }
+    }
+    return @($o | Sort-Object proces -Unique | Sort-Object nazwa)
+}
+function Get-UrzadzeniaOdtwarzania {
+    $l = @()
+    foreach ($u in @(Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render' -ErrorAction SilentlyContinue)) {
+        $stA = (Get-ItemProperty $u.PSPath -Name DeviceState -ErrorAction SilentlyContinue).DeviceState; if ($stA -ne 1) { continue }
+        $pr = Get-ItemProperty "$($u.PSPath)\Properties" -ErrorAction SilentlyContinue
+        $d = [string]$pr.'{b3f8fa53-0004-438e-9003-51a46e139bfc},6'; if (-not $d) { $d = [string]$pr.'{a45c254e-df1c-4efd-8020-67d146a850e0},2' }
+        if ($d) { $l += $d }
+    }
+    return @($l | Select-Object -Unique)
+}
+function Set-Autostart([bool]$Wl) {
+    if ($Wl) {
+        $sh = New-Object -ComObject WScript.Shell; $lnk = $sh.CreateShortcut($startupLnk)
+        $lnk.TargetPath = "$env:SystemRoot\System32\conhost.exe"
+        $lnk.Arguments = '--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path $PSScriptRoot 'Zasobnik_COD.ps1') + '" -Autostart'
+        $lnk.WorkingDirectory = $PSScriptRoot; if ($ikonaSkrotu) { $lnk.IconLocation = $ikonaSkrotu }
+        $lnk.Description = 'COD Godmode przy zegarze: gotowość do gry, Graj, tryb gry także po starcie gry ze Steama'
+        $lnk.Save(); LogZ 'Ustawienia: autostart włączony'
+    } elseif (Test-Path $startupLnk) { Remove-Item $startupLnk -Force; LogZ 'Ustawienia: autostart wyłączony' }
+}
+function Copy-KopiaUstawien([string]$Plik) {
+    try { $kd = Join-Path $PSScriptRoot '_kopie_zapasowe'; if (-not (Test-Path $kd)) { New-Item -ItemType Directory -Force -Path $kd | Out-Null }; Copy-Item $Plik (Join-Path $kd ((Split-Path $Plik -Leaf) + '.backup_' + (Get-Date).ToString('yyyyMMdd_HHmm') + '_ustawienia')) -Force } catch {}
+}
+function New-UstawieniaUI {
+    # v5 (1.9.0): okno z nawigacją po lewej (jak Ustawienia Windows 11); nazwy kontrolek z v1 zostają (zapis programów i dźwięku bez zmian)
+    $ft = 'Segoe UI Variable Text, Segoe UI'; $fd = 'Segoe UI Variable Display, Segoe UI'; $fi = 'Segoe Fluent Icons, Segoe MDL2 Assets'
+    $xaml = @"
+<Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Background="#202020" Width="820">
+  <Border.Resources>
+    <Style x:Key="Karta" TargetType="Border"><Setter Property="Background" Value="#14FFFFFF"/><Setter Property="BorderBrush" Value="#1AFFFFFF"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="6"/><Setter Property="Padding" Value="16,12"/><Setter Property="Margin" Value="0,0,0,10"/></Style>
+    <Style x:Key="Nagl" TargetType="TextBlock"><Setter Property="FontFamily" Value="$ft"/><Setter Property="FontSize" Value="11"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Foreground" Value="#A0FFFFFF"/><Setter Property="Margin" Value="0,0,0,8"/></Style>
+    <Style x:Key="Opis" TargetType="TextBlock"><Setter Property="FontFamily" Value="$ft"/><Setter Property="FontSize" Value="12"/><Setter Property="Foreground" Value="#9AFFFFFF"/><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Margin" Value="26,2,0,4"/></Style>
+    <Style x:Key="Etyk" TargetType="TextBlock"><Setter Property="FontFamily" Value="$ft"/><Setter Property="FontSize" Value="13"/><Setter Property="Foreground" Value="#FFFFFFFF"/><Setter Property="VerticalAlignment" Value="Center"/></Style>
+    <Style x:Key="Tytul" TargetType="TextBlock"><Setter Property="FontFamily" Value="$fd"/><Setter Property="FontSize" Value="22"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Foreground" Value="#FFFFFFFF"/><Setter Property="Margin" Value="0,0,0,14"/></Style>
+    <Style TargetType="CheckBox"><Setter Property="Foreground" Value="#FFFFFFFF"/><Setter Property="FontFamily" Value="$ft"/><Setter Property="FontSize" Value="13"/><Setter Property="Margin" Value="0,3,0,3"/><Setter Property="VerticalContentAlignment" Value="Center"/></Style>
+    <Style TargetType="RadioButton"><Setter Property="Foreground" Value="#FFFFFFFF"/><Setter Property="FontFamily" Value="$ft"/><Setter Property="FontSize" Value="13"/><Setter Property="Margin" Value="0,3,0,3"/><Setter Property="VerticalContentAlignment" Value="Center"/></Style>
+    <Style x:Key="Btn" TargetType="Button">
+      <Setter Property="Foreground" Value="#FFFFFFFF"/><Setter Property="FontFamily" Value="$ft"/><Setter Property="FontSize" Value="13"/><Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Background" Value="#0FFFFFFF"/><Setter Property="BorderBrush" Value="#17FFFFFF"/><Setter Property="Padding" Value="16,6"/><Setter Property="MinWidth" Value="96"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+        <Border x:Name="B" CornerRadius="4" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+        <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Opacity" Value="0.85"/></Trigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="B" Property="Opacity" Value="0.7"/></Trigger></ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style x:Key="Link" TargetType="Button" BasedOn="{StaticResource Btn}"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderBrush" Value="Transparent"/><Setter Property="Padding" Value="6,2"/><Setter Property="MinWidth" Value="0"/><Setter Property="FontSize" Value="12"/></Style>
+    <Style x:Key="Krok" TargetType="Button" BasedOn="{StaticResource Btn}"><Setter Property="Padding" Value="0"/><Setter Property="MinWidth" Value="30"/><Setter Property="Width" Value="30"/><Setter Property="Height" Value="28"/><Setter Property="FontSize" Value="15"/></Style>
+    <Style x:Key="NavItem" TargetType="ListBoxItem">
+      <Setter Property="Foreground" Value="#FFFFFFFF"/><Setter Property="FontFamily" Value="$ft"/><Setter Property="FontSize" Value="13.5"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Margin" Value="0,1"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
+        <Grid><Border x:Name="Bg" CornerRadius="5" Background="Transparent" Padding="12,8"><ContentPresenter/></Border>
+          <Border x:Name="Pas" Width="3" Height="16" CornerRadius="1.5" HorizontalAlignment="Left" Background="#E3B341" Visibility="Collapsed"/></Grid>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bg" Property="Background" Value="#14FFFFFF"/></Trigger>
+          <Trigger Property="IsSelected" Value="True"><Setter TargetName="Bg" Property="Background" Value="#1FFFFFFF"/><Setter TargetName="Pas" Property="Visibility" Value="Visible"/></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+  </Border.Resources>
+  <Grid>
+    <Grid.ColumnDefinitions><ColumnDefinition Width="210"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="560"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+    <StackPanel Grid.ColumnSpan="2" Orientation="Horizontal" Margin="22,18,22,10">
+      <Image x:Name="LogoU" Width="34" Height="34" Margin="0,0,12,0"/>
+      <StackPanel><TextBlock Text="Ustawienia" FontFamily="$fd" FontSize="24" FontWeight="SemiBold" Foreground="#FFFFFFFF"/>
+        <TextBlock x:Name="Podtytul" Text="COD Godmode" FontFamily="$ft" FontSize="13" Foreground="#C5FFFFFF"/></StackPanel>
+    </StackPanel>
+    <ListBox x:Name="Nav" Grid.Row="1" Background="Transparent" BorderThickness="0" Margin="14,4,8,0" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+      <ListBoxItem Style="{StaticResource NavItem}" Tag="Ogolne" IsSelected="True"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="$fi" Text="&#xE713;" Margin="0,2,12,0"/><TextBlock Text="Ogólne"/></StackPanel></ListBoxItem>
+      <ListBoxItem Style="{StaticResource NavItem}" Tag="Gra"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="$fi" Text="&#xE7FC;" Margin="0,2,12,0"/><TextBlock Text="Tryb gry"/></StackPanel></ListBoxItem>
+      <ListBoxItem Style="{StaticResource NavItem}" Tag="Pow"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="$fi" Text="&#xEA8F;" Margin="0,2,12,0"/><TextBlock Text="Powiadomienia"/></StackPanel></ListBoxItem>
+      <ListBoxItem Style="{StaticResource NavItem}" Tag="Prog"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="$fi" Text="&#xE71D;" Margin="0,2,12,0"/><TextBlock Text="Programy w tle"/></StackPanel></ListBoxItem>
+      <ListBoxItem Style="{StaticResource NavItem}" Tag="Dzwiek"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="$fi" Text="&#xE767;" Margin="0,2,12,0"/><TextBlock Text="Dźwięk"/></StackPanel></ListBoxItem>
+      <ListBoxItem Style="{StaticResource NavItem}" Tag="Diag"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="$fi" Text="&#xE9D9;" Margin="0,2,12,0"/><TextBlock Text="Diagnostyka i kopie"/></StackPanel></ListBoxItem>
+      <ListBoxItem Style="{StaticResource NavItem}" Tag="Dodatki"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="$fi" Text="&#xEA86;" Margin="0,2,12,0"/><TextBlock Text="Dodatki"/></StackPanel></ListBoxItem>
+      <ListBoxItem Style="{StaticResource NavItem}" Tag="Info"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="$fi" Text="&#xE946;" Margin="0,2,12,0"/><TextBlock Text="O programie"/></StackPanel></ListBoxItem>
+    </ListBox>
+    <ScrollViewer Grid.Row="1" Grid.Column="1" VerticalScrollBarVisibility="Auto" Margin="8,4,18,0">
+      <Grid Margin="0,0,8,8">
+        <StackPanel x:Name="Str_Ogolne">
+          <TextBlock Text="Ogólne" Style="{StaticResource Tytul}"/>
+          <Border Style="{StaticResource Karta}"><StackPanel>
+            <TextBlock Text="START Z WINDOWS" Style="{StaticResource Nagl}"/>
+            <CheckBox x:Name="Autostart" Content="Ikona COD Godmode przy zegarze od startu Windows"/>
+            <TextBlock Style="{StaticResource Opis}" Text="Gotowość do gry, przycisk Graj i tryb gry także wtedy, gdy uruchomisz grę sam – ze Steama, z Battle.net albo z aplikacji Xbox."/>
+            <CheckBox x:Name="StartNatychmiast" Content="Start od razu po zalogowaniu (Harmonogram zadań Windows)"/>
+            <TextBlock Style="{StaticResource Opis}" Text="Bez czekania na programy z Autostartu – ikona pojawia się kilka sekund po zalogowaniu. Zadanie tylko dla Twojego konta, bez uprawnień administratora."/>
+          </StackPanel></Border>
+          <Border Style="{StaticResource Karta}"><StackPanel>
+            <TextBlock Text="PLATFORMA GRY" Style="{StaticResource Nagl}"/>
+            <RadioButton x:Name="PlatAuto" GroupName="plat" Content="Automatycznie – tam, gdzie gra jest zainstalowana"/>
+            <RadioButton x:Name="PlatSteam" GroupName="plat" Content="Steam"/>
+            <RadioButton x:Name="PlatBnet" GroupName="plat" Content="Battle.net"/>
+            <RadioButton x:Name="PlatXbox" GroupName="plat" Content="Aplikacja Xbox (PC Game Pass)"/>
+            <TextBlock x:Name="PlatOpis" Style="{StaticResource Opis}" Text=""/>
+          </StackPanel></Border>
+          <Border Style="{StaticResource Karta}"><StackPanel>
+            <TextBlock Text="TŁO PANELI" Style="{StaticResource Nagl}"/>
+            <RadioButton x:Name="TloDelikatne" GroupName="tlo" Content="Mrożona szyba – rozmyta tapeta (zalecane)"/>
+            <RadioButton x:Name="TloMocne" GroupName="tlo" Content="Mocniej oszronione" Visibility="Collapsed"/>
+            <RadioButton x:Name="TloPrzejrzyste" GroupName="tlo" Content="Przejrzyste – bez rozmycia"/>
+            <RadioButton x:Name="TloAkryl" GroupName="tlo" Content="Akryl systemowy – jak menu Windows"/>
+            <Grid Margin="0,8,0,0"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+              <TextBlock Text="Przezroczystość szyby (więcej = więcej tapety, zawsze rozmytej)" Style="{StaticResource Etyk}"/><StackPanel x:Name="Kr_PanelPrzezr" Grid.Column="1" Orientation="Horizontal"/></Grid>
+            <TextBlock Style="{StaticResource Opis}" Margin="0,4,0,0" Text="Dotyczy paneli, podglądu po najechaniu i tego okna. Przy bardzo jasnej tapecie zmniejsz przezroczystość."/>
+          </StackPanel></Border>
+          <Border Style="{StaticResource Karta}"><StackPanel>
+            <TextBlock Text="JĘZYK · LANGUAGE" Style="{StaticResource Nagl}"/>
+            <RadioButton x:Name="JezykAuto" GroupName="jezyk" Content="Automatycznie – jak w instalatorze albo w Windows"/>
+            <RadioButton x:Name="JezykPl" GroupName="jezyk" Content="Polski"/>
+            <RadioButton x:Name="JezykEn" GroupName="jezyk" Content="English"/>
+            <TextBlock Style="{StaticResource Opis}" Text="Panele, nakładka, powiadomienia, menu i raport. Dziennik sesji zostaje po polsku. Okno Ustawień zmieni język przy następnym otwarciu."/>
+          </StackPanel></Border>
+        </StackPanel>
+        <StackPanel x:Name="Str_Gra" Visibility="Collapsed">
+          <TextBlock Text="Tryb gry" Style="{StaticResource Tytul}"/>
+          <Border Style="{StaticResource Karta}"><StackPanel>
+            <TextBlock Text="NA CZAS GRY" Style="{StaticResource Nagl}"/>
+            <CheckBox x:Name="Wentylatory" Content="Wentylatory na maksimum"/>
+            <TextBlock x:Name="WentylatoryOpis" Style="{StaticResource Opis}" Text="Szybkie akcje Legion Toolkit COD-Wentylatory-MAX / -Auto. Głośno – domyślnie wyłączone."/>
+          </StackPanel></Border>
+          <Border Style="{StaticResource Karta}"><StackPanel>
+            <TextBlock Text="PO SESJI" Style="{StaticResource Nagl}"/>
+            <CheckBox x:Name="RaportAuto" Content="Otwieraj raport sesji w przeglądarce od razu po grze"/>
+            <Grid Margin="0,8,0,0"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+              <TextBlock Text="Panel końcowy widoczny przez" Style="{StaticResource Etyk}"/><StackPanel x:Name="Kr_PanelKoniecSek" Grid.Column="1" Orientation="Horizontal"/></Grid>
+          </StackPanel></Border>
+          <Border Style="{StaticResource Karta}"><StackPanel>
+            <TextBlock Text="PROGI UWAG (IKONA I PODGLĄD)" Style="{StaticResource Nagl}"/>
+            <Grid Margin="0,2,0,6"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+              <TextBlock Text="Ping – żółta ikona od" Style="{StaticResource Etyk}"/><StackPanel x:Name="Kr_ProgPing" Grid.Column="1" Orientation="Horizontal"/></Grid>
+            <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+              <TextBlock Text="Temperatura karty – żółta ikona od" Style="{StaticResource Etyk}"/><StackPanel x:Name="Kr_ProgTemp" Grid.Column="1" Orientation="Horizontal"/></Grid>
+          </StackPanel></Border>
+        </StackPanel>
+        <StackPanel x:Name="Str_Pow" Visibility="Collapsed">
+          <TextBlock Text="Powiadomienia" Style="{StaticResource Tytul}"/>
+          <Border Style="{StaticResource Karta}"><StackPanel>
+            <TextBlock Text="RODZAJE" Style="{StaticResource Nagl}"/>
+            <CheckBox x:Name="Pow_raport" Content="Raport sesji gotowy"/>
+            <CheckBox x:Name="Pow_aktualizacja" Content="Nowy sterownik NVIDIA, aktualizacja gry, zmienione ustawienie sterownika"/>
+            <CheckBox x:Name="Pow_bench" Content="Benchmark po zmianie wersji – przypomnienie i wynik"/>
+            <CheckBox x:Name="Pow_tydzien" Content="Podsumowanie tygodnia (niedziela 21:00)"/>
+            <CheckBox x:Name="Pow_windows" Content="Windows czeka na restart"/>
+            <CheckBox x:Name="Pow_awaria" Content="Sprzątanie po awarii gry"/>
+            <CheckBox x:Name="Pow_tryb" Content="Komunikaty trybu gry (już działa, gra się zamyka, przerwana sesja)"/>
+            <CheckBox x:Name="Pow_program" Content="Nowa wersja COD Godmode (raz na dobę, z przyciskiem Zainstaluj)"/>
+          </StackPanel></Border>
+          <Border Style="{StaticResource Karta}"><StackPanel>
+            <TextBlock Text="CISZA NOCNA" Style="{StaticResource Nagl}"/>
+            <CheckBox x:Name="CiszaNocna" Content="Nie pokazuj powiadomień w nocy (krytyczne zawsze)"/>
+            <StackPanel Orientation="Horizontal" Margin="26,6,0,0"><TextBlock Text="od" Style="{StaticResource Etyk}" Margin="0,0,8,0"/><StackPanel x:Name="Kr_CiszaOd" Orientation="Horizontal"/>
+              <TextBlock Text="do" Style="{StaticResource Etyk}" Margin="16,0,8,0"/><StackPanel x:Name="Kr_CiszaDo" Orientation="Horizontal"/></StackPanel>
+            <TextBlock Style="{StaticResource Opis}" Text="Pominięte w nocy powiadomienia z ikony przy zegarze pojawią się po ciszy nocnej."/>
+            <Button x:Name="TestPow" Style="{StaticResource Link}" Content="Wyślij powiadomienie testowe" HorizontalAlignment="Left" Margin="-6,6,0,0"/>
+          </StackPanel></Border>
+        </StackPanel>
+        <StackPanel x:Name="Str_Prog" Visibility="Collapsed">
+          <TextBlock Text="Programy w tle" Style="{StaticResource Tytul}"/>
+          <Border Style="{StaticResource Karta}"><StackPanel>
+            <TextBlock Text="ZAMYKANE NA CZAS GRY I PRZYWRACANE PO GRZE" Style="{StaticResource Nagl}"/>
+            <StackPanel x:Name="Programy"/>
+            <Button x:Name="Dodaj" Style="{StaticResource Link}" Content="+ Dodaj otwarty program" HorizontalAlignment="Left" Margin="-6,4,0,0" Foreground="#FF60CDFF"/>
+            <StackPanel x:Name="Otwarte" Visibility="Collapsed" Margin="0,4,0,0"/>
+            <TextBlock Style="{StaticResource Opis}" Margin="0,8,0,0" Text="Nie dodawaj tu SteelSeries (słuchawki), Steam ani Claude – nie ma ich na liście. Program dostaje 5 s na zwykłe zamknięcie, dopiero potem zamykany jest siłą."/>
+          </StackPanel></Border>
+        </StackPanel>
+        <StackPanel x:Name="Str_Dzwiek" Visibility="Collapsed">
+          <TextBlock Text="Dźwięk" Style="{StaticResource Tytul}"/>
+          <Border Style="{StaticResource Karta}"><StackPanel>
+            <TextBlock Text="DŹWIĘK W GRZE" Style="{StaticResource Nagl}"/>
+            <StackPanel x:Name="Audio"/>
+            <CheckBox x:Name="Mikrofon" Content="Ustaw też domyślny mikrofon Windows (np. dla Discorda)" Margin="0,8,0,3"/>
+          </StackPanel></Border>
+        </StackPanel>
+        <StackPanel x:Name="Str_Diag" Visibility="Collapsed">
+          <TextBlock Text="Diagnostyka i kopie" Style="{StaticResource Tytul}"/>
+          <Border Style="{StaticResource Karta}"><StackPanel>
+            <TextBlock Text="DIAGNOSTYKA" Style="{StaticResource Nagl}"/>
+            <CheckBox x:Name="Diagnostyka" Content="Zapisuj ciche błędy skryptów (diagnostyka__COD.log)"/>
+            <TextBlock Style="{StaticResource Opis}" Text="Plik, wiersz, liczba wystąpień i komunikat – co 5 minut i na końcu sesji. Pomaga znaleźć błędy, których nie widać."/>
+            <StackPanel Orientation="Horizontal" Margin="20,6,0,0"><Button x:Name="OtworzDiag" Style="{StaticResource Link}" Content="Dziennik diagnostyczny"/><Button x:Name="OtworzLog" Style="{StaticResource Link}" Content="Dziennik trybu gry"/><Button x:Name="OtworzLogZ" Style="{StaticResource Link}" Content="Dziennik ikony"/></StackPanel>
+          </StackPanel></Border>
+          <Border Style="{StaticResource Karta}"><StackPanel>
+            <TextBlock Text="KOPIE ZAPASOWE" Style="{StaticResource Nagl}"/>
+            <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+              <TextBlock Text="Najnowszych kopii każdego pliku" Style="{StaticResource Etyk}"/><StackPanel x:Name="Kr_KopieIle" Grid.Column="1" Orientation="Horizontal"/></Grid>
+            <TextBlock Style="{StaticResource Opis}" Margin="0,6,0,0" Text="Starsze kopie trafiają do _kopie_zapasowe\archiwum_kopii.zip – nic nie ginie."/>
+            <Button x:Name="OtworzKopie" Style="{StaticResource Link}" Content="Otwórz folder kopii" HorizontalAlignment="Left" Margin="-6,4,0,0"/>
+          </StackPanel></Border>
+        </StackPanel>
+        <StackPanel x:Name="Str_Dodatki" Visibility="Collapsed">
+          <TextBlock Text="Dodatki" Style="{StaticResource Tytul}"/>
+          <Border Style="{StaticResource Karta}"><StackPanel>
+            <TextBlock Text="PODGLĄD PO NAJECHANIU NA IKONĘ (FUNKCJA DODATKOWA)" Style="{StaticResource Nagl}"/>
+            <CheckBox x:Name="PodgladIkony" Content="Pokazuj podgląd parametrów po najechaniu na ikonę przy zegarze"/>
+            <TextBlock Style="{StaticResource Opis}" Text="Jak w programach producenta laptopa. Działa tylko, gdy kursor jest na ikonie (ok. 3% jednego rdzenia), znika od razu po zjechaniu i nie pokazuje się, gdy gra jest na pierwszym planie. Wyłączony: zwykły dymek z powodem i pingiem."/>
+            <TextBlock Text="Pokazuj w podglądzie" Style="{StaticResource Etyk}" Margin="0,10,0,2"/>
+            <CheckBox x:Name="Pod_gpu" Content="Karta graficzna – obciążenie, temperatura, moc, zegar, pamięć"/>
+            <CheckBox x:Name="Pod_cpu" Content="Procesor – obciążenie i pamięć RAM"/>
+            <CheckBox x:Name="Pod_siec" Content="Sieć – ping (zapytanie co 2 s tylko przy otwartym podglądzie)"/>
+            <CheckBox x:Name="Pod_system" Content="System – zasilanie, sterownik, ostatnia sesja (z Legion Toolkit także tryb Legion)"/>
+          </StackPanel></Border>
+        </StackPanel>
+        <StackPanel x:Name="Str_Info" Visibility="Collapsed">
+          <TextBlock Text="O programie" Style="{StaticResource Tytul}"/>
+          <Border Style="{StaticResource Karta}"><StackPanel>
+            <StackPanel Orientation="Horizontal"><Image x:Name="LogoInfo" Width="56" Height="56" Margin="0,0,14,0"/>
+              <StackPanel VerticalAlignment="Center"><TextBlock Text="COD Godmode" FontFamily="$fd" FontSize="20" FontWeight="SemiBold" Foreground="#FFFFFFFF"/>
+                <TextBlock x:Name="Wersja" FontFamily="$ft" FontSize="13" Foreground="#C5FFFFFF"/></StackPanel></StackPanel>
+            <TextBlock x:Name="InfoTekst" Style="{StaticResource Opis}" Margin="0,12,0,0"/>
+            <StackPanel Orientation="Horizontal" Margin="-6,8,0,0"><Button x:Name="OtworzFolder" Style="{StaticResource Link}" Content="Folder programu"/><Button x:Name="OtworzRaport" Style="{StaticResource Link}" Content="Raport sesji"/><Button x:Name="OtworzRepo" Style="{StaticResource Link}" Content="Repozytorium na GitHubie"/><Button x:Name="ZglosProblem" Style="{StaticResource Link}" Content="Zgłoś problem"/></StackPanel>
+            <TextBlock Style="{StaticResource Opis}" TextWrapping="Wrap" Margin="0,2,0,0" Text="Zgłoś problem otwiera formularz na GitHubie z diagnostyką: wersje, Windows, karta, platforma gry i ostatnie zdarzenia gry – bez nazwy użytkownika, ścieżek i nazw sieci. Sprawdzasz i wysyłasz go sam (potrzebne konto GitHub); diagnostyka trafia też do schowka."/>
+          </StackPanel></Border>
+          <Border Style="{StaticResource Karta}"><StackPanel>
+            <TextBlock Text="AKTUALIZACJE" Style="{StaticResource Nagl}"/>
+            <TextBlock x:Name="AktStan" Style="{StaticResource Etyk}" TextWrapping="Wrap"/>
+            <TextBlock x:Name="AktOpis" Style="{StaticResource Opis}" Margin="0,4,0,0" TextWrapping="Wrap" Visibility="Collapsed"/>
+            <StackPanel Orientation="Horizontal" Margin="-6,6,0,4"><Button x:Name="AktZainstaluj" Style="{StaticResource Link}" Content="Zainstaluj" Visibility="Collapsed"/><Button x:Name="AktSprawdz" Style="{StaticResource Link}" Content="Sprawdź teraz"/><Button x:Name="AktCoNowego" Style="{StaticResource Link}" Content="Co nowego" Visibility="Collapsed"/></StackPanel>
+            <CheckBox x:Name="AktAuto" Content="Sprawdzaj nowe wersje przy starcie i raz dziennie"/>
+            <TextBlock Style="{StaticResource Opis}" TextWrapping="Wrap" Text="Z publicznych wydań na GitHubie (github.com/kuchar511-commits/cod-godmode). Instalacja tylko po kliknięciu Zainstaluj i nigdy w trakcie gry; plik sprawdzany sumą SHA-256 z GitHuba, ikona przy zegarze wraca sama."/>
+          </StackPanel></Border>
+        </StackPanel>
+      </Grid>
+    </ScrollViewer>
+    <Grid Grid.Row="2" Grid.ColumnSpan="2" Margin="22,10,22,16"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+      <TextBlock x:Name="Info" FontFamily="$ft" FontSize="12" Foreground="#9AFFFFFF" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,16,0"/>
+      <StackPanel Grid.Column="1" Orientation="Horizontal">
+        <Button x:Name="Anuluj" Style="{StaticResource Btn}" Content="Anuluj" Margin="0,0,8,0"/>
+        <Button x:Name="Zapisz" Style="{StaticResource Btn}" Content="Zapisz"/>
+      </StackPanel>
+    </Grid>
+  </Grid>
+</Border>
+"@
+    $ui = [System.Windows.Markup.XamlReader]::Parse($xaml)
+    $ak = if ($script:PanelAkcentSys) { $script:PanelAkcentSys } else { @{ jasny2 = '#60CDFF'; jasny1 = '#4CC2FF' } }
+    $zp = $ui.FindName('Zapisz'); $zp.Background = (New-Object System.Windows.Media.BrushConverter).ConvertFrom($ak.jasny2); $zp.BorderBrush = (New-Object System.Windows.Media.BrushConverter).ConvertFrom($ak.jasny1); $zp.Foreground = [System.Windows.Media.Brushes]::Black
+    foreach ($n in 'Dodaj', 'TestPow', 'OtworzDiag', 'OtworzLog', 'OtworzLogZ', 'OtworzKopie', 'OtworzFolder', 'OtworzRaport', 'OtworzRepo', 'ZglosProblem', 'AktZainstaluj', 'AktSprawdz', 'AktCoNowego') { $b = $ui.FindName($n); if ($b) { $b.Foreground = (New-Object System.Windows.Media.BrushConverter).ConvertFrom($ak.jasny2) } }   # v5: wszystkie linki w kolorze akcentu
+
+    # stan obecny
+    $ui.FindName('Autostart').IsChecked = (Test-Path $startupLnk)
+    $u = Get-UstawieniaTrybu; $ui.FindName('Wentylatory').IsChecked = [bool]$u.wentylatoryMax
+    if (-not (Test-LegionToolkit)) { $ui.FindName('Wentylatory').Visibility = 'Collapsed'; $ui.FindName('WentylatoryOpis').Text = 'Wentylatory sterowane przez system (opcja „na maksimum” wymaga Lenovo Legion Toolkit).' }   # v11
+    $script:uiProg = New-Object System.Collections.ArrayList
+    foreach ($p in @(Get-ProgramyKonfig)) { [void]$script:uiProg.Add([pscustomobject]@{ nazwa = [string]$p.nazwa; proces = [string]$p.proces; uruchom = [string]$p.uruchom; zamykaj = [bool]$p.zamykaj }) }
+    $wz = $null; try { $wz = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'COD_wzorzec.json')) | ConvertFrom-Json } catch {}
+    $audioTeraz = if ($wz -and $wz.audio) { [string]$wz.audio.urzadzenie } else { '' }
+    $ui.FindName('Mikrofon').IsChecked = [bool]($wz -and $wz.audio -and $wz.audio.domyslnyMikrofonWindows)
+    $ap = $ui.FindName('Audio')
+    $rb0 = New-Object System.Windows.Controls.RadioButton; $rb0.Content = 'Bez zmian (dźwięk ustawiony w grze)'; $rb0.GroupName = 'au'; $rb0.Tag = ''; [void]$ap.Children.Add($rb0)
+    $jest = $false
+    foreach ($d in (Get-UrzadzeniaOdtwarzania)) {
+        $rb = New-Object System.Windows.Controls.RadioButton; $rb.Content = $d; $rb.GroupName = 'au'; $rb.Tag = $d
+        if ($audioTeraz -and -not $jest -and $d -match [regex]::Escape($audioTeraz)) { $rb.IsChecked = $true; $rb.Tag = $audioTeraz; $jest = $true }   # obecny wybór zostaje w tej samej postaci (np. „Arctis”)
+        [void]$ap.Children.Add($rb)
+    }
+    if ($audioTeraz -and -not $jest) { $rbX = New-Object System.Windows.Controls.RadioButton; $rbX.Content = "$audioTeraz (teraz niepodłączone)"; $rbX.GroupName = 'au'; $rbX.Tag = $audioTeraz; $rbX.IsChecked = $true; [void]$ap.Children.Add($rbX) }
+    elseif (-not $audioTeraz) { $rb0.IsChecked = $true }
+
+    $script:uiUst = $ui
+    $script:odswiezProg = {
+        $pp = $script:uiUst.FindName('Programy'); $pp.Children.Clear()
+        foreach ($p in $script:uiProg) {
+            $g = New-Object System.Windows.Controls.Grid
+            [void]$g.ColumnDefinitions.Add((New-Object System.Windows.Controls.ColumnDefinition)); $c2 = New-Object System.Windows.Controls.ColumnDefinition; $c2.Width = 'Auto'; [void]$g.ColumnDefinitions.Add($c2)
+            $cb = New-Object System.Windows.Controls.CheckBox; $cb.Content = $p.nazwa; $cb.IsChecked = $p.zamykaj; $cb.Tag = $p
+            $cb.add_Click({ param($s, $e) $s.Tag.zamykaj = [bool]$s.IsChecked })
+            $usun = New-Object System.Windows.Controls.Button; $usun.Style = $script:uiUst.FindResource('Link'); $usun.Content = (Tr 'Usuń'); $usun.Tag = $p; [System.Windows.Controls.Grid]::SetColumn($usun, 1)
+            $usun.Foreground = (New-Object System.Windows.Media.BrushConverter).ConvertFrom('#C5FFFFFF')
+            $usun.add_Click({ param($s, $e) $script:uiProg.Remove($s.Tag); & $script:odswiezProg })
+            [void]$g.Children.Add($cb); [void]$g.Children.Add($usun); [void]$pp.Children.Add($g)
+        }
+    }
+    & $script:odswiezProg
+    $ui.FindName('Dodaj').add_Click({
+        $ot = $script:uiUst.FindName('Otwarte'); $ot.Children.Clear()
+        $lista = @(Get-OknaProgramow | Where-Object { $pr = $_.proces; -not @($script:uiProg | Where-Object { $_.proces -eq $pr }).Count })
+        if (-not $lista.Count) { $t = New-Object System.Windows.Controls.TextBlock; $t.Text = (Tr 'Brak innych otwartych programów z oknem.'); $t.Foreground = (New-Object System.Windows.Media.BrushConverter).ConvertFrom('#9AFFFFFF'); [void]$ot.Children.Add($t) }
+        foreach ($x in $lista) {
+            $b = New-Object System.Windows.Controls.Button; $b.Style = $script:uiUst.FindResource('Link'); $b.HorizontalAlignment = 'Left'; $b.Margin = '-6,0,0,0'; $b.Tag = $x
+            $b.Content = '+ ' + $x.nazwa + '  (' + $x.proces + ')'
+            $b.add_Click({ param($s, $e) [void]$script:uiProg.Add([pscustomobject]@{ nazwa = [string]$s.Tag.nazwa; proces = [string]$s.Tag.proces; uruchom = [string]$s.Tag.uruchom; zamykaj = $true }); $script:uiUst.FindName('Otwarte').Visibility = 'Collapsed'; & $script:odswiezProg })
+            [void]$ot.Children.Add($b)
+        }
+        $ot.Visibility = 'Visible'
+    })
+    $ui.FindName('Info').Text = 'Kopie zmienianych plików trafiają do _kopie_zapasowe. Zmiany trybu gry działają od następnej sesji.'
+    Initialize-UstawieniaV5 $ui
+    try { Convert-TrDrzewo $ui } catch {}   # v11: język – całe okno (strony, opisy, przyciski)
+    return $ui
+}
+# v5: kroki liczbowe (− wartość +) zamiast suwaków – czytelne w ciemnym motywie; wartość w $script:uiKroki[nazwa].v
+function New-Krok($ui, [string]$Nazwa, [double]$Min, [double]$Max, [double]$Krok, [double]$Wart, [string]$Jedn, [switch]$Godzina) {
+    $sp = $ui.FindName('Kr_' + $Nazwa); if (-not $sp) { return }
+    $st = $ui.FindResource('Krok'); $bc = New-Object System.Windows.Media.BrushConverter
+    $minus = New-Object System.Windows.Controls.Button; $minus.Style = $st; $minus.Content = '−'
+    $tb = New-Object System.Windows.Controls.TextBlock; $tb.MinWidth = 70; $tb.TextAlignment = 'Center'; $tb.VerticalAlignment = 'Center'; $tb.FontSize = 13; $tb.FontWeight = 'SemiBold'; $tb.Foreground = [System.Windows.Media.Brushes]::White
+    $plus = New-Object System.Windows.Controls.Button; $plus.Style = $st; $plus.Content = '+'
+    $k = @{ v = [Math]::Max($Min, [Math]::Min($Max, $Wart)); min = $Min; max = $Max; krok = $Krok; u = $Jedn; tb = $tb; g = [bool]$Godzina }
+    $script:uiKroki[$Nazwa] = $k
+    $pokaz = { param($k) $k.tb.Text = $(if ($k.g) { '{0:00}:00' -f [int]$k.v } else { ([string]$k.v).Replace('.', ',') + ' ' + $k.u }) }
+    & $pokaz $k
+    $minus.Tag = $Nazwa; $plus.Tag = $Nazwa
+    $minus.add_Click({ param($s, $e) $k = $script:uiKroki[[string]$s.Tag]; if ($k.g) { $k.v = ($k.v + 23) % 24 } else { $k.v = [Math]::Max($k.min, $k.v - $k.krok) }; $k.tb.Text = $(if ($k.g) { '{0:00}:00' -f [int]$k.v } else { ([string]$k.v).Replace('.', ',') + ' ' + $k.u }) })
+    $plus.add_Click({ param($s, $e) $k = $script:uiKroki[[string]$s.Tag]; if ($k.g) { $k.v = ($k.v + 1) % 24 } else { $k.v = [Math]::Min($k.max, $k.v + $k.krok) }; $k.tb.Text = $(if ($k.g) { '{0:00}:00' -f [int]$k.v } else { ([string]$k.v).Replace('.', ',') + ' ' + $k.u }) })
+    [void]$sp.Children.Add($minus); [void]$sp.Children.Add($tb); [void]$sp.Children.Add($plus)
+}
+$zadanieNazwa = 'COD Godmode - ikona przy zegarze'
+function Test-StartZadanie { try { return [bool](Get-ScheduledTask -TaskName $zadanieNazwa -ErrorAction SilentlyContinue) } catch { return $false } }
+function Set-StartZadanie([bool]$Wl) {   # v5: start ikony przy zegarze z Harmonogramu zadań (od razu po zalogowaniu) zamiast skrótu w Autostarcie
+    if ($Wl) {
+        $a = New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\conhost.exe" -Argument ('--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path $PSScriptRoot 'Zasobnik_COD.ps1') + '" -Autostart') -WorkingDirectory $PSScriptRoot
+        $uz = "$env:USERDOMAIN\$env:USERNAME"
+        $tr = New-ScheduledTaskTrigger -AtLogOn -User $uz
+        $s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew -Priority 6
+        $pr = New-ScheduledTaskPrincipal -UserId $uz -LogonType Interactive -RunLevel Limited
+        Register-ScheduledTask -TaskName $zadanieNazwa -Action $a -Trigger $tr -Settings $s -Principal $pr -Description 'COD Godmode: ikona przy zegarze od razu po zalogowaniu (Ustawienia COD Godmode → Ogólne)' -Force -ErrorAction Stop | Out-Null
+        if (Test-Path $startupLnk) { Remove-Item $startupLnk -Force }   # jeden sposób startu
+        LogZ 'Ustawienia: start z Harmonogramu zadań włączony'
+    } else {
+        if (Test-StartZadanie) { Unregister-ScheduledTask -TaskName $zadanieNazwa -Confirm:$false -ErrorAction Stop; LogZ 'Ustawienia: start z Harmonogramu zadań wyłączony' }
+    }
+}
+function Initialize-UstawieniaV5($ui) {
+    $script:uiKroki = @{}
+    $u = Get-UstawieniaTrybu
+    try { $lg = Get-PanelIkona 64; if ($lg) { $ui.FindName('LogoU').Source = $lg; $ui.FindName('LogoInfo').Source = $lg } } catch {}
+    $wer = ''; try { $wer = [string](Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\COD_Godmode' -ErrorAction Stop).DisplayVersion } catch {}
+    $ui.FindName('Podtytul').Text = 'COD Godmode' + $(if ($wer) { " $wer" } else { '' }) + ' · zmiany trybu gry działają od następnej sesji'
+    $ui.FindName('Wersja').Text = $(if ($wer) { "wersja $wer" } else { 'wersja nieznana' }) + ' · ' + (Get-NazwaKomputera) + ' · Call of Duty'
+    $ui.FindName('InfoTekst').Text = "Folder: $(Split-Path $PSScriptRoot -Parent)`nDane: historia sesji, meczów, benchmarków i wersji w 03_Skrypty_i_narzedzia; raport w 07_Call_of_Duty_MW4.`nAutor: Marcin · skrypty: claude-opus-5-5"
+    $zad = Test-StartZadanie
+    $ui.FindName('Autostart').IsChecked = ((Test-Path $startupLnk) -or $zad)
+    $ui.FindName('StartNatychmiast').IsChecked = $zad
+    $ui.FindName('PodgladIkony').IsChecked = [bool]$u.podgladIkony
+    $tl = [string]$u.panelTlo; $kr = [int]$u.panelKrycie
+    foreach ($k in 'gpu', 'cpu', 'siec', 'system') { $cb = $ui.FindName('Pod_' + $k); if ($cb) { $cb.IsChecked = ($u.podgladSekcje[$k] -ne $false) } }   # v7: Dodatki
+    if ($tl -eq 'przejrzysty') { $ui.FindName('TloPrzejrzyste').IsChecked = $true } elseif ($tl -eq 'akryl') { $ui.FindName('TloAkryl').IsChecked = $true } else { $ui.FindName('TloDelikatne').IsChecked = $true }
+    $ui.FindName('RaportAuto').IsChecked = [bool]$u.raportAuto
+    foreach ($k in @($u.powiadomienia.Keys)) { $cb = $ui.FindName('Pow_' + $k); if ($cb) { $cb.IsChecked = [bool]$u.powiadomienia[$k] } }
+    $ui.FindName('CiszaNocna').IsChecked = [bool]$u.ciszaNocna
+    $ui.FindName('Diagnostyka').IsChecked = [bool]$u.diagnostyka
+    New-Krok $ui 'PanelKoniecSek' 6 60 2 ([int]$u.panelKoniecSek) 's'
+    New-Krok $ui 'ProgPing' 40 250 10 ([int]$u.progPing) 'ms'
+    New-Krok $ui 'ProgTemp' 75 95 1 ([int]$u.progTemp) '°C'
+    New-Krok $ui 'CiszaOd' 0 23 1 ([int]$u.ciszaOd) '' -Godzina
+    New-Krok $ui 'CiszaDo' 0 23 1 ([int]$u.ciszaDo) '' -Godzina
+    New-Krok $ui 'KopieIle' 2 20 1 ([int]$u.kopieIle) ''
+    New-Krok $ui 'PanelPrzezr' 0 90 5 ([int]$u.panelPrzezr) '%'   # v7: przezroczystość szyby
+    # nawigacja
+    $ui.FindName('Nav').add_SelectionChanged({ param($s, $e)
+        $wyb = [string]$s.SelectedItem.Tag
+        foreach ($n in 'Ogolne', 'Gra', 'Pow', 'Prog', 'Dzwiek', 'Diag', 'Dodatki', 'Info') { $pg = $script:uiUst.FindName('Str_' + $n); if ($pg) { $pg.Visibility = $(if ($n -eq $wyb) { 'Visible' } else { 'Collapsed' }) } }
+    })
+    $otw = { param($p) try { if (Test-Path $p) { Start-Process $p } } catch {} }
+    $ui.FindName('OtworzDiag').add_Click({ $p = Join-Path $PSScriptRoot 'diagnostyka_COD.log'; if (-not (Test-Path $p)) { [IO.File]::WriteAllText($p, '', (New-Object System.Text.UTF8Encoding($true))) }; Start-Process notepad.exe -ArgumentList ('"' + $p + '"') })
+    $ui.FindName('OtworzLog').add_Click({ Start-Process notepad.exe -ArgumentList ('"' + (Join-Path $PSScriptRoot 'Graj_COD.log') + '"') })
+    $ui.FindName('OtworzLogZ').add_Click({ Start-Process notepad.exe -ArgumentList ('"' + (Join-Path $PSScriptRoot 'Zasobnik_COD.log') + '"') })
+    $ui.FindName('OtworzKopie').add_Click({ Start-Process explorer.exe -ArgumentList ('"' + (Join-Path $PSScriptRoot '_kopie_zapasowe') + '"') })
+    $ui.FindName('OtworzFolder').add_Click({ Start-Process explorer.exe -ArgumentList ('"' + (Split-Path $PSScriptRoot -Parent) + '"') })
+    $ui.FindName('OtworzRaport').add_Click({ try { if (Test-Path $raportPath) { Start-Process $raportPath } else { Start-Raport -Otworz } } catch {} })   # od razu, także przy otwartym oknie
+    $ui.FindName('OtworzRepo').add_Click({ Start-Process 'https://github.com/kuchar511-commits/cod-godmode' })
+    $ui.FindName('ZglosProblem').add_Click({ Open-ZgloszenieProblemu })   # v13
+    $ui.FindName('TestPow').add_Click({ Show-Balon 'COD Godmode – test' 'Tak wyglądają powiadomienia COD Godmode – z przyciskami i przypomnieniem.' 'info' '' 'test' })
+    # v9: aktualizacje (O programie)
+    $ui.FindName('AktAuto').IsChecked = ($u.aktualizacjeAuto -ne $false)
+    $jz = [string]$u.jezyk; if ($jz -eq 'pl') { $ui.FindName('JezykPl').IsChecked = $true } elseif ($jz -eq 'en') { $ui.FindName('JezykEn').IsChecked = $true } else { $ui.FindName('JezykAuto').IsChecked = $true }   # v11
+    $pl = [string]$u.platforma; $ui.FindName($(switch ($pl) { 'steam' { 'PlatSteam' } 'battlenet' { 'PlatBnet' } 'xbox' { 'PlatXbox' } default { 'PlatAuto' } })).IsChecked = $true   # v12
+    try { $ui.FindName('PlatOpis').Text = Get-OpisPlatformy } catch {}
+    Update-UstAkt $ui
+    $ui.FindName('AktCoNowego').add_Click({ try { if ($script:akt.info -and $script:akt.info.url) { Start-Process ([string]$script:akt.info.url) } } catch {} })
+    $ui.FindName('AktZainstaluj').add_Click({ param($s, $e) [void](Save-UstawieniaZOkna $script:uiUst); $script:akcjaPoUst = 'aktualizuj'; [System.Windows.Window]::GetWindow($s).Close() })
+    $ui.FindName('AktSprawdz').add_Click({
+        $script:akt.reczne = $true; $script:akt.cicho = $true
+        if (Start-AktZadanie 'sprawdz') {
+            Update-UstAkt $script:uiUst
+            $script:tAktUi = New-Object System.Windows.Threading.DispatcherTimer; $script:tAktUi.Interval = [TimeSpan]::FromMilliseconds(400)
+            $script:tAktUi.add_Tick({ if ($script:akt.bg -and -not $script:akt.bg.h.IsCompleted) { return }; $script:tAktUi.Stop(); [void](Receive-AktZadanie); if ($script:uiUst) { Update-UstAkt $script:uiUst } })
+            $script:tAktUi.Start()
+        } else { $script:akt.reczne = $false; $script:akt.cicho = $false; Update-UstAkt $script:uiUst }
+    })
+}
+function Save-UstawieniaZOkna($ui) {
+    $zm = @()
+    # v5: start z Windows – skrót w Autostarcie albo zadanie w Harmonogramie (od razu po zalogowaniu)
+    try {
+        $a = [bool]$ui.FindName('Autostart').IsChecked; $n = $a -and [bool]$ui.FindName('StartNatychmiast').IsChecked
+        $byloA = ((Test-Path $startupLnk) -or (Test-StartZadanie)); $byloN = Test-StartZadanie
+        if ($a -ne $byloA -or $n -ne $byloN) {
+            if (-not $a) { Set-StartZadanie $false; if (Test-Path $startupLnk) { Set-Autostart $false } }
+            elseif ($n) { try { Set-StartZadanie $true } catch { LogZ ('Ustawienia (Harmonogram zadań): ' + $_.Exception.Message); if (-not (Test-Path $startupLnk)) { Set-Autostart $true }; $script:uiBlad = 'Harmonogram zadań odmówił – zostaje skrót w Autostarcie.' } }
+            else { Set-StartZadanie $false; if (-not (Test-Path $startupLnk)) { Set-Autostart $true } }
+            $zm += 'start z Windows'
+        }
+    } catch { LogZ ('Ustawienia (autostart): ' + $_.Exception.Message) }
+    try {
+        $u = Get-UstawieniaTrybu; $przed = ($u | ConvertTo-Json -Depth 4 -Compress)
+        $w = [bool]$ui.FindName('Wentylatory').IsChecked; if ($w -ne [bool]$u.wentylatoryMax) { $u.wentylatoryMax = $w; $zm += 'wentylatory' }
+        $u.podgladIkony = [bool]$ui.FindName('PodgladIkony').IsChecked
+        if ($ui.FindName('TloPrzejrzyste').IsChecked) { $u.panelTlo = 'przejrzysty' } elseif ($ui.FindName('TloAkryl').IsChecked) { $u.panelTlo = 'akryl' } else { $u.panelTlo = 'szklo' }   # v7: przezroczystość w %, nie „mocniej / delikatnie”
+        $psk = [ordered]@{}; foreach ($k in 'gpu', 'cpu', 'siec', 'system') { $cb = $ui.FindName('Pod_' + $k); $psk[$k] = [bool]($cb -and $cb.IsChecked) }; $u.podgladSekcje = $psk
+        $u.raportAuto = [bool]$ui.FindName('RaportAuto').IsChecked
+        foreach ($k in @($u.powiadomienia.Keys)) { $cb = $ui.FindName('Pow_' + $k); if ($cb) { $u.powiadomienia[$k] = [bool]$cb.IsChecked } }
+        $u.ciszaNocna = [bool]$ui.FindName('CiszaNocna').IsChecked; $u.diagnostyka = [bool]$ui.FindName('Diagnostyka').IsChecked
+        $u.aktualizacjeAuto = [bool]$ui.FindName('AktAuto').IsChecked; $script:aktAuto = [bool]$u.aktualizacjeAuto   # v9
+        $u.jezyk = $(if ($ui.FindName('JezykPl').IsChecked) { 'pl' } elseif ($ui.FindName('JezykEn').IsChecked) { 'en' } else { 'auto' })   # v11
+        $plN = $(if ($ui.FindName('PlatSteam').IsChecked) { 'steam' } elseif ($ui.FindName('PlatBnet').IsChecked) { 'battlenet' } elseif ($ui.FindName('PlatXbox').IsChecked) { 'xbox' } else { 'auto' })   # v12
+        if ($plN -ne [string]$u.platforma) { $u.platforma = $plN; $script:platZm = $true }
+        foreach ($k in 'PanelKoniecSek', 'ProgPing', 'ProgTemp', 'CiszaOd', 'CiszaDo', 'KopieIle', 'PanelPrzezr') { if ($script:uiKroki[$k]) { $u[$k.Substring(0, 1).ToLower() + $k.Substring(1)] = [int]$script:uiKroki[$k].v } }
+        if (($u | ConvertTo-Json -Depth 4 -Compress) -ne $przed) {
+            if (Test-Path $ustawieniaPath) { Copy-KopiaUstawien $ustawieniaPath }
+            Save-UstawieniaTrybu $u; if (-not ($zm -contains 'wentylatory')) { $zm += 'ogólne' }
+            # od razu w programie przy zegarze: podgląd i tło paneli
+            $script:CodPodgladWl = [bool]$u.podgladIkony; if ($script:CodPodgladWl) { try { $tray.Text = '' } catch {} } else { try { Update-Ikona } catch {} }
+            $script:PanelTlo.tryb = [string]$u.panelTlo; try { $script:PanelTlo.alfa = Get-PanelAlfaZPrzezr $u.panelPrzezr } catch {}   # v7
+            try { foreach ($k in @($u.podgladSekcje.Keys)) { $script:PodgladSekcje[$k] = [bool]$u.podgladSekcje[$k] } } catch {}
+            try { Reset-JezykApp; Convert-TrMenu $menu.Items; Update-MenuAkt; Update-Ikona } catch {}   # v11: język od razu (menu, dymek; panele przy następnym otwarciu)
+            if ($script:platZm) { $script:platZm = $false; try { Reset-CodPlatforma; $script:codExe = Get-CodExe; LogZ ('Platforma gry: ' + $plN + ' → ' + (Get-NazwaPlatformy)); $script:naprawSpr = (Get-Date).AddSeconds(2) } catch {} }   # v12: nowe sprawdzenie gotowości
+        }
+    } catch { LogZ ('Ustawienia (tryb gry): ' + $_.Exception.Message) }
+    try {
+        $stare = @(Get-ProgramyKonfig | ForEach-Object { "$($_.proces)|$([bool]$_.zamykaj)" }) -join ';'
+        $nowe = @($script:uiProg | ForEach-Object { "$($_.proces)|$([bool]$_.zamykaj)" }) -join ';'
+        if ($stare -ne $nowe) {
+            Copy-KopiaUstawien $programyPath
+            $o = [ordered]@{ opis = 'Programy zamykane na czas gry i przywracane po grze. Zmieniaj w Ustawieniach COD Godmode (ikona przy zegarze). Nie dodawaj tu SteelSeries (słuchawki), Steam ani Claude.'
+                             programy = @($script:uiProg | ForEach-Object { [ordered]@{ nazwa = $_.nazwa; proces = $_.proces; uruchom = $_.uruchom; zamykaj = [bool]$_.zamykaj } }) }
+            [IO.File]::WriteAllText($programyPath, ($o | ConvertTo-Json -Depth 4), (New-Object System.Text.UTF8Encoding($true))); $zm += 'programy'
+        }
+    } catch { LogZ ('Ustawienia (programy): ' + $_.Exception.Message) }
+    try {
+        $wp = Join-Path $PSScriptRoot 'COD_wzorzec.json'
+        if (Test-Path $wp) {
+            $raw = [IO.File]::ReadAllBytes($wp); $bom = ($raw.Length -ge 3 -and $raw[0] -eq 0xEF -and $raw[1] -eq 0xBB -and $raw[2] -eq 0xBF)
+            $wz = [IO.File]::ReadAllText($wp) | ConvertFrom-Json
+            $sel = @($ui.FindName('Audio').Children | Where-Object { $_.IsChecked }) | Select-Object -First 1
+            $nowyA = if ($sel) { [string]$sel.Tag } else { '' }; $mik = [bool]$ui.FindName('Mikrofon').IsChecked
+            $staryA = if ($wz.audio) { [string]$wz.audio.urzadzenie } else { '' }; $staryM = [bool]($wz.audio -and $wz.audio.domyslnyMikrofonWindows)
+            if ($nowyA -ne $staryA -or ($nowyA -and $mik -ne $staryM)) {
+                Copy-KopiaUstawien $wp
+                if ($nowyA) {
+                    $aud = [pscustomobject]@{ urzadzenie = $nowyA; domyslnyMikrofonWindows = $mik }
+                    if ($wz.PSObject.Properties['audio']) { $wz.audio = $aud } else { $wz | Add-Member -NotePropertyName audio -NotePropertyValue $aud }
+                } elseif ($wz.PSObject.Properties['audio']) { $wz.PSObject.Properties.Remove('audio') }
+                [IO.File]::WriteAllText($wp, ($wz | ConvertTo-Json -Depth 6), (New-Object System.Text.UTF8Encoding($bom))); $zm += 'dźwięk'
+            }
+        }
+    } catch { LogZ ('Ustawienia (dźwięk): ' + $_.Exception.Message) }
+    LogZ ('Ustawienia: zapisane' + $(if ($zm.Count) { ' – ' + ($zm -join ', ') } else { ' (bez zmian)' }))
+    return $zm
+}
+function Show-Ustawienia {
+    try {
+        $me = [System.Diagnostics.Process]::GetCurrentProcess(); try { $me.PriorityClass = 'Normal' } catch {}
+        $ui = New-UstawieniaUI
+        if ($script:ustStrona) { try { foreach ($it in $ui.FindName('Nav').Items) { if ([string]$it.Tag -eq $script:ustStrona) { $it.IsSelected = $true } } } catch {}; $script:ustStrona = $null }   # v9: z powiadomienia → O programie
+        $script:akcjaPoUst = $null
+        $win = New-Object System.Windows.Window
+        $win.Title = (Tr 'Ustawienia') + ' · COD Godmode'; $win.Content = $ui; $win.SizeToContent = 'WidthAndHeight'; $win.ResizeMode = 'NoResize'
+        $win.WindowStartupLocation = 'CenterScreen'; $win.Background = (New-Object System.Windows.Media.BrushConverter).ConvertFrom('#202020')
+        $wi = $null; try { $wi = Get-PanelIkona 64 } catch {}   # v3: złoty pocisk
+        if ($wi) { $win.Icon = $wi } elseif (Test-Path $ikonaApp) { try { $win.Icon = [System.Windows.Media.Imaging.BitmapFrame]::Create((New-Object Uri $ikonaApp)) } catch {} }
+        $win.add_SourceInitialized({
+            $hw = (New-Object System.Windows.Interop.WindowInteropHelper($win)).Handle
+            try { [ZasobnikNat]::CiemnyPasek($hw) } catch {}
+            try {   # v7: okno Ustawień jak panele – mrożona szyba (rozmyta tapeta, ciemniejszy ton dla czytelności tekstu)
+                if ($script:PanelTlo.tryb -ne 'akryl' -and (Initialize-PanelDwm)) {
+                    $c = [System.Windows.Media.ColorConverter]::ConvertFromString('#141416'); $a = [Math]::Min(230, [int]$script:PanelTlo.alfa + 120)
+                    ([System.Windows.Interop.HwndSource]::FromHwnd($hw)).CompositionTarget.BackgroundColor = [System.Windows.Media.Colors]::Transparent
+                    if ([PanelDwm]::Szklo($hw, [BitConverter]::ToInt32([byte[]]@($c.R, $c.G, $c.B, [byte]$a), 0)) -ne 0) { $win.Background = [System.Windows.Media.Brushes]::Transparent; $ui.Background = [System.Windows.Media.Brushes]::Transparent }
+                }
+            } catch {}
+        })
+        $ui.FindName('Anuluj').add_Click({ $win.Close() })
+        $script:uiBlad = $null
+        $ui.FindName('Zapisz').add_Click({ $zm = Save-UstawieniaZOkna $ui; $win.Close(); if ($script:uiBlad) { Show-Balon 'Ustawienia' $script:uiBlad 'warn' } elseif (@($zm).Count) { Show-Balon 'Ustawienia zapisane' ('Zmienione: ' + ($zm -join ', ') + '. Tryb gry: od następnej sesji.') 'info' } })
+        [void]$win.ShowDialog()
+        try { if ($script:tAktUi) { $script:tAktUi.Stop(); $script:tAktUi = $null } } catch {}   # v9: sprawdzenie dokończy zegar główny
+        try { $me.PriorityClass = 'BelowNormal' } catch {}
+        # v8.1: po zamknięciu okna zwalniamy całe drzewo Ustawień (odwołania w zmiennych skryptu trzymały je do restartu: ok. +100 MB)
+        try { $win.Content = $null } catch {}
+        $script:uiUst = $null; $script:uiKroki = @{}; $script:uiProg = $null; $ui = $null; $win = $null
+        try { [System.Runtime.GCSettings]::LargeObjectHeapCompactionMode = 'CompactOnce' } catch {}
+        Clear-Pamiec
+        if ($script:akcjaPoUst) { $x = $script:akcjaPoUst; $script:akcjaPoUst = $null; Set-Akcja $x }   # v9: Zainstaluj z O programie
+    } catch { LogZ ('Ustawienia: ' + $_.Exception.Message); Show-Balon 'Ustawienia' ('Nie udało się otworzyć okna – ' + $_.Exception.Message) 'warn' }
+}
+
+# =====================================================================================================
+# Tryb gry: start przyciskiem i dołączanie do gry uruchomionej bez trybu gry
+# =====================================================================================================
+function Test-SesjaAktywna {
+    if (-not (Test-Path $stanPath)) { return $false }
+    try {
+        $s = [IO.File]::ReadAllText($stanPath) | ConvertFrom-Json
+        if ($script:sesjaPid -ne [int]$s.pid) {
+            $pp = Get-CimInstance Win32_Process -Filter "ProcessId=$([int]$s.pid)" -ErrorAction SilentlyContinue
+            $script:sesjaPid = [int]$s.pid; $script:sesjaPidOk = [bool]($pp -and [string]$pp.CommandLine -match 'Graj_COD\.ps1')
+        } elseif ($script:sesjaPidOk -and -not (Get-Process -Id $script:sesjaPid -ErrorAction SilentlyContinue)) { $script:sesjaPidOk = $false }
+        return $script:sesjaPidOk
+    } catch { return $false }
+}
+$script:sesjaPid = 0; $script:sesjaPidOk = $false; $script:grajStart = [datetime]::MinValue
+function Start-Graj([switch]$Dolacz) {
+    if (Test-SesjaAktywna) { Show-Balon 'COD Godmode już działa' 'Sesja trwa – panel na żywo pod ikoną trybu gry.' 'info'; return }
+    if (((Get-Date) - $script:grajStart).TotalSeconds -lt 60) { return }   # podwójne kliknięcie – tryb gry dopiero startuje
+    if ($TestDolacz) { LogZ ('TEST: uruchomiłbym tryb gry' + $(if ($Dolacz) { ' -Dolacz' } else { '' })); $script:grajStart = Get-Date; return }
+    try { [void][ZasobnikNat]::AllowSetForegroundWindow(-1) } catch {}   # gra po starcie ze Steama musi dostać fokus (inaczej okno bez ramki)
+    $a = @('--headless', 'powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $grajPath + '"')); if ($Dolacz) { $a += '-Dolacz' }
+    Start-Process "$env:SystemRoot\System32\conhost.exe" -ArgumentList $a -WorkingDirectory $PSScriptRoot -WindowStyle Hidden
+    $script:grajStart = Get-Date
+    LogZ $(if ($Dolacz) { 'Dołączenie: gra uruchomiona bez trybu gry – włączam tryb gry (Graj_COD.ps1 -Dolacz)' } else { 'Graj: uruchamiam tryb gry (Graj_COD.ps1)' })
+}
+$script:znane = @{}; $script:kand = @{}; $script:sesja = $false; $script:graDziala = $false; $script:koniecSesji = $null
+function Update-StanGry {
+    $sesjaTeraz = Test-SesjaAktywna
+    $p = @(Get-ProcesyGry)   # tylko nazwa, Id i okno – bez otwierania procesu gry
+    $script:graDziala = [bool]$p.Count
+    if ($sesjaTeraz -or ((Get-Date) - $script:grajStart).TotalSeconds -lt 120) {   # sesja albo tryb gry właśnie startuje – jego gra, nie dołączamy
+        foreach ($x in $p) { $script:znane[[int]$x.Id] = $true }; $script:kand.Clear()
+    } else {
+        foreach ($x in $p) {
+            $id = [int]$x.Id; if ($script:znane.ContainsKey($id)) { continue }
+            if ($x.MainWindowHandle -eq [IntPtr]::Zero) { [void]$script:kand.Remove($id); continue }   # proces bez okna (np. po awarii) – nie gra
+            $script:kand[$id] = 1 + [int]$script:kand[$id]
+            if ($script:kand[$id] -ge 3) {   # okno gry przez ok. 10 s
+                foreach ($y in $p) { $script:znane[[int]$y.Id] = $true }; $script:kand.Clear()
+                Start-Graj -Dolacz; break
+            }
+        }
+        foreach ($k in @($script:kand.Keys)) { if (-not @($p | Where-Object { [int]$_.Id -eq $k }).Count) { [void]$script:kand.Remove($k) } }
+    }
+    if ($sesjaTeraz -and -not $script:sesja) {
+        $script:sesja = $true; $tray.Visible = $false
+        try { [System.Diagnostics.Process]::GetCurrentProcess().PriorityClass = 'Idle' } catch {}
+        LogZ 'Sesja trybu gry – ikonę przy zegarze pokazuje teraz tryb gry'
+    } elseif (-not $sesjaTeraz -and $script:sesja) {
+        $script:sesja = $false; $script:koniecSesji = Get-Date; $tray.Visible = $true
+        try { [System.Diagnostics.Process]::GetCurrentProcess().PriorityClass = 'BelowNormal' } catch {}
+        $script:ostSpr = (Get-Date).AddMinutes(-18)   # świeża gotowość ok. 2 min po sesji (ostatni wynik)
+        LogZ 'Sesja zakończona – ikona COD Godmode wraca'
+    }
+}
+function Test-RaportGotowy {
+    if (-not $script:koniecSesji) { return }
+    if (((Get-Date) - $script:koniecSesji).TotalMinutes -gt 6) { $script:koniecSesji = $null; return }
+    try {
+        if ((Test-Path $raportPath) -and (Get-Item $raportPath).LastWriteTime -gt $script:koniecSesji.AddSeconds(-5)) {
+            $script:koniecSesji = $null
+            $wlR = 'ok'; try { $wlR = Test-PowiadomienieWl 'raport' 'info' } catch {}
+            if ($wlR -eq 'ok') { Show-Balon 'Raport sesji gotowy' 'Kliknij, aby otworzyć raport ostatniej sesji.' 'info' 'raport' 'raport' }   # v5: Ustawienia → Powiadomienia
+        }
+    } catch {}
+}
+# v3: podsumowanie tygodnia – niedziela od 21:00 (bieżący tydzień) albo pierwsze uruchomienie po niedzieli (poprzedni tydzień); raz na tydzień
+function Test-Tydzien {
+    if ($script:sesja -or $script:graDziala) { return }
+    $teraz = Get-Date; $pon = $teraz.Date.AddDays(-((([int]$teraz.DayOfWeek) + 6) % 7))
+    $cel = if ($teraz.DayOfWeek -eq [DayOfWeek]::Sunday -and $teraz.Hour -ge 21) { $pon } else { $pon.AddDays(-7) }
+    $klucz = 'tydz:' + $cel.ToString('yyyy-MM-dd')
+    if ($script:pamiec.powiadomione.ContainsKey($klucz)) { return }
+    if (-not @($script:pamiec.powiadomione.Keys | Where-Object { $_ -like 'tydz:*' }).Count -and $cel -lt $pon) {   # pierwsze uruchomienie funkcji – bez zaległego tygodnia
+        $script:pamiec.powiadomione[$klucz] = (Get-Date).ToString('s'); Save-Pamiec; return
+    }
+    $f = $null; try { $f = Format-PodsumowanieTygodnia (Get-PodsumowanieTygodnia $cel) } catch { LogZ ('Tydzień: ' + $_.Exception.Message) }
+    if (-not $f) { $script:pamiec.powiadomione[$klucz] = (Get-Date).ToString('s'); Save-Pamiec; return }   # tydzień bez gry – bez powiadomienia
+    Send-Raz $klucz $f.tytul $f.tekst 'info' 'raport'
+}
+# v5: podgląd po najechaniu – sprzęt na żywo (GPU, CPU, RAM, ping) + system z ostatniego sprawdzenia gotowości
+function Get-PodgladZasobnika {
+    $g = $script:got; $st = 'off'; $stT = 'Sprawdzam'
+    if ($g) {
+        $s = Get-StanGotowosci; $nU = @(Get-UwagiGotowosci).Count
+        $st = switch ($s) { 'brak' { 'crit' } 'uwaga' { 'warn' } default { 'ok' } }
+        $stT = switch ($s) { 'brak' { 'Brak łącza' } 'uwaga' { Get-PowodTekst } default { 'Gotowy' } }   # v6: powód
+    }
+    $sek = @(Get-CodPodgladSprzet)
+    $w = @()
+    if ($g -and $g.legionTryb) { $w += @{ l = 'Legion'; v = $(switch ($g.legionTryb) { 'godmode' { 'tryb własny' } 'performance' { 'wydajność' } 'balance' { 'zrównoważony' } 'quiet' { 'cichy' } default { [string]$g.legionTryb } }); u = $(if ($g.moc) { "· $($g.moc) W" } else { '' }); st = $(if ($g.legionTryb -ne 'godmode') { 'warn' } else { 'ok' }) } }
+    $ps = [System.Windows.Forms.SystemInformation]::PowerStatus
+    $w += @{ l = 'Zasilanie'; v = $(if ($ps.PowerLineStatus -eq 'Online') { 'zasilacz' } else { 'bateria ' + [int]($ps.BatteryLifePercent * 100) + '%' }); u = ''; st = $(if ($ps.PowerLineStatus -eq 'Online') { 'ok' } else { 'warn' }) }
+    if ($g -and $g.kps -and $g.kps.sterownik) { $w += @{ l = 'Sterownik'; v = [string]$g.kps.sterownik; u = 'NVIDIA'; st = 'ok' } }
+    if ($g -and $g.ostatnia -and $null -ne $g.ostatnia.lim) { $w += @{ l = 'Ostatnia sesja'; v = "$([int]$g.ostatnia.lim)%"; u = ('na ' + (Get-EtykietaCelu)); st = 'ok'; p = [double]$g.ostatnia.lim / 100 }; if ($null -ne $g.ostatnia.lat) { $w += @{ l = 'Opóźnienie PC'; v = (Format-Ms $g.ostatnia.lat); u = 'ms'; st = 'ok' } } }
+    $sek += @{ n = 'System'; w = $w }
+    return @{ tytul = 'COD Godmode'; stan = $st; stanTekst = $stT; sekcje = $sek; stopka = 'Klik: gotowość do gry · prawy przycisk: menu' }
+}
+function Invoke-Akcja([string]$A) {
+    switch ($A) {
+        'panel' { Show-Gotowosc }
+        'graj' { Start-Graj }
+        'raport' { try { [void][ZasobnikNat]::AllowSetForegroundWindow(-1) } catch {}; try { if ((Test-Path $raportPath) -and -not $script:sesja) { Start-Process $raportPath } else { Start-Raport -Otworz } } catch {} }
+        'dziennik' { try { Start-Process notepad.exe -ArgumentList ('"' + (Join-Path $PSScriptRoot 'Graj_COD.log') + '"') } catch {} }
+        'ustawienia' { Show-Ustawienia }
+        'aktualizacje' { $script:akt.reczne = $true; if (-not (Start-AktZadanie 'sprawdz')) { $script:akt.reczne = $false; Show-Balon 'Aktualizacje COD Godmode' ('Nie mogę sprawdzić: ' + $script:akt.blad) 'warn' '' 'programblad' } }   # v9
+        'aktualizuj' { Start-AktInstalacja }
+        'aktualizuj-wymus' { Start-AktInstalacja -Wymus }   # test: ta sama wersja jeszcze raz (Zasobnik_COD.ps1 -Aktualizuj -Wymus)
+        'aktinfo' { $script:ustStrona = 'Info'; Show-Ustawienia }
+        'zglos' { Open-ZgloszenieProblemu }   # v13
+        'zamknij' { $script:koniec = $true; LogZ 'Zamknięty z menu (wróci przy następnym starcie Windows)' }
+    }
+}
+
+# =====================================================================================================
+# Podgląd (bez ikony i bez pętli): panel gotowości i okno ustawień do PNG
+# =====================================================================================================
+if ($TestPanel) {
+    if (-not $TestOut) { $TestOut = Join-Path $env:TEMP 'cod_godmode_test' }
+    New-Item -ItemType Directory -Force -Path $TestOut | Out-Null
+    $wyn = @()
+    try { $sw = [Diagnostics.Stopwatch]::StartNew(); $script:got = & $skryptTla $PSScriptRoot; $wyn += "sprawdzenie: $($sw.ElapsedMilliseconds) ms" } catch { $wyn += 'sprawdzenie: ' + $_.Exception.Message }
+    try { $wyn += 'uwagi: ' + ((Get-UwagiGotowosci) -join ' | ') + ' · stan: ' + (Get-StanGotowosci) } catch {}
+    try { Show-CodPanel -Model (Get-PanelGotowoscModel) -Przyciski (Get-PrzyciskiGotowosci) -RenderTo (Join-Path $TestOut 'panel_gotowosc.png'); $wyn += 'panel: OK' }
+    catch { $wyn += 'panel: ' + $_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber }
+    try {   # v6: podgląd uwag z przyciskami naprawy (przykładowe uwagi – bez wykonywania akcji)
+        $mU = Get-PanelGotowoscModel; $przyk = @('Legion Toolkit nie jest w trybie własnym – ustaw Tryb własny', 'Windows czeka na restart po aktualizacji', 'po zmianie (sterownik NVIDIA 621.40) zrób benchmark w grze przed pierwszym meczem')
+        $mU.uwagi = @($przyk | ForEach-Object { $n = Get-NaprawaUwagi $_; @{ t = $_.Substring(0, 1).ToUpper() + $_.Substring(1); st = 'warn'; b = $n.b; a = $n.a; opis = $n.opis } }) + @(@{ t = 'Ustawienia gry: 2 różnice z wzorcem – Graj poprawi przy starcie'; st = 'info'; b = 'Popraw teraz'; a = {} })
+        $mU.stan = 'warn'; $mU.stanTekst = (Get-PowodUwagi $przyk[0]) + ' +2'; $mU.hero = '3 uwagi'; $mU.heroOpis = 'napraw jednym kliknięciem'; $mU.heroOpisStan = 'warn'
+        Show-CodPanel -Model $mU -Przyciski (Get-PrzyciskiGotowosci) -RenderTo (Join-Path $TestOut 'panel_gotowosc_uwagi.png'); $wyn += 'panel z uwagami: OK'
+    } catch { $wyn += 'panel: ' + $_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber }
+    try {   # v9: aktualizacje – sprawdzenie GitHuba (bez pobierania i instalacji; stan i skrót tylko w folderze testu)
+        $aktPath = Join-Path $TestOut 'aktualizacja.json'; $aktLnk = Join-Path $TestOut 'Zainstaluj_test.lnk'
+        if ($true) {   # v10: test bez GitHub CLI (samo HTTPS – jak u każdego użytkownika)
+            $sw = [Diagnostics.Stopwatch]::StartNew(); $wA = & $skryptAkt $null $repoGitHub 'sprawdz' '' '' '' 0 ''
+            if ($wA.blad) { $wyn += 'aktualizacje: ' + $wA.blad } else {
+                $script:akt.ost = Get-Date; $script:akt.cicho = $true; Complete-AktSprawdzenie $wA
+                $wyn += ('aktualizacje: {0} ms · {7} · najnowsza {1} · zainstalowana {2} · nowsza: {3} · {4} B · {5} · plik: {8} · opis: {6}' -f $sw.ElapsedMilliseconds, $wA.wersja, (Get-WersjaZainstalowana), [bool]$script:akt.nowa, $wA.rozmiar, $(if ($wA.digest -match '^sha256:') { 'SHA-256 z GitHuba' } else { 'BRAK SUMY' }), (Get-AktOpisKrotki 90), $wA.zrodlo, $(if ($wA.pobierz) { 'adres OK' } else { 'BRAK' }))
+                $script:akt.nowa = '9.9.9'; $sk = Set-AktSkrot; $wyn += 'aktualizacje: przyciski powiadomienia (test 9.9.9): ' + ((@(Get-PrzyciskiToastu 'program') | ForEach-Object { if ($_.drzemka) { 'Przypomnij później' } else { $_.t } }) -join ', ') + ' · skrót: ' + $sk + ' · ' + (Get-AktStanTekst).t
+                $aktFlaga = Join-Path $TestOut 'aktualizuj.flag'; [IO.File]::WriteAllText($aktFlaga, 'wymus'); $script:akcja = $null; Receive-AktFlaga   # v9.1: sygnał z przycisku → akcja (bez wykonania)
+                $wyn += 'aktualizacje: sygnał przycisku → akcja „' + $script:akcja + '”, plik usunięty: ' + (-not (Test-Path $aktFlaga)); $script:akcja = $null; try { $script:tAkcja.Stop() } catch {}
+            }
+        }
+    } catch { $wyn += 'aktualizacje: ' + $_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber }
+    try {   # v13: zgłoszenie problemu – diagnostyka i adres formularza (bez otwierania przeglądarki)
+        $dz = Get-DiagnostykaZgloszenia; $uz = Get-AdresZgloszenia $dz
+        [IO.File]::WriteAllText((Join-Path $TestOut 'zgloszenie.txt'), ($dz + "`n`n" + $uz), (New-Object System.Text.UTF8Encoding($true)))
+        $wyn += ('zgłoszenie: {0} wierszy diagnostyki · adres {1} znaków · {2}' -f @($dz -split "`n").Count, $uz.Length, $(if ($uz -match '&diag=') { 'z diagnostyką' } else { 'bez diagnostyki (za długi adres)' }))
+        if ($env:USERNAME -and $env:USERNAME.Length -ge 3 -and $dz -match [regex]::Escape($env:USERNAME)) { $wyn += 'zgłoszenie: UWAGA – nazwa użytkownika w diagnostyce' }
+    } catch { $wyn += 'zgłoszenie: ' + $_.Exception.Message }
+    try {   # v13: uwaga o benchmarku znika po nowym benchmarku (stan sprzed benchmarku udawany, potem przywrócony)
+        if ($script:got) {
+            $czasB = $script:got.czas; $benchB = $script:got.bench
+            $script:got.bench = [pscustomobject]@{ po = $null; dni = 1; zmiana = [pscustomobject]@{ sk = 'gra'; w = 'test' } }; $script:got.czas = (Get-Date).AddDays(-60); $script:benchSpr = $null
+            $przed = [bool](@(Get-UwagiGotowosci | Where-Object { $_ -like '*zrób benchmark*' }).Count)
+            $ok = Update-BenchGotowosci
+            $wyn += ('benchmark: uwaga przed {0} · odświeżenie {1} · benchmark po zmianie {2} · uwaga po {3}' -f $przed, $ok, $(if ($script:got.bench -and $script:got.bench.po) { $script:got.bench.po.t.ToString('dd.MM HH:mm') } else { 'brak' }), [bool](@(Get-UwagiGotowosci | Where-Object { $_ -like '*zrób benchmark*' }).Count))
+            $script:got.czas = $czasB; $script:got.bench = $benchB; $script:benchSpr = $null
+        }
+    } catch { $wyn += 'benchmark: ' + $_.Exception.Message }
+    try {   # v5: każda strona Ustawień do osobnego PNG
+        $ui = New-UstawieniaUI
+        foreach ($str in 'Ogolne', 'Gra', 'Pow', 'Prog', 'Dzwiek', 'Diag', 'Dodatki', 'Info') {
+            foreach ($n in 'Ogolne', 'Gra', 'Pow', 'Prog', 'Dzwiek', 'Diag', 'Dodatki', 'Info') { $ui.FindName('Str_' + $n).Visibility = $(if ($n -eq $str) { 'Visible' } else { 'Collapsed' }) }
+            foreach ($it in $ui.FindName('Nav').Items) { $it.IsSelected = ([string]$it.Tag -eq $str) }
+            $ui.Measure([System.Windows.Size]::new([double]::PositiveInfinity, [double]::PositiveInfinity)); $ui.Arrange([System.Windows.Rect]::new($ui.DesiredSize)); $ui.UpdateLayout()
+            $rtb = New-Object System.Windows.Media.Imaging.RenderTargetBitmap([int]($ui.ActualWidth * 2), [int]($ui.ActualHeight * 2), 192, 192, [System.Windows.Media.PixelFormats]::Pbgra32); $rtb.Render($ui)
+            $enc = New-Object System.Windows.Media.Imaging.PngBitmapEncoder; $enc.Frames.Add([System.Windows.Media.Imaging.BitmapFrame]::Create($rtb))
+            $fs = [IO.File]::Create((Join-Path $TestOut ('ustawienia_' + $str + '.png'))); $enc.Save($fs); $fs.Close()
+        }
+        $wyn += 'ustawienia: OK (8 stron)'
+        $mA = [System.Diagnostics.Process]::GetCurrentProcess().PrivateMemorySize64   # v8.1: pamięć zwolniona po zamknięciu Ustawień
+        $script:uiUst = $null; $script:uiKroki = @{}; $script:uiProg = $null; $ui = $null; try { [System.Runtime.GCSettings]::LargeObjectHeapCompactionMode = 'CompactOnce' } catch {}; Clear-Pamiec
+        $wyn += ('ustawienia: pamięć po zamknięciu {0:N0} → {1:N0} MB' -f ($mA / 1MB), ([System.Diagnostics.Process]::GetCurrentProcess().PrivateMemorySize64 / 1MB))
+    } catch { $wyn += 'ustawienia: ' + $_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber }
+    try { $script:CodPodgladModel = { Get-PodgladZasobnika }; [void](Initialize-PodgladNat); [CodGm.Podglad]::StartPing($null); [void](Get-PodgladZasobnika); Start-Sleep -Milliseconds 1200; Show-CodPodglad -RenderTo (Join-Path $TestOut 'podglad.png'); $wyn += 'podgląd: OK'
+          $sw = [Diagnostics.Stopwatch]::StartNew(); $c0 = [System.Diagnostics.Process]::GetCurrentProcess().TotalProcessorTime   # v6: koszt odświeżenia podglądu (co 1 s przy najechaniu)
+          for ($i = 0; $i -lt 10; $i++) { $mP = & $script:CodPodgladModel; $tr = New-CodPodgladTresc $mP; $tr.Measure([System.Windows.Size]::new(272, [double]::PositiveInfinity)) }
+          $c1 = [System.Diagnostics.Process]::GetCurrentProcess().TotalProcessorTime; $wyn += ('podgląd: odświeżenie {0:N0} ms (CPU {1:N0} ms) – przy najechaniu ok. {2:N1}% jednego rdzenia' -f ($sw.ElapsedMilliseconds / 10), (($c1 - $c0).TotalMilliseconds / 10), (($c1 - $c0).TotalMilliseconds / 10 / 10)) } catch { $wyn += 'podgląd: ' + $_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber }
+    try { $wyn += 'programy z oknem: ' + ((Get-OknaProgramow | ForEach-Object { "$($_.nazwa) ($($_.proces))" }) -join ', ') } catch {}
+    [IO.File]::WriteAllLines((Join-Path $TestOut 'zasobnik_test.txt'), [string[]]$wyn, $utf8)
+    try { Save-TrBrak (Join-Path $TestOut 'brak_tlumaczenia.txt') } catch {}   # v11: teksty bez tłumaczenia (test języka)
+    $wyn
+    exit
+}
+
+# =====================================================================================================
+# Pętla główna
+# =====================================================================================================
+# v5: podgląd parametrów po najechaniu na ikonę (jak w Legion Toolkit)
+if ($script:panelOk) { try { Register-CodPodglad $tray { Get-PodgladZasobnika } } catch { LogZ ('Podgląd ikony: ' + $_.Exception.Message) } }
+$tray.Visible = $true
+Update-MenuAkt   # v9: „Zainstaluj …” od razu, gdy poprzednie sprawdzenie znalazło nowszą wersję
+LogZ ('START COD Godmode przy zegarze' + $(if ($Autostart) { ' (start Windows)' } else { '' }) + $(if ($TestDolacz) { ' – TEST dołączania (bez uruchamiania trybu gry)' } else { '' }))
+foreach ($x in @(Get-Process -Name $codNames -ErrorAction SilentlyContinue)) { if ($x.MainWindowHandle -eq [IntPtr]::Zero) { $script:znane[[int]$x.Id] = $true } }   # pozostałości bez okna – nie gra
+$script:koniec = $false; $script:startZ = Get-Date; $script:tTydz = [datetime]::MinValue
+Clear-Pamiec
+$script:tStan = [datetime]::MinValue; $script:tPow = [datetime]::MinValue; $script:tPoprz = Get-Date; $script:tDiag = Get-Date
+$script:wTicku = $false; $script:bladTick = ''; $script:kopieZrobione = $false
+# v4: praca co 1 s z zegara WinForms (to samo, co wcześniej robiła pętla co 200 ms); okna i menu obsługuje natywna pętla komunikatów
+function Invoke-TickGlowny {
+    $teraz = Get-Date
+    if (($teraz - $script:tPoprz).TotalSeconds -gt 90) { $script:ostSpr = $teraz.AddMinutes(-19); LogZ 'Wybudzenie / przerwa w pracy systemu – gotowość sprawdzę ponownie' }   # po uśpieniu
+    $script:tPoprz = $teraz
+    if (($teraz - $script:tStan).TotalSeconds -ge $(if ($script:sesja) { 5 } else { 3 })) { $script:tStan = $teraz; Update-StanGry }
+    if (($teraz - $script:tPow).TotalSeconds -ge 2) {
+        $script:tPow = $teraz; Show-PowiadomieniaZKolejki; Test-RaportGotowy
+        if ($script:toasty.Count) { Receive-KlikniecieToast }   # v3
+        if ($script:naprawSpr -or $script:naprawProc) { try { Receive-Naprawa } catch {} }   # v6: naprawa skończona po zamknięciu panelu
+        if ($script:akt.bg) { [void](Receive-AktZadanie) }   # v9: aktualizacje
+        Receive-AktFlaga
+        if (-not $script:akt.wynikSpr -and ($teraz - $script:startZ).TotalSeconds -ge 4) { Show-AktWynikInstalacji }
+        if ($script:akt.gotowa) {
+            if ($script:sesja -or $script:graDziala) { if (-not $script:akt.czekaInfo) { $script:akt.czekaInfo = $true; LogZ 'Aktualizacje: instalacja po zamknięciu gry'; Show-Balon ('COD Godmode ' + $script:akt.info.wersja + ' pobrany') 'Zainstaluję go sam po zamknięciu gry.' 'info' '' 'programok' } }
+            else { Invoke-AktInstalator }
+        }
+        if (($teraz - $script:tTydz).TotalMinutes -ge 5 -and ($teraz - $script:startZ).TotalSeconds -ge 60) { $script:tTydz = $teraz; Test-Tydzien }   # v3
+        if (($teraz - $script:tBench).TotalSeconds -ge 10 -and -not $script:bg -and -not $script:sesja -and -not $script:graDziala) { $script:tBench = $teraz; try { if (Update-BenchGotowosci) { Update-PoSprawdzeniu } } catch {} }   # v13
+        if ($script:balonUkryj -and $teraz -gt $script:balonUkryj) { $script:balonUkryj = $null; if ($script:sesja) { $tray.Visible = $false } }
+    }
+    if (Receive-Sprawdzenie) {   # v4: po sprawdzeniu – raz na uruchomienie porządek w kopiach zapasowych
+        if (-not $script:kopieZrobione -and -not $script:sesja -and -not $script:graDziala -and $script:statOk) {
+            $script:kopieZrobione = $true; $nK = 0; $ileK = 5; try { $ileK = [Math]::Max(2, [int](Get-UstawieniaTrybu).kopieIle) } catch {}; try { $nK = Invoke-PorzadekKopii $ileK } catch {}
+            if ($nK) { LogZ ("Kopie zapasowe: $nK starszych wersji przeniesionych do _kopie_zapasowe\archiwum_kopii.zip (zostaje $ileK najnowszych każdego pliku)") }
+        }
+    }
+    if (-not $script:bg -and -not $script:sesja -and -not $script:graDziala -and ($teraz - $script:startZ).TotalSeconds -ge 45 -and ($teraz - $script:ostSpr).TotalMinutes -ge 20) { Start-Sprawdzenie }
+    if ($script:aktAuto -and -not $script:akt.bg -and -not $script:bg -and -not $script:sesja -and -not $script:graDziala -and ($teraz - $script:startZ).TotalSeconds -ge 120 -and ($teraz - $script:akt.ost).TotalHours -ge 24) { [void](Start-AktZadanie 'sprawdz') }   # v9: przy starcie (po 2 min) i co 24 h
+    if ($script:akt.nowa -and -not $script:akt.bg -and ($teraz - $script:tTydz).TotalSeconds -lt 2) { Show-AktPowiadomienie }   # v9: przypomnienie raz na dobę (co 5 min sprawdzane razem z tygodniem)
+    if ($script:statOk -and ($teraz - $script:tDiag).TotalMinutes -ge 5) { $script:tDiag = $teraz; try { Save-BledyCiche 'ikona przy zegarze' } catch {} }   # v4
+}
+function Write-BladZegara($E) {   # ten sam błąd zapisany raz (zegar wywołuje się co sekundę)
+    $m = 'BŁĄD (zegar): ' + $E.Exception.Message + ' @ ' + $E.InvocationInfo.ScriptLineNumber
+    if ($m -ne $script:bladTick) { $script:bladTick = $m; LogZ $m }
+}
+$script:tGlowny = New-Object System.Windows.Forms.Timer; $script:tGlowny.Interval = 1000
+$script:tGlowny.add_Tick({
+    if ($script:wTicku) { return }   # trwa akcja (panel, ustawienia) – jak dawniej pętla czeka
+    $script:wTicku = $true
+    try { Invoke-TickGlowny } catch { Write-BladZegara $_ } finally { $script:wTicku = $false }
+    if ($script:koniec) { [System.Windows.Forms.Application]::ExitThread() }
+})
+$script:tAkcja.add_Tick({
+    $script:tAkcja.Stop()
+    if ($script:wTicku) { $script:tAkcja.Interval = 200; $script:tAkcja.Start(); return }   # po zamknięciu panelu
+    $a = $script:akcja; $script:akcja = $null
+    if ($a) { $script:wTicku = $true; try { Invoke-Akcja $a } catch { Write-BladZegara $_ } finally { $script:wTicku = $false } }
+    if ($script:akcja) { $script:tAkcja.Interval = 40; $script:tAkcja.Start() }   # kolejna akcja z panelu
+    if ($script:koniec) { [System.Windows.Forms.Application]::ExitThread() }
+})
+try {
+    $script:tGlowny.Start()
+    [System.Windows.Forms.Application]::Run()
+} catch { LogZ ('BŁĄD: ' + $_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
+finally {
+    try { $script:tGlowny.Stop(); $script:tGlowny.Dispose(); $script:tAkcja.Stop(); $script:tAkcja.Dispose() } catch {}
+    try { if ($script:statOk) { Save-BledyCiche 'ikona przy zegarze (koniec)' } } catch {}
+    try { Hide-CodPodglad } catch {}
+    try { $tray.Visible = $false; $tray.Dispose() } catch {}
+    try { if ($script:bg) { $script:bg.ps.Stop(); $script:bg.ps.Dispose(); $script:bg.rs.Dispose() } } catch {}
+    try { if ($script:akt.bg) { $script:akt.bg.ps.Stop(); $script:akt.bg.ps.Dispose(); $script:akt.bg.rs.Dispose() } } catch {}
+    try { if ($script:mutex) { $script:mutex.ReleaseMutex(); $script:mutex.Dispose() } } catch {}
+    LogZ 'KONIEC COD Godmode przy zegarze'
+}

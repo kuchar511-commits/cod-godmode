@@ -1,0 +1,26 @@
+﻿KOPIA USTAWIEŃ – Marcin, 8.11.2026
+Lenovo Legion Pro 7i 16IAX10H · RTX 5090 Laptop · Core Ultra 9 275HX · Legion Pro 34WD-10 (3440×1440, 240 Hz)
+
+Pliki NIE są przywracane automatycznie. Przywracaj je tylko na tym samym modelu laptopa,
+przy zamkniętych programach. Szczegóły i uzasadnienia: 05_Dokumenty\PLAYBOOK_Legion_Pro_7i_Call_of_Duty.md.
+
+CALL OF DUTY (gra zamknięta; najpierw uruchom grę raz na nowym PC, żeby utworzyła foldery)
+• s.1.0.cod26.txt → %LOCALAPPDATA%\Activision\Call of Duty\players\
+• g.cod26.1.0.l.txt, g.cod26.pm.1.0.l.txt → %LOCALAPPDATA%\Activision\Call of Duty\players\<numer konta Steam>\
+• Wzorzec kontroli (03_Skrypty_i_narzedzia\COD_wzorzec.json) i tak przywróci kluczowe ustawienia przy starcie trybu gry.
+
+LEGION TOOLKIT (zamknij Legion Toolkit)
+• godmode.json, settings.json → %LOCALAPPDATA%\LenovoLegionToolkit\
+• Tryb własny: CPU 165 W długo / 210 W krótko, 105 W przy obciążeniu karty, limit 100 °C;
+  GPU 150 W + 25 W Dynamic Boost, limit 87 °C.
+
+MSI AFTERBURNER (zamknij Afterburner)
+• *.cfg → C:\Program Files (x86)\MSI Afterburner\Profiles\
+• Krzywa 900 mV / 2670 MHz, rdzeń +200, pamięć +500 (profil 1 = start).
+• Plik VEN_10DE&DEV_2C58… pasuje tylko do tej samej karty – na innej ustaw krzywą ręcznie (PLAYBOOK, sekcja 32).
+
+STEELSERIES GG – Arctis Nova 5 (EQ nie da się skopiować plikiem)
+• GG → Engine → Arctis Nova 5 → nowy preset „COD Kroki miekki” (Peaking, Q 1,414):
+  32 Hz −3 · 64 Hz −2 · 125 Hz −1 · 250 Hz +1 · 500 Hz +1 · 1 kHz +1 · 2 kHz +2 · 4 kHz +1 · 8 kHz −1 · 16 kHz −2
+• Przypisz go do konfiguracji „Legion” i „Desktop”, zapisz. Sonar wyłączony.
+• W grze: głośność 70, znaczniki trafień 45, miks audio „Słuchawki”.

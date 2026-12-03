@@ -49,6 +49,33 @@ Tray icon menu → **Report a problem…** (or Settings → About) opens a [GitH
 
 **Bezpieczeństwo i prywatność:** nic nie jest wstrzykiwane do gry, proces gry nie jest otwierany ani zamykany. Dane zostają na komputerze; internet tylko do pomiaru pingu i sprawdzenia nowego wydania.
 
+## Source code and build · Kod źródłowy
+
+- **Program:** PowerShell scripts in [`installer/src/program/03_Skrypty_i_narzedzia`](installer/src/program/03_Skrypty_i_narzedzia) – plain text, nothing compiled or obfuscated.
+- **Installer:** NSIS script [`installer/build/COD_Godmode.nsi`](installer/build/COD_Godmode.nsi); translations generated from [`installer/build/jezyk`](installer/build/jezyk).
+- **Build:** GitHub Actions ([Build installer](.github/workflows/build.yml)) builds the installer from this repository on every push. Third-party tools are downloaded from their upstream releases and verified by SHA-256: [PresentMon](https://github.com/GameTechDev/PresentMon) 2.6.0 (Intel, MIT) and [grpcurl](https://github.com/fullstorydev/grpcurl) 1.9.4 (FullStory, MIT).
+- **PL:** cały kod programu (skrypty PowerShell) i instalatora (NSIS) jest w tym repozytorium; GitHub Actions buduje z niego instalator.
+
+## Code signing policy
+
+Releases are **not code-signed yet**. We are preparing to apply for free code signing for open-source projects from [SignPath Foundation](https://signpath.org). If approved, release installers will be built by GitHub Actions from this repository and signed with a certificate issued to SignPath Foundation.
+
+- Committers and reviewers: [kuchar511-commits](https://github.com/kuchar511-commits) (Marcin)
+- Approvers: [kuchar511-commits](https://github.com/kuchar511-commits) (Marcin)
+
+**PL:** instalator nie jest jeszcze podpisany. Przygotowujemy wniosek o darmowy podpis dla projektów open source (SignPath Foundation).
+
+## Privacy policy · Prywatność
+
+This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it, with these exceptions:
+
+- **Update check:** reads the latest release from GitHub (api.github.com, downloads from github.com only after you click Install) at startup and once a day – can be turned off in Settings → About.
+- **Network quality:** ping to public DNS servers (1.1.1.1, 8.8.8.8) to measure latency and packet loss; nothing is sent besides the ping.
+- **Starlink:** the dish's local address (192.168.100.1) is pinged and, on Starlink networks, read for statistics – a private address that stays in your local network.
+- **Report a problem** only opens a pre-filled form in your browser; nothing is sent unless you submit it yourself.
+
+No telemetry, no accounts, no analytics. Session history, logs and reports stay on your PC. · Bez telemetrii i kont; historia sesji, dzienniki i raporty zostają na komputerze.
+
 ## License / Licencja
 
 [MIT](LICENSE). Third-party components: see [NOTICE.md](NOTICE.md).

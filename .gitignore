@@ -1,0 +1,5 @@
+# built installer
+installer/build/out/
+# third-party tools – downloaded and SHA-256 verified by .github/workflows/build.yml
+installer/src/program/03_Skrypty_i_narzedzia/PresentMon/
+installer/src/program/03_Skrypty_i_narzedzia/Starlink/

@@ -1,0 +1,37 @@
+name: Problem · Zgłoś problem
+description: Something doesn't work · Coś nie działa
+title: "[Problem] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **EN:** Describe what happened. The *Diagnostics* field is filled in by COD Godmode (tray icon menu → Report a problem, or Settings → About) – versions, Windows, GPU, game platform and recent game events, no personal data. Check it before sending.
+        **PL:** Opisz, co się stało. Pole *Diagnostyka* wypełnia COD Godmode (menu ikony przy zegarze → Zgłoś problem albo Ustawienia → O programie) – wersje, Windows, karta, platforma gry i ostatnie zdarzenia gry, bez danych osobistych. Sprawdź je przed wysłaniem.
+  - type: textarea
+    id: opis
+    attributes:
+      label: What happened? · Co się stało?
+      placeholder: "e.g. Play opened Battle.net but the game did not start · np. Graj otworzył Battle.net, ale gra nie ruszyła"
+    validations:
+      required: true
+  - type: textarea
+    id: kroki
+    attributes:
+      label: Steps to reproduce · Jak to powtórzyć
+      placeholder: "1. … 2. … 3. …"
+  - type: dropdown
+    id: platforma
+    attributes:
+      label: Game platform · Platforma gry
+      options:
+        - Steam
+        - Battle.net
+        - Xbox app / PC Game Pass · aplikacja Xbox
+        - Not sure · Nie wiem
+  - type: textarea
+    id: diag
+    attributes:
+      label: Diagnostics · Diagnostyka
+      description: Filled in by COD Godmode – you can remove anything you don't want to share · Wypełnia COD Godmode – możesz usunąć to, czym nie chcesz się dzielić
+      render: text
