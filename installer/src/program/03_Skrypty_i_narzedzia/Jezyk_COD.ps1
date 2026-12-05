@@ -2540,6 +2540,10 @@ $script:TrDaneEN = @'
 "Revert"
 ],
 [
+"Przerwij",
+"Stop"
+],
+[
 "Szczegóły",
 "Details"
 ],
@@ -3356,6 +3360,10 @@ $script:TrDaneEN = @'
 [
 "^Cofnij zmianę – wraca (.+)$",
 "Revert the change – back to $1"
+],
+[
+"^Przerwij test – wraca (.+)$",
+"Stop the test – back to $1"
 ],
 [
 "^Limit klatek (\\d+) → (\\d+)$",

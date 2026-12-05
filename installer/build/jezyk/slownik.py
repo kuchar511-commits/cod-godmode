@@ -243,7 +243,7 @@ DOK = {
 'Prawdziwe klatki': 'Real frames', 'czas na limicie klatek': 'time at the frame cap', 'Karta ≥95%': 'GPU ≥95%', 'czas karty na limicie': 'GPU time at its limit',
 'Testuj': 'Test', 'Czeka na Graj': 'Waiting for Play', 'Wynik gotowy': 'Result ready', 'Trwa': 'Running', 'meczów z nową wartością': 'matches with the new value',
 'Zostaw zmianę – nowa wartość zostaje we wzorcu': 'Keep the change – the new value stays in the template',
-'Zostaw': 'Keep', 'Cofnij': 'Revert', 'Szczegóły': 'Details', 'Otwieram': 'Opening', 'Zmienione': 'Changed', 'Zostawione': 'Kept', 'Cofnięte': 'Reverted',
+'Zostaw': 'Keep', 'Cofnij': 'Revert', 'Przerwij': 'Stop', 'Szczegóły': 'Details', 'Otwieram': 'Opening', 'Zmienione': 'Changed', 'Zostawione': 'Kept', 'Cofnięte': 'Reverted',
 'Trwa inny test': 'Another test running', 'Brak testu': 'No test',
 'Zmiana jest we wzorcu – wejdzie do gry przy następnym starcie przez Graj (przy zamkniętej grze).': 'The change is in the template – the game gets it at the next start via Play (with the game closed).',
 'zostaw': 'keep', 'cofnij': 'revert', 'niższe opóźnienie': 'lower latency', 'opóźnienie wzrosło': 'latency went up', 'więcej czasu na limicie': 'more time at the cap',
@@ -335,7 +335,7 @@ WZ = [
  (r'^meczów z nową wartością · (\d+) min$', r'matches with the new value · $1 min'), (r'^przed: (.+)$', r'before: $1'),
  (r'^Wynik po (\d+) meczach i (\d+) min gry\. Przed = (\d+) meczów sprzed testu \(ten sam miks lekkich i ciężkich\)\.$', r'Result after $1 matches and $2 min of play. Before = $3 matches before the test (same mix of light and heavy).'),
  (r'^Nie udało się: (.+)$', r'Failed: $1'),   # 1.21.0: widżet
- (r'^Cofnij zmianę – wraca (.+)$', r'Revert the change – back to $1'), (r'^Limit klatek (\d+) → (\d+)$', r'Frame cap $1 → $2'), (r'^Cienie: (.+) → (.+)$', r'Shadows: $1 → $2'),
+ (r'^Cofnij zmianę – wraca (.+)$', r'Revert the change – back to $1'), (r'^Przerwij test – wraca (.+)$', r'Stop the test – back to $1'), (r'^Limit klatek (\d+) → (\d+)$', r'Frame cap $1 → $2'), (r'^Cienie: (.+) → (.+)$', r'Shadows: $1 → $2'),
  (r'^Test A/B: (.+) – czeka na Graj$', r'A/B test: $T1 – waiting for Play'), (r'^Test A/B: (.+) – wynik gotowy$', r'A/B test: $T1 – result ready'),
  (r'^Test A/B: (.+) – (\d+)/(\d+) meczów$', r'A/B test: $T1 – $2/$3 matches'), (r'^Test A/B: (.+)$', r'A/B test: $T1'), (r'^Zalecenie: (.+) \((.+)\)$', r'Recommendation: $T1 ($T2)'),
  (r'^Prawdziwe klatki ok\. (\d+) na s – limit (\d+) wymaga (\d+)\. Limit (\d+) gra utrzyma częściej; opóźnienie nie powinno wzrosnąć\.$', r'Real frames about $1 per s – cap $2 needs $3. The game will hold cap $4 more often; latency should not go up.'),

@@ -13,6 +13,10 @@
 #      panelu i powiadomień przez krótki zegar akcji) – mniej CPU w spoczynku; gra wykrywana z migawki systemu (Initialize-Migawka,
 #      bez otwierania procesów), Get-Process tylko gdy gra jest; tryb diagnostyczny (Save-BledyCiche co 5 min); porządek w kopiach
 #      zapasowych raz na uruchomienie (5 najnowszych wersji, starsze do archiwum ZIP); tryby testowe piszą do %TEMP%.
+# v20.1 (05.12.2026, 1.21.2): skórka widżetu v3 (okno dopasowane do napisów, wyrównanie wg krawędzi ekranu); przy aktualizacji skórki
+#      (od v2) zostają rozmiar (Skala) i wybrane wyrównanie (WyrTryb). Kliknięcia w widżecie nie działały: Rainmeter pozwala
+#      !WriteKeyValue tylko w folderze skórek („Illegal path” dla %LOCALAPPDATA%) – plik akcji teraz w @Resources skórki (akcja.ini).
+#      Panel testu A/B w trakcie testu (przed wynikiem): tylko „Przerwij test” (wraca stara wartość) – „Zostaw” dopiero z wynikiem.
 # v20 (05.12.2026, 1.21.1): widżet w stylu skórek z pulpitu (skórka v2: bez tła, białe napisy, wyśrodkowane, WIELKIE litery; czcionki
 #      Anurati / Quicksand z innych skórek Rainmetera, gdy są – inaczej Segoe UI Variable; Styl.inc w @Resources). Dane: dodatkowe wiersze
 #      status, wyniki, lgot, lrap (wiersze 1–11 bez zmian – skórka v1 działa dalej). Przy starcie: zainstalowana skórka starsza niż w
@@ -348,12 +352,18 @@ function Save-Widzet([switch]$Wymus, [switch]$Wylaczony) {   # tylko przy zmiani
         [IO.File]::WriteAllText($widzetPath, $t, $utf8); $script:widzetOst = $t
     } catch {}
 }
+$script:widzetAkcjaRes = $null   # v20.1: plik akcji w @Resources skórki (Rainmeter zapisuje tylko w folderze skórek)
 function Receive-WidzetAkcja {   # kliknięcie w widżecie (Rainmeter !WriteKeyValue) → akcja jak z menu
-    if (-not [IO.File]::Exists($widzetAkcjaPath)) { return }
-    $a = ''; $wt = [datetime]::MinValue
-    try { $wt = [IO.File]::GetLastWriteTime($widzetAkcjaPath); $tx = [IO.File]::ReadAllText($widzetAkcjaPath); [IO.File]::Delete($widzetAkcjaPath); if ($tx -match '(?m)^\s*Nazwa\s*=\s*(\w+)') { $a = $matches[1] } } catch { return }
-    if (((Get-Date) - $wt).TotalSeconds -gt 30) { return }
-    if (@('panel', 'graj', 'raport', 'testab', 'ustawienia') -contains $a) { LogZ ('Widżet: ' + $a); Set-Akcja $a }
+    if (-not $script:widzetAkcjaRes) { try { $sk = Get-RainmeterSkorki; if ($sk) { $script:widzetAkcjaRes = Join-Path $sk 'COD Godmode\@Resources\akcja.ini' } } catch {} }
+    foreach ($pa in @($script:widzetAkcjaRes, $widzetAkcjaPath)) {
+        if (-not $pa -or -not [IO.File]::Exists($pa)) { continue }
+        $a = ''; $wt = [datetime]::MinValue; $tx = ''
+        try { $wt = [IO.File]::GetLastWriteTime($pa); $tx = [IO.File]::ReadAllText($pa) } catch { continue }
+        if ($tx -match '(?m)^[ \t]*Nazwa[ \t]*=[ \t]*(\w+)') { $a = $matches[1] } else { continue }   # pusty (już obsłużony)
+        try { [IO.File]::Delete($pa) } catch { try { [IO.File]::WriteAllText($pa, "[Akcja]`r`nNazwa=`r`n") } catch {} }   # plik zapisany przez Rainmeter jako administrator – gdy nie da się usunąć, czyścimy
+        if (((Get-Date) - $wt).TotalSeconds -gt 30) { continue }
+        if (@('panel', 'graj', 'raport', 'testab', 'ustawienia') -contains $a) { LogZ ('Widżet: ' + $a); Set-Akcja $a; return }
+    }
 }
 function Get-WersjaSkorki([string]$Tekst) { if ($Tekst -match '(?m)^WersjaSkorki=(\d+)') { return [int]$matches[1] }; return 1 }
 function Set-WidzetPliki([string]$Sk) {   # v20: skórka, ścieżki danych, czcionki (Anurati / Quicksand z innych skórek, gdy są) – bez wywoływania Rainmetera
@@ -362,7 +372,14 @@ function Set-WidzetPliki([string]$Sk) {   # v20: skórka, ścieżki danych, czci
     $u16 = New-Object System.Text.UnicodeEncoding($false, $true)   # Rainmeter: pliki ini w UTF-16 LE (polskie znaki)
     $src = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'widzet\Status.ini'), [Text.Encoding]::UTF8)
     $iniCel = Join-Path $st 'Status.ini'
-    if ([IO.File]::Exists($iniCel)) { try { $stary = [IO.File]::ReadAllText($iniCel); if ((Get-WersjaSkorki $stary) -eq (Get-WersjaSkorki $src) -and $stary -match '(?m)^Skala=([\d.]+)') { $src = $src -replace '(?m)^Skala=[\d.]+', ('Skala=' + $matches[1]) } } catch {} }   # rozmiar ustawiony kółkiem myszy zostaje (ta sama wersja skórki)
+    if ([IO.File]::Exists($iniCel)) {   # rozmiar (kółko myszy) i wyrównanie (menu skórki) zostają – od skórki v2 te same jednostki
+        try {
+            $stary = [IO.File]::ReadAllText($iniCel)
+            if ((Get-WersjaSkorki $stary) -ge 2 -and (Get-WersjaSkorki $src) -ge 2) {
+                foreach ($zm in 'Skala', 'WyrTryb') { if ($stary -match ('(?m)^' + $zm + '=(-?[\d.]+)') -and $src -match ('(?m)^' + $zm + '=')) { $src = $src -replace ('(?m)^' + $zm + '=-?[\d.]+'), ($zm + '=' + $matches[1]) } }
+            }
+        } catch {}
+    }
     [IO.File]::WriteAllText($iniCel, $src, $u16)
     [IO.File]::WriteAllText((Join-Path $res 'Sciezka.inc'), ("[Variables]`r`nPlik=" + $widzetPath + "`r`nAkcja=" + $widzetAkcjaPath + "`r`n"), $u16)
     Copy-Item (Join-Path $PSScriptRoot 'ikony\godmode_64.png') (Join-Path $res 'godmode.png') -Force
@@ -1088,8 +1105,9 @@ function Get-PanelTestABModel {
                 else { 'Wynik po ' + $script:testAbMecze + ' meczach i ' + $script:testAbMinuty + ' min gry. Przed = ' + $(if ($w) { $w.nA } else { 0 }) + ' meczów sprzed testu (ten sam miks lekkich i ciężkich).' })
     $m.radaStan = $(if ($got -and $w.decyzja -eq 'cofnij') { 'warn' } else { 'info' })
     $stare = (@($t.zmiany) | ForEach-Object { [string]$_.a }) -join ', '
-    $m.uwagi = @(@{ t = 'Zostaw zmianę – nowa wartość zostaje we wzorcu'; st = 'ok'; b = 'Zostaw'; a = { Stop-TestAB } }
-                 @{ t = 'Cofnij zmianę – wraca ' + $stare; st = 'warn'; b = 'Cofnij'; a = { Stop-TestAB -Cofnij } })
+    $m.uwagi = $(if ($got) { @(@{ t = 'Zostaw zmianę – nowa wartość zostaje we wzorcu'; st = 'ok'; b = 'Zostaw'; a = { Stop-TestAB } }
+                               @{ t = 'Cofnij zmianę – wraca ' + $stare; st = 'warn'; b = 'Cofnij'; a = { Stop-TestAB -Cofnij } }) }
+                 else { @(@{ t = 'Przerwij test – wraca ' + $stare; st = 'warn'; b = 'Przerwij'; a = { Stop-TestAB -Cofnij } }) })   # v20.1: przed wynikiem tylko przerwanie (dawniej „Zostaw” kończył test bez pomiaru)
     return $m
 }
 function Show-TestAB {
@@ -1789,6 +1807,7 @@ if ($TestPanel) {
             Save-TestAB ([ordered]@{ id = [string]$p0.id; nazwa = [string]$p0.nazwa; kierunek = [string]$p0.kierunek; start = $odT; zastosowano = $odT; kopia = ''; wynikPokazany = $false; zmiany = @(@($p0.zmiany) | ForEach-Object { [ordered]@{ k = [string]$_.k; a = [string]$_.a; b = [string]$_.b } }) })
             $wT = Get-WynikTestuAB; $wyn += ('test A/B (podgląd, start 2 dni temu): A {0} meczów, B {1} meczów / {2} min, gotowy {3} · {4}' -f $wT.nA, $wT.nB, $wT.minB, $wT.gotowy, (Get-TekstWynikuAB $wT))
             Show-CodPanel -Model (Get-PanelTestABModel) -Przyciski $pTest -RenderTo (Join-Path $TestOut 'panel_testab_trwa.png')
+            $wyn += 'test A/B przyciski: ' + ((@((Get-PanelTestABModel).uwagi) | ForEach-Object { $_.b }) -join ', ')   # v20.1
             $mG = Get-PanelGotowoscModel; $wyn += 'test A/B w panelu gotowości: ' + ((@($mG.uwagi) | Where-Object { $_.t -like 'Test A/B*' } | ForEach-Object { $_.t }) -join ' | ')
             Remove-Item $testAbPath -Force -ErrorAction SilentlyContinue
             $wyn += 'test A/B: panele OK'
