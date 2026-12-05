@@ -253,6 +253,9 @@ function Show-PytanieZamknijGre {
         Log ("Wyjście z gry z panelu trybu gry (jak Alt+F4; okien: $n)")
     }
 }
+# v41 (05.12.2026, COD Godmode 1.20.0): karta wyniku do udostępnienia – przycisk „Udostępnij” w panelu końcowym: ten sam panel
+#      bez przycisków, tagów i rady, z datą i adresem strony projektu, jako PNG w Obrazy\COD Godmode, kopia w schowku (Ctrl+V na
+#      Discordzie / Reddicie), obrazek otwierany od razu. Bez nazwy komputera i danych osobistych.
 # v40 (04.12.2026, COD Godmode 1.19.0): karty AMD i Intel – dane karty z Windows (Statystyki v33), brak odczytu (np. moc w W) jako „—”
 #      zamiast 0 / -1, sterownik z nazwą producenta, opóźnienie bez Reflexa opisane „od myszy do obrazu”, kontrola grafiki bez
 #      wymogu DLSS FG i Reflex na kartach innych niż NVIDIA.
@@ -1170,12 +1173,40 @@ function Open-RaportMecz($Q) {
 $script:raportKotwica = ''
 $script:tPunkt = Get-Date   # v37: pierwszy punkt kontrolny po 10 min
 # Panel końcowy z Doradcą; $true = pokazany (inaczej stara nakładka)
+# v41: karta wyniku – PNG (Obrazy\COD Godmode), schowek, podgląd; -Test: tylko plik (bez schowka i otwierania)
+$script:kartaModel = $null
+function Save-KartaWyniku($M, [string]$Plik, [switch]$Test) {
+    try {
+        if (-not $M) { return $null }
+        $k = @{}; foreach ($kl in @($M.Keys)) { $k[$kl] = $M[$kl] }
+        $k.tagi = $null; $k.rada = $null; $k.karta = $true
+        $k.stopka = 'COD Godmode · kuchar511-commits.github.io/cod-godmode'
+        $k.podtytul = (Get-Date).ToString('dd.MM.yyyy') + ' · ' + [string]$M.podtytul
+        if (-not $Plik) {
+            $dir = Join-Path ([Environment]::GetFolderPath('MyPictures')) 'COD Godmode'
+            if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
+            $Plik = Join-Path $dir ('COD_Godmode_' + (Get-Date).ToString('yyyy-MM-dd_HHmm') + '.png')
+        }
+        Show-CodPanel -Model $k -RenderTo $Plik
+        if ($Test) { return $Plik }
+        $sk = $false
+        try {
+            $bi = New-Object System.Windows.Media.Imaging.BitmapImage; $bi.BeginInit(); $bi.CacheOption = [System.Windows.Media.Imaging.BitmapCacheOption]::OnLoad; $bi.UriSource = New-Object Uri($Plik); $bi.EndInit()
+            [System.Windows.Clipboard]::SetImage($bi); $sk = $true
+        } catch {}
+        Log ('Karta wyniku: ' + (Split-Path $Plik -Leaf) + $(if ($sk) { ' – w schowku (Ctrl+V) i w folderze Obrazy\COD Godmode' } else { ' – w folderze Obrazy\COD Godmode' }))
+        try { Start-Process $Plik } catch {}
+        return $Plik
+    } catch { Log ('Karta wyniku: ' + $_.Exception.Message); return $null }
+}
 function Show-PanelKoniec($Rada, [int]$Roznice) {
     try {
         $stan = if ($Rada -and @('warn', 'crit') -contains $Rada.stan) { [string]$Rada.stan } else { 'ok' }
         $txt = switch ($stan) { 'crit' { 'Przerwy łącza' } 'warn' { 'Uwaga' } default { $(if ($wynikStartu -eq 'reczny') { 'Zakończona ręcznie' } else { 'Zakończona' }) } }
         $m = Get-PanelKoniecModel $stan $txt $Rada $Roznice 'GG · sesja zapisana w historii'
+        $script:kartaModel = $m   # v41
         $p = @(@{ t = 'Raport sesji'; styl = 'glowny'; a = { $script:otworzRaport = $true; try { [void][Win32.Fg]::AllowSetForegroundWindow([uint32]::MaxValue) } catch {} } },
+               @{ t = 'Udostępnij'; opis = 'Obrazek z wynikiem sesji – do schowka i do folderu Obrazy\COD Godmode'; a = { [void](Save-KartaWyniku $script:kartaModel) } },   # v41
                @{ t = 'Dziennik sesji'; a = { try { Start-Process notepad.exe -ArgumentList ('"' + $log + '"') } catch {} } })   # v35
         Show-CodPanel -Model $m -Seconds $script:panelKoniecSek -CloseWhenGameForeground -Przyciski $p   # v34: czas z Ustawień
         return $true
@@ -1246,7 +1277,8 @@ if ($TestStatus) {
                 $mmT = @(@(@(1, 0, 8, 86, 17.9, 12), @(2, 9, 18, 41, 22.4, 44), @(3, 19, 27, 74, 18.6, 15), @(4, 28, 39, 29, 23.1, 51)) | ForEach-Object { [pscustomobject]@{ typ = 'mecz'; nr = $_[0]; od = $t0 + $_[1] * 60000; do = $t0 + $_[2] * 60000; min = $_[2] - $_[1]; lim = $_[3]; lat = $_[4]; gu95 = $_[5] } })
                 $script:netCsv = Join-Path $env:TEMP 'lacze_20261201_2000.csv'   # v37: podgląd tagów sesji (plik nie musi istnieć)
                 $script:trendPanel = @{ t = $null; tm = $null; mm = $mmT; m = 'Mecze: 4 (lekkie 2 · ciężkie 2) · najlepszy – 240 Hz 86%, 17,9 ms · najsłabszy – 240 Hz 29%, 23,1 ms' }
-                Show-CodPanel -Model (Get-PanelKoniecModel $(if (@('warn', 'crit') -contains $rd.stan) { $rd.stan } else { 'ok' }) $(if (@('warn', 'crit') -contains $rd.stan) { 'Uwaga' } else { 'Zakończona' }) $rd 0 'GG · sesja zapisana w historii') -Przyciski @(@{ t = 'Raport sesji'; styl = 'glowny'; a = {} }, @{ t = 'Dziennik sesji'; a = {} }) -RenderTo (Join-Path $TestOut 'panel_koniec.png')
+                Show-CodPanel -Model (Get-PanelKoniecModel $(if (@('warn', 'crit') -contains $rd.stan) { $rd.stan } else { 'ok' }) $(if (@('warn', 'crit') -contains $rd.stan) { 'Uwaga' } else { 'Zakończona' }) $rd 0 'GG · sesja zapisana w historii') -Przyciski @(@{ t = 'Raport sesji'; styl = 'glowny'; a = {} }, @{ t = 'Udostępnij'; a = {} }, @{ t = 'Dziennik sesji'; a = {} }) -RenderTo (Join-Path $TestOut 'panel_koniec.png')
+                try { [void](Save-KartaWyniku (Get-PanelKoniecModel 'ok' 'Zakończona' $rd 0 'GG · sesja zapisana w historii') -Plik (Join-Path $TestOut 'karta_wyniku.png') -Test) } catch { $wynikTestu += ' | karta: ' + $_.Exception.Message }   # v41
                 $linKontrola = @('KONTROLA USTAWIEŃ', '69/69 ZGODNE', 'ok'); $razem = 69; $uwagi = 0; $korekty = 2
                 $linGrafika = @('PEŁNY EKRAN · FG ×2 · REFLEX', 'GOTOWE', 'ok'); $linLegion = @('LEGION TOOLKIT', 'TRYB WŁASNY · 175 W', 'ok'); $nazwa = 'TRYB WŁASNY'; $moc = '175.00'
                 $ping = 21; $linPing = @('PING STARLINK', '21 MS', 'ok'); $stanStart = 'ok'; $script:chlodzenieOn = $false

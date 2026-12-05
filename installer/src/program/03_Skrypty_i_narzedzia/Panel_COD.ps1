@@ -12,6 +12,7 @@
 #      czas na 240 Hz, kształt = lekki / ciężki, najlepszy ▲ i najsłabszy ▼, klik → raport na tym meczu); przyciski z potwierdzeniem
 #      (.potw) i opisem (.opis), dwa rzędy przy długich etykietach. Podgląd po najechaniu znika od razu po zjechaniu z ikony.
 #      Kliknięcie poza panelem (Gotowość, na żywo, koniec) zamyka go.
+# v21 (05.12.2026, 1.20.0): karta wyniku (model .karta) – w obrazku bez paska czasu, sam podpis ze stroną projektu.
 # v20 (04.12.2026, 1.19.0): podgląd karty AMD / Intel – odczyt z aktywnego źródła (Read-GpuSurowy: NVML albo Windows), pamięć karty
 #      z Get-VramKarty; bez modułu Statystyki v33 – NVML jak dotąd.
 # v19 (02.12.2026, 1.16.0): język PL / EN – Convert-TrDrzewo po zbudowaniu i każdym odświeżeniu karty oraz podglądu (Jezyk_COD.ps1);
@@ -677,6 +678,7 @@ function Show-CodPanel {
     $nat = ([string]$root.Tag -eq 'natywny')
     if ($RenderTo) {
         $root.RenderTransform.X = 0; $root.FindName('Bar').Width = 160
+        if ($Model -is [hashtable] -and $Model.karta) { try { $root.FindName('Bar').Parent.Visibility = 'Hidden' } catch {} }   # v21: karta wyniku – bez paska czasu
         $bg = New-Object System.Windows.Controls.Grid
         $bg.Background = (New-Object System.Windows.Media.BrushConverter).ConvertFrom('#1B1F2A')
         if ($nat) {   # podgląd: tło jak tapeta (turkus → czerwień) + przyciemniony akryl pod kartą

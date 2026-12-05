@@ -1,4 +1,4 @@
-﻿COD Godmode v1.19.3 (05.12.2026)
+﻿COD Godmode v1.20.0 (05.12.2026)
 Game mode, overlay and performance tracker for Call of Duty (Call of Duty HQ – Modern Warfare / Warzone: Steam, Battle.net or the Xbox app / PC Game Pass)
 Author: Marcin · scripts: claude-opus-5-5 · github.com/kuchar511-commits/cod-godmode
 
@@ -14,6 +14,8 @@ WHAT IT DOES
   power, clock; AMD and Intel: load, temperature, clock, memory – read from Windows), CPU, ping and dropouts.
   Matches are split into light and heavy.
 • Overlay and panels (Windows 11 style, frosted glass): session start, live status, end-of-session summary with a verdict.
+• Share card (since 1.20.0): the Share button in the end-of-session panel makes a PNG of your session result (no PC name
+  or personal data) – copied to the clipboard (Ctrl+V, e.g. on Discord) and saved in Pictures\COD Godmode.
 • Session report – an offline HTML page: history, weeks, hour map, driver comparison (A/B), game stability, benchmarks,
   per-match details, CSV export, phone layout.
 • Windows notifications with buttons: report ready, new driver or game update, benchmark reminder, weekly summary,

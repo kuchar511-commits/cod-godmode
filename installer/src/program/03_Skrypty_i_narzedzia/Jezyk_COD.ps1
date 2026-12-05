@@ -2450,6 +2450,14 @@ $script:TrDaneEN = @'
 [
 "PEŁNY EKRAN",
 "FULL SCREEN"
+],
+[
+"Udostępnij",
+"Share"
+],
+[
+"Obrazek z wynikiem sesji – do schowka i do folderu Obrazy\\COD Godmode",
+"Session result image – to the clipboard and the Pictures\\COD Godmode folder"
 ]
 ],
 "wz": [

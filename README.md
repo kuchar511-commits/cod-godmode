@@ -9,7 +9,7 @@
 - **Before you play** – one panel checks what costs you frames or ping: game settings vs. your saved template, GPU driver, ping and packet loss, Windows Update, downloads in the background, power. One-click fixes.
 - **Play** – pauses OneDrive and the apps you choose, launches the game through its launcher, restores everything when you quit.
 - **During the game** – hover the tray icon for live GPU / CPU / ping; connection drops are logged with time.
-- **After the game** – time at your FPS cap, real FPS with frame generation, 1% lows, stutters, PC latency (Reflex), a verdict for every match and an offline HTML report.
+- **After the game** – time at your FPS cap, real FPS with frame generation, 1% lows, stutters, PC latency (Reflex), a verdict for every match and an offline HTML report. One click on **Share** puts a picture of your session result on the clipboard.
 - **Stays out of the game** – nothing is injected and the game process is never opened; frames are measured by Intel PresentMon from Windows events (use at your own risk).
 
 **PL** · Tryb gry, nakładka i tracker wydajności dla Call of Duty na PC (Steam, Battle.net, aplikacja Xbox / PC Game Pass) – jedno kliknięcie przed grą, pełne podsumowanie po niej. Interfejs po polsku i po angielsku. *Opis po polsku niżej.*
@@ -28,6 +28,7 @@ The installer is not code-signed yet, so Windows SmartScreen may warn – choose
 - **Game mode:** launches the game through its platform – Steam, Battle.net or the Xbox app (detected automatically, or choose in Settings → General → Game platform) – pauses OneDrive and other apps you choose for the session, restores everything after the game. A game started directly from its launcher is detected automatically.
 - **Tracker:** FPS, 1% lows, stutters, real frames with frame generation, PC latency (Reflex; without Reflex – mouse to display), time at your FPS cap, GPU (NVIDIA, AMD, Intel), CPU, ping; light and heavy matches.
 - **Session report (offline HTML):** sessions, weeks, hour map, driver comparison (A/B), game stability, benchmarks.
+- **Share card** (since 1.20.0): the **Share** button in the end-of-session panel copies a PNG of your result to the clipboard – paste it on Discord or Reddit – and saves it in Pictures\COD Godmode. No PC name or personal data.
 - **Windows notifications** with buttons, and **automatic updates** from this page.
 - **Optional:** Lenovo Legion Toolkit (Legion power mode, fans) and Starlink (dish statistics) – shown only if you have them.
 
@@ -52,7 +53,7 @@ Tray icon menu → **Report a problem…** (or Settings → About) opens a [GitH
 
 **Pobieranie:** [Releases → COD_Godmode_Setup.exe](https://github.com/kuchar511-commits/cod-godmode/releases/latest). Instalator nie jest jeszcze podpisany cyfrowo – przy ostrzeżeniu SmartScreen wybierz **Więcej informacji → Uruchom mimo to**. Instalacja bez uprawnień administratora (poza jednorazową zgodą na pomiar klatek). Kolejne wersje program proponuje sam – przycisk **Zainstaluj**. Strona po polsku z FAQ: [kuchar511-commits.github.io/cod-godmode/pl](https://kuchar511-commits.github.io/cod-godmode/pl/).
 
-**Co robi:** ikona przy zegarze z „Gotowością do gry” (ustawienia gry względem wzorca, sterownik, ping, Windows Update, aktualizacja gry, zasilanie, naprawa jednym kliknięciem); tryb gry (start przez Steam, Battle.net albo aplikację Xbox – wykrywane samo albo Ustawienia → Ogólne → Platforma gry; wstrzymanie OneDrive i wybranych programów na czas gry); tracker klatek, przycięć, opóźnienia PC, karty, procesora i pingu; raport sesji HTML offline; powiadomienia Windows z przyciskami; automatyczne aktualizacje. Lenovo Legion Toolkit i Starlink – opcjonalnie, tylko jeśli je masz.
+**Co robi:** ikona przy zegarze z „Gotowością do gry” (ustawienia gry względem wzorca, sterownik, ping, Windows Update, aktualizacja gry, zasilanie, naprawa jednym kliknięciem); tryb gry (start przez Steam, Battle.net albo aplikację Xbox – wykrywane samo albo Ustawienia → Ogólne → Platforma gry; wstrzymanie OneDrive i wybranych programów na czas gry); tracker klatek, przycięć, opóźnienia PC, karty, procesora i pingu; raport sesji HTML offline; karta wyniku do udostępnienia (od 1.20.0: przycisk **Udostępnij** po grze – obrazek z wynikiem w schowku do wklejenia na Discordzie i w folderze Obrazy\COD Godmode); powiadomienia Windows z przyciskami; automatyczne aktualizacje. Lenovo Legion Toolkit i Starlink – opcjonalnie, tylko jeśli je masz.
 
 **Wymagania:** Windows 10/11 64-bit; Call of Duty ze **Steama**, z **Battle.net** albo z **aplikacji Xbox / PC Game Pass** (kontrola aktualizacji gry przed grą – tylko Steam; przy Battle.net, gdy gra sama nie ruszy, kliknij **Graj** w Battle.net); karta: **NVIDIA** – pełne dane; **AMD i Intel** (od 1.19.0) – obciążenie, temperatura (gdy sterownik ją podaje), zegar i pamięć z Windows, opóźnienie od myszy do obrazu, bez mocy w W.
 

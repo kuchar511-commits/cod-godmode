@@ -234,6 +234,8 @@ DOK = {
 'od myszy do obrazu': 'mouse to display', 'od pada do obrazu': 'controller to display',
 'sterownik AMD': 'AMD driver', 'sterownik Intel': 'Intel driver', 'Sterownik AMD': 'AMD driver', 'Sterownik Intel': 'Intel driver',
 'AMD': 'AMD', 'Intel': 'Intel', 'PEŁNY EKRAN': 'FULL SCREEN',
+# 1.20.0: karta wyniku
+'Udostępnij': 'Share', 'Obrazek z wynikiem sesji – do schowka i do folderu Obrazy\\COD Godmode': 'Session result image – to the clipboard and the Pictures\\COD Godmode folder',
 }
 WZ = [
  # dni tygodnia + godziny (mapa godzin, raport)

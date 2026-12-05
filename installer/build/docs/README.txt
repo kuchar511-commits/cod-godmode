@@ -1,4 +1,4 @@
-﻿COD Godmode v1.19.3 (05.12.2026)   (do wersji 1.6.7: COD_goodmode)
+﻿COD Godmode v1.20.0 (05.12.2026)   (do wersji 1.6.7: COD_goodmode)
 Nakładka i tracker trybu gry dla Call of Duty (Call of Duty HQ – MW4 / Warzone: Steam, Battle.net albo aplikacja Xbox / PC Game Pass)
 Autor: Marcin · skrypty: claude-opus-5-5
 
@@ -46,6 +46,8 @@ CO ROBI
   przy Battle.net, gdy gra sama nie ruszy, kliknij Graj w Battle.net): na czas gry wstrzymuje OneDrive, iCloud, Łącze z telefonem
   i programy z listy (tryb_gry_programy.json), a po wyjściu z gry wszystko przywraca.
 • Nakładka (przezroczysta, w stylu Windows 11): start, status na żywo i podsumowanie po meczu z werdyktem.
+• Karta wyniku (od 1.20.0): przycisk „Udostępnij” w panelu po grze – obrazek PNG z wynikiem sesji (bez nazwy komputera
+  i danych osobistych) w schowku do wklejenia (Ctrl+V, np. na Discordzie) i w folderze Obrazy\COD Godmode.
 • Tracker: klatki (średnia, 1% low, przycięcia), prawdziwe klatki przy generatorze klatek, opóźnienie PC (Reflex;
   bez Reflexa – od myszy / klawiatury do obrazu), % czasu na limicie 237/240 Hz, karta graficzna (NVIDIA: temperatura,
   moc, zegar; AMD i Intel: obciążenie, temperatura, zegar, pamięć – z Windows), procesor, ping i przerwy łącza.
