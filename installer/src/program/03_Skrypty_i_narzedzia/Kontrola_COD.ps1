@@ -12,6 +12,9 @@
 #   Sekcja "nvidia": ustawienia sterownika (profil globalny) odczytane przez NVAPI - tylko odczyt, roznica = UWAGA (po aktualizacji
 #   sterownika). -ZapiszWzorzec zapisuje obecne ustawienia sterownika do sekcji "nvidia". Kod natywny kompilowany raz do
 #   %LOCALAPPDATA%\COD_Godmode\KontrolaNat_v1.dll (kolejne kontrole bez kompilacji; v6: folder COD Godmode).
+# v7 (05.12.2026, COD Godmode 1.20.2): wiecej kluczy obrazu we wzorcu - HDR, glebia ostrosci (DofEnable), rozmycie broni
+#   (WeaponMotionBlur), wyostrzanie DLSS (DLSSSharpnessMP), FOV w multiplayer (profil: Fov@1) i FOV przy celowaniu (ADSFovScaling).
+#   Porownanie jak dotad tylko dla kluczy obecnych we wzorcu - starsze wzorce dzialaja bez zmian, nowe klucze po -ZapiszWzorzec.
 param([switch]$ZapiszWzorzec, [switch]$TylkoSprawdz, [int[]]$PomijajPid = @())   # -PomijajPid: procesy gry zawieszone po awarii (Graj_COD v20)
 
 $players = Join-Path $env:LOCALAPPDATA 'Activision\Call of Duty\players'   # COD_goodmode: bez nazwy uzytkownika
@@ -37,12 +40,14 @@ $klucze = @{
         'SSRQuality@0','SSRQuality@1','ReflectionProbeHalfResolution@0','DepthOfFieldQuality@0','MotionBlur@0','DeferredPhysics@0',
         'ShaderQuality@0','RendererWorkerCount@0','ShowBrass@0','MarksEntsPlayerOnly@0','BloodLimit@0',
         'CorpseLimit@0','EnableVelocityBasedBlur@0',
+        'HDR@0','DofEnable@0','WeaponMotionBlur@0','DLSSSharpnessMP@0',   # v7: obraz
         'Volume@0','EffectsVolume@0','MusicVolume@0','VoiceVolume@0','WarTracksVolume@0','HitMarkersVolume@0',
         'WindowsSonicEnable@0','AudioWantedChannelsNumber@0'
     )
     'profil' = @(
         'AudioMixPreset@0','AltShellShock@0','MonoSound@0','ImmerseSpatialAudio@0','ThxLssEnabled@0',
-        'Volume@0','EffectsVolume@0','MusicVolume@0','VoiceVolume@0','WarTracksVolume@0','HitMarkersVolume@0'
+        'Volume@0','EffectsVolume@0','MusicVolume@0','VoiceVolume@0','WarTracksVolume@0','HitMarkersVolume@0',
+        'Fov@1','ADSFovScaling@0'   # v7: FOV w multiplayer i FOV przy celowaniu
     )
     'profilWZ' = @('Fov@0')
 }
