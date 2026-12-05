@@ -13,6 +13,11 @@
 #      panelu i powiadomień przez krótki zegar akcji) – mniej CPU w spoczynku; gra wykrywana z migawki systemu (Initialize-Migawka,
 #      bez otwierania procesów), Get-Process tylko gdy gra jest; tryb diagnostyczny (Save-BledyCiche co 5 min); porządek w kopiach
 #      zapasowych raz na uruchomienie (5 najnowszych wersji, starsze do archiwum ZIP); tryby testowe piszą do %TEMP%.
+# v16 (05.12.2026, 1.19.3): sygnał instalacji także w folderze programu (03_Skrypty_i_narzedzia\aktualizuj.flag) – wdrożenie
+#      nowej wersji tylko publikuje wydanie na GitHubie i zostawia ten plik, a instaluje działająca ikona (świeże sprawdzenie GitHuba,
+#      pobranie, SHA-256, instalacja przy zamkniętej grze). Ten sam mechanizm co przycisk „Zainstaluj”; plik starszy niż 10 min –
+#      pomijany. Testy (-TestPanel / -TestDolacz) nie czytają tego pliku. „Co nowego” w powiadomieniu – z opisu zmian, bez sekcji
+#      budowania (wcześniej pokazywało „Build run · Commit”).
 # v15 (05.12.2026, 1.19.2): wersja zainstalowana – po starcie z Windows (zadanie w Harmonogramie, -Autostart) odczyt przez
 #      Get-ItemProperty zwracał pustą wersję, więc aktualizacje nigdy nie były proponowane. Teraz: rejestr przez .NET, potem
 #      Get-ItemProperty, na końcu nagłówek README.txt; nieudane źródła raz na uruchomienie w dzienniku (z modułem PowerShell
@@ -125,6 +130,7 @@ if ($TestPanel -or $TestDolacz) { $stanZTest = Join-Path $env:TEMP 'Zasobnik_COD
 $startupLnk = Join-Path ([Environment]::GetFolderPath('Startup')) 'COD Godmode - ikona przy zegarze.lnk'
 $repoGitHub = 'kuchar511-commits/cod-godmode'   # v9: aktualizacje z wydań (GitHub Releases); v10: repozytorium publiczne
 $aktPath = Join-Path $godmodeLocal 'aktualizacja.json'; $aktFlaga = Join-Path $godmodeLocal 'aktualizuj.flag'; $aktWynikPath = Join-Path $godmodeLocal 'aktualizacja_wynik.json'
+$aktFlagaProg = $(if ($TestPanel -or $TestDolacz) { $null } else { Join-Path $PSScriptRoot 'aktualizuj.flag' })   # v16: sygnał wdrożenia w folderze programu
 $aktLnk = Join-Path $godmodeLocal 'Zainstaluj aktualizacje COD Godmode.lnk'
 $ikonaApp = Join-Path (Split-Path $PSScriptRoot -Parent) 'godmode.ico'
 $script:codExe = $null; try { $script:codExe = Get-CodExe } catch {}   # v2: ikona gry (MW4) – skróty, okno ustawień, ikona przy zegarze
@@ -587,8 +593,9 @@ try {   # stan z poprzedniego uruchomienia: najnowsza wersja i opis zmian (menu 
 } catch {}
 function Get-AktOpisKrotki([int]$Max = 180) {   # pierwsze punkty z opisu wydania, bez Markdown
     $i = $script:akt.info; if (-not $i -or -not $i.opis) { return 'Nowa wersja na GitHubie.' }
-    $l = @(([string]$i.opis -split "`r?`n") | Where-Object { $_ -match '^\s*[-*]\s+' } | ForEach-Object { (($_ -replace '^\s*[-*]\s+', '') -replace '\*\*|`', '').Trim() } | Where-Object { $_ })
-    $t = $(if ($l.Count) { ($l | Select-Object -First 2) -join ' · ' } else { (([string]$i.opis -replace '\*\*|`|#', '') -split "`r?`n" | Where-Object { $_.Trim() } | Select-Object -First 1) })
+    $op = [string]$i.opis; $ib = $op.IndexOf('**Built by GitHub Actions**'); if ($ib -gt 0) { $op = $op.Substring(0, $ib) }   # v16: bez sekcji budowania (link, commit, SHA-256) – „Co nowego” z opisu zmian
+    $l = @(($op -split "`r?`n") | Where-Object { $_ -match '^\s*[-*]\s+' } | ForEach-Object { (($_ -replace '^\s*[-*]\s+', '') -replace '\*\*|`', '').Trim() } | Where-Object { $_ })
+    $t = $(if ($l.Count) { ($l | Select-Object -First 2) -join ' · ' } else { (($op -replace '\*\*|`|#', '') -split "`r?`n" | Where-Object { $_.Trim() } | Select-Object -First 1) })
     if ($t.Length -gt $Max) { $t = $t.Substring(0, $Max - 1).TrimEnd() + '…' }
     return $t
 }
@@ -730,11 +737,15 @@ function Show-AktWynikInstalacji {   # po ponownym starcie: „Zaktualizowano do
     if ($w.wynik -eq 'ok') { LogZ ('Aktualizacje: zainstalowano ' + $w.na + ' (było ' + $w.z + ')'); Show-Balon ('Zaktualizowano do ' + $w.na) ('COD Godmode ' + $w.z + ' → ' + $w.na + '. ' + (Get-AktOpisKrotki 150)) 'info' '' 'programok' }
     else { LogZ ('Aktualizacje: instalacja nieudana – ' + $w.blad); Show-Balon 'Aktualizacja nie powiodła się' ([string]$w.blad + ' – działa wersja ' + (Get-WersjaZainstalowana) + '.') 'warn' '' 'programblad' }
 }
-function Receive-AktFlaga {   # przycisk „Zainstaluj” z powiadomienia (skrót -Aktualizuj zostawia plik-sygnał)
-    if (-not (Test-Path $aktFlaga)) { return }
-    $wt = [datetime]::MinValue; try { $wt = [IO.File]::GetLastWriteTime($aktFlaga); $tr = ([IO.File]::ReadAllText($aktFlaga)).Trim(); Remove-Item $aktFlaga -Force } catch { return }   # v9.1: czas przed usunięciem (po usunięciu FileInfo podaje 1601 r.)
-    if (((Get-Date) - $wt).TotalMinutes -gt 10) { LogZ 'Aktualizacje: stary sygnał instalacji pominięty'; return }   # ikona nie działała, gdy kliknięto – pomijamy
-    Set-Akcja $(if ($tr -eq 'wymus') { 'aktualizuj-wymus' } else { 'aktualizuj' })
+function Receive-AktFlaga {   # przycisk „Zainstaluj” z powiadomienia (skrót -Aktualizuj zostawia plik-sygnał); v16: także plik w folderze programu (wdrożenie)
+    foreach ($f in @($aktFlaga, $aktFlagaProg)) {
+        if (-not $f -or -not [IO.File]::Exists($f)) { continue }
+        $wt = [datetime]::MinValue; $tr = ''; try { $wt = [IO.File]::GetLastWriteTime($f); $tr = ([IO.File]::ReadAllText($f)).Trim(); [IO.File]::Delete($f) } catch { continue }   # v9.1: czas przed usunięciem (po usunięciu FileInfo podaje 1601 r.)
+        if (((Get-Date) - $wt).TotalMinutes -gt 10) { LogZ 'Aktualizacje: stary sygnał instalacji pominięty'; continue }   # ikona nie działała, gdy kliknięto – pomijamy
+        if ($f -eq $aktFlagaProg) { $script:akt.ost = [datetime]::MinValue; LogZ ('Aktualizacje: sygnał instalacji z folderu programu' + $(if ($tr) { ' (' + $tr + ')' } else { '' })) }   # v16: zawsze świeże sprawdzenie GitHuba
+        Set-Akcja $(if ($tr -eq 'wymus' -or $tr -like 'wymus *') { 'aktualizuj-wymus' } else { 'aktualizuj' })
+        return
+    }
 }
 function Get-AktStanTekst {   # Ustawienia → O programie
     $jest = Get-WersjaZainstalowana; $i = $script:akt.info
