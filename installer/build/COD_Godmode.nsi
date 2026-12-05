@@ -20,8 +20,8 @@ Var GLOWNA   ; "1" = ta instalacja jest główną (wpis w Aplikacjach + skróty)
 !define APP      "COD Godmode"
 !define APPID    "COD_Godmode"
 !define OLDAPP   "COD_goodmode"
-!define VER      "1.20.3"
-!define VERFULL  "1.20.3.0"
+!define VER      "1.21.0"
+!define VERFULL  "1.21.0.0"
 !define SRC      "..\src\program\03_Skrypty_i_narzedzia"
 !define DANE     "..\src\dane"
 !define UNKEY    "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APPID}"
@@ -216,6 +216,8 @@ Section "$(S_Program)" SecProgram
   File "${SRC}\ikony\godmode_256.png"    ; v1.8: ikona powiadomień Windows i raportu
   File "${SRC}\ikony\godmode_64.png"
   File "${SRC}\ikony\godmode_32.png"
+  SetOutPath "$INSTDIR\${SKR}\widzet"   ; v1.21.0: widżet na pulpit (Rainmeter) – skórka kopiowana do Rainmeter z menu ikony
+  File "${SRC}\widzet\Status.ini"
   SetOutPath "$INSTDIR\${SKR}\Starlink"
 !ifdef NSIS_WIN32_MAKENSIS   ; makensis na Windows (GitHub Actions) – ścieżka z „\”; Linux (kontrola w repo) – z „/”
   File "${SRC}\Starlink\grpcurl.exe"
@@ -494,6 +496,8 @@ Section "Uninstall"
   Delete "$INSTDIR\${SKR}\ikony\godmode_*.ico"
   Delete "$INSTDIR\${SKR}\ikony\godmode_*.png"
   RMDir  "$INSTDIR\${SKR}\ikony"
+  Delete "$INSTDIR\${SKR}\widzet\Status.ini"   ; v1.21.0
+  RMDir  "$INSTDIR\${SKR}\widzet"
   Delete "$INSTDIR\${SKR}\Starlink\grpcurl.exe"
   Delete "$INSTDIR\${SKR}\Starlink\grpcurl_LICENSE.txt"
   RMDir  "$INSTDIR\${SKR}\Starlink"

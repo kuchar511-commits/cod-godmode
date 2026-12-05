@@ -2458,6 +2458,206 @@ $script:TrDaneEN = @'
 [
 "Obrazek z wynikiem sesji – do schowka i do folderu Obrazy\\COD Godmode",
 "Session result image – to the clipboard and the Pictures\\COD Godmode folder"
+],
+[
+"Test A/B ustawień…",
+"A/B settings test…"
+],
+[
+"Test A/B ustawień",
+"A/B settings test"
+],
+[
+"jedna zmiana · mecze przed i po",
+"one change · matches before and after"
+],
+[
+"Bez testu",
+"No test"
+],
+[
+"Brak propozycji",
+"No suggestions"
+],
+[
+"z ostatnich meczów – wybierz jedną",
+"from recent matches – pick one"
+],
+[
+"potrzebne co najmniej 3 mecze z ostatnich 30 dni",
+"needs at least 3 matches from the last 30 days"
+],
+[
+"ustawienia pasują do ostatnich meczów",
+"settings fit your recent matches"
+],
+[
+"Prawdziwe klatki",
+"Real frames"
+],
+[
+"czas na limicie klatek",
+"time at the frame cap"
+],
+[
+"Karta ≥95%",
+"GPU ≥95%"
+],
+[
+"czas karty na limicie",
+"GPU time at its limit"
+],
+[
+"Testuj",
+"Test"
+],
+[
+"Czeka na Graj",
+"Waiting for Play"
+],
+[
+"Wynik gotowy",
+"Result ready"
+],
+[
+"Trwa",
+"Running"
+],
+[
+"meczów z nową wartością",
+"matches with the new value"
+],
+[
+"Zostaw zmianę – nowa wartość zostaje we wzorcu",
+"Keep the change – the new value stays in the template"
+],
+[
+"Zostaw",
+"Keep"
+],
+[
+"Cofnij",
+"Revert"
+],
+[
+"Szczegóły",
+"Details"
+],
+[
+"Otwieram",
+"Opening"
+],
+[
+"Zmienione",
+"Changed"
+],
+[
+"Zostawione",
+"Kept"
+],
+[
+"Cofnięte",
+"Reverted"
+],
+[
+"Trwa inny test",
+"Another test running"
+],
+[
+"Brak testu",
+"No test"
+],
+[
+"Zmiana jest we wzorcu – wejdzie do gry przy następnym starcie przez Graj (przy zamkniętej grze).",
+"The change is in the template – the game gets it at the next start via Play (with the game closed)."
+],
+[
+"zostaw",
+"keep"
+],
+[
+"cofnij",
+"revert"
+],
+[
+"niższe opóźnienie",
+"lower latency"
+],
+[
+"opóźnienie wzrosło",
+"latency went up"
+],
+[
+"więcej czasu na limicie",
+"more time at the cap"
+],
+[
+"więcej prawdziwych klatek",
+"more real frames"
+],
+[
+"ładniejszy obraz bez straty",
+"better image at no cost"
+],
+[
+"bez wyraźnej różnicy",
+"no clear difference"
+],
+[
+"kliknij, żeby zostawić albo cofnąć",
+"click to keep or revert"
+],
+[
+"Model DLSS: Transformer → CNN",
+"DLSS model: Transformer → CNN"
+],
+[
+"Karta ma zapas – wyższe cienie (mniej „kwadratowe”) mogą nic nie kosztować.",
+"GPU has headroom – higher shadows (less blocky) may cost nothing."
+],
+[
+"Widżet na pulpit (Rainmeter)",
+"Desktop widget (Rainmeter)"
+],
+[
+"Widżet na pulpit",
+"Desktop widget"
+],
+[
+"Sprawdzam gotowość…",
+"Checking readiness…"
+],
+[
+"Brak internetu",
+"No internet"
+],
+[
+"Gotowy do gry",
+"Ready to play"
+],
+[
+"opóźnienie ms",
+"latency ms"
+],
+[
+"prawdziwe kl/s",
+"real fps"
+],
+[
+"COD Godmode nie działa",
+"COD Godmode is not running"
+],
+[
+"na limicie",
+"at cap"
+],
+[
+"Widżet działa w programie Rainmeter (rainmeter.net) – po jego instalacji wybierz tę opcję jeszcze raz.",
+"The widget runs in Rainmeter (rainmeter.net) – install it, then choose this option again."
+],
+[
+"Widżet COD Godmode jest na pulpicie – przeciągnij go myszą, kółkiem zmienisz rozmiar.",
+"The COD Godmode widget is on your desktop – drag it with the mouse, scroll to resize."
 ]
 ],
 "wz": [
@@ -3108,6 +3308,90 @@ $script:TrDaneEN = @'
 [
 "^limit (\\d+)% czasu$",
 "limit $1% of time"
+],
+[
+"^1 propozycja$",
+"1 suggestion"
+],
+[
+"^(\\d+) propozycj[aei]$",
+"$1 suggestions"
+],
+[
+"^mediana (\\d+) (meczu|meczów)$",
+"median of $1 matches"
+],
+[
+"^Jedna zmiana we wzorcu – gra dostanie ją przy następnym starcie przez Graj\\. Po (\\d+) meczach \\(min\\. (\\d+) min\\) porównanie z 10 meczami sprzed testu\\.$",
+"One change in the template – the game gets it at the next start via Play. After $1 matches (at least $2 min) it is compared with the 10 matches before the test."
+],
+[
+"^meczów z nową wartością · (\\d+) min$",
+"matches with the new value · $1 min"
+],
+[
+"^przed: (.+)$",
+"before: $1"
+],
+[
+"^Wynik po (\\d+) meczach i (\\d+) min gry\\. Przed = (\\d+) meczów sprzed testu \\(ten sam miks lekkich i ciężkich\\)\\.$",
+"Result after $1 matches and $2 min of play. Before = $3 matches before the test (same mix of light and heavy)."
+],
+[
+"^Nie udało się: (.+)$",
+"Failed: $1"
+],
+[
+"^Cofnij zmianę – wraca (.+)$",
+"Revert the change – back to $1"
+],
+[
+"^Limit klatek (\\d+) → (\\d+)$",
+"Frame cap $1 → $2"
+],
+[
+"^Cienie: (.+) → (.+)$",
+"Shadows: $1 → $2"
+],
+[
+"^Test A/B: (.+) – czeka na Graj$",
+"A/B test: $T1 – waiting for Play"
+],
+[
+"^Test A/B: (.+) – wynik gotowy$",
+"A/B test: $T1 – result ready"
+],
+[
+"^Test A/B: (.+) – (\\d+)/(\\d+) meczów$",
+"A/B test: $T1 – $2/$3 matches"
+],
+[
+"^Test A/B: (.+)$",
+"A/B test: $T1"
+],
+[
+"^Zalecenie: (.+) \\((.+)\\)$",
+"Recommendation: $T1 ($T2)"
+],
+[
+"^Prawdziwe klatki ok\\. (\\d+) na s – limit (\\d+) wymaga (\\d+)\\. Limit (\\d+) gra utrzyma częściej; opóźnienie nie powinno wzrosnąć\\.$",
+"Real frames about $1 per s – cap $2 needs $3. The game will hold cap $4 more often; latency should not go up."
+],
+[
+"^Karta na limicie przez ok\\. (\\d+)% meczu – lżejszy tryb DLSS może dać więcej klatek\\.$",
+"GPU at its limit for about $1% of the match – a lighter DLSS mode may give more frames."
+],
+[
+"^Karta ma zapas \\(na limicie ok\\. (\\d+)% meczu\\) – ostrzejszy obraz może nic nie kosztować\\.$",
+"GPU has headroom (at its limit about $1% of the match) – a sharper image may cost nothing."
+],
+[
+"^Karta na limicie przez ok\\. (\\d+)% meczu – model CNN jest lżejszy \\(obraz trochę mniej ostry\\)\\.$",
+"GPU at its limit for about $1% of the match – the CNN model is lighter (slightly softer image)."
+],
+[
+"^Karta na limicie przez ok\\. (\\d+)% meczu – niższe cienie odciążą kartę\\.$",
+"GPU at its limit for about $1% of the match – lower shadows take load off the GPU."
 ]
 ],
 "fr": [

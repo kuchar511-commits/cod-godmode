@@ -13,6 +13,12 @@
 #      panelu i powiadomień przez krótki zegar akcji) – mniej CPU w spoczynku; gra wykrywana z migawki systemu (Initialize-Migawka,
 #      bez otwierania procesów), Get-Process tylko gdy gra jest; tryb diagnostyczny (Save-BledyCiche co 5 min); porządek w kopiach
 #      zapasowych raz na uruchomienie (5 najnowszych wersji, starsze do archiwum ZIP); tryby testowe piszą do %TEMP%.
+# v19 (05.12.2026, 1.21.0): widżet na pulpit (Rainmeter) – menu „Widżet na pulpit (Rainmeter)” (gdy Rainmeter jest): skórka z folderu
+#      programu (widzet\Status.ini) do folderu skórek Rainmeter (COD Godmode\Status), ikona i ścieżki w @Resources, włączenie skórki.
+#      Dane: %LOCALAPPDATA%\COD_Godmode\widzet.txt (stan, powód / ping, ostatnia sesja) – co 5 s, zapis tylko przy zmianie i tylko
+#      z zainstalowanym widżetem; przy zamknięciu „off”. Kliknięcia w widżecie → widzet_akcja.ini (!WriteKeyValue) → ta sama akcja co w menu.
+# v18 (05.12.2026, 1.21.0): test A/B ustawień – menu „Test A/B ustawień…” (panel: propozycje z ostatnich meczów, postęp, zostaw /
+#      cofnij), wiersz testu w panelu gotowości, powiadomienie z wynikiem po 5 meczach (Statystyki v34).
 # v17 (05.12.2026, 1.20.1): jedna ikona przy zegarze – ikona programu chowa się, gdy tylko tryb gry pokaże swoją (znacznik
 #      Local\COD_Godmode_TrybGryIkona z Graj v42, sprawdzany co 1 s), i wraca dopiero po schowaniu ikony trybu gry (po panelu
 #      końcowym), a nie zaraz po usunięciu pliku stanu. Schowana ikona = znak Local\COD_Godmode_ZasobnikSchowany dla trybu gry.
@@ -179,7 +185,7 @@ $skryptTla = {
     try { $wt = Get-WersjeTeraz $(if ($w.kps) { $w.kps.sterownik } else { $null }); $w.gra = $(if ($wt.gra) { $wt.gra.w } else { $null }); $w.windows = $(if ($wt.windows) { $wt.windows.w } else { $null }) } catch {}
     try {
         $h = @(Read-HistoriaSesji | Where-Object { $_.fps_limit_proc -and (ConvertTo-Liczba $_.minuty) -ge 10 }) | Select-Object -Last 1
-        if ($h) { $w.ostatnia = @{ data = [string]$h.data; start = [string]$h.start; lim = (ConvertTo-Liczba $h.fps_limit_proc); lat = (ConvertTo-Liczba $h.opozn_sr); min = (ConvertTo-Liczba $h.minuty) } }
+        if ($h) { $w.ostatnia = @{ data = [string]$h.data; start = [string]$h.start; lim = (ConvertTo-Liczba $h.fps_limit_proc); lat = (ConvertTo-Liczba $h.opozn_sr); min = (ConvertTo-Liczba $h.minuty); real = (ConvertTo-Liczba $h.fps_prawdz) } }   # v19: real – widżet
     } catch {}
     try { $w.awarieMecz = Get-AwarieOstatnie 7 'mecz' } catch {}   # v8: awarie gry w meczu z 7 dni
     try { $w.bench = Get-BenchPoZmianie } catch {}   # v3: benchmark po ostatniej zmianie sterownika / gry
@@ -295,6 +301,73 @@ function Get-DymekIkony([string]$St) {   # do 63 znaków (limit Windows)
     switch ($St) { 'brak' { return 'COD Godmode · brak internetu' } 'uwaga' { return 'COD Godmode · ' + (Get-PowodTekst) + $pg } default { return 'COD Godmode · gotowy' + $pg + $os } }
 }
 
+# v19: widżet na pulpit (Rainmeter) – plik danych + akcje z kliknięć
+$widzetPath = Join-Path $godmodeLocal 'widzet.txt'; $widzetAkcjaPath = Join-Path $godmodeLocal 'widzet_akcja.ini'
+$script:widzetOst = ''; $script:tWidzet = [datetime]::MinValue; $script:sesjaOd = ''
+function Get-RainmeterExe { foreach ($p in @((Join-Path $env:ProgramFiles 'Rainmeter\Rainmeter.exe'), (Join-Path ${env:ProgramFiles(x86)} 'Rainmeter\Rainmeter.exe'))) { if ($p -and [IO.File]::Exists($p)) { return $p } }; return $null }
+function Get-RainmeterSkorki {   # folder skórek z Rainmeter.ini (SkinPath), inaczej Dokumenty\Rainmeter\Skins
+    try { $ini = Join-Path $env:APPDATA 'Rainmeter\Rainmeter.ini'; if ([IO.File]::Exists($ini)) { foreach ($l in [IO.File]::ReadAllLines($ini)) { if ($l -match '^SkinPath=(.+)$') { $p = $matches[1].Trim(); if ($p -and (Test-Path $p)) { return $p.TrimEnd('\') } } } } } catch {}
+    $d = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Rainmeter\Skins'; if (Test-Path $d) { return $d }; return $null
+}
+function Test-WidzetZainstalowany { $sk = Get-RainmeterSkorki; return [bool]($sk -and [IO.File]::Exists((Join-Path $sk 'COD Godmode\Status\Status.ini'))) }
+$script:widzetWl = $false; if (-not $TestPanel) { try { $script:widzetWl = Test-WidzetZainstalowany } catch {} }
+function Get-WidzetTekst {   # 11 wierszy w stałej kolejności (RegExp skórki); etykiety w języku programu
+    $g = $script:got; $st = Get-StanGotowosci
+    $stan = $(if ($script:sesja) { 'sesja' } elseif (-not $g) { 'start' } elseif ($st -eq 'brak') { 'brak' } elseif ($st -eq 'uwaga') { 'uwaga' } else { 'ok' })
+    $nag = switch ($stan) { 'sesja' { Tr 'Tryb gry' } 'start' { Tr 'Sprawdzam gotowość…' } 'brak' { Tr 'Brak internetu' } 'uwaga' { Tr (Get-PowodTekst) } default { Tr 'Gotowy do gry' } }
+    $pg = $null; if ($g -and $g.kps -and $g.kps.siec -and $null -ne $g.kps.siec.mediana) { $pg = [int]$g.kps.siec.mediana }
+    $pod = $(if ($stan -eq 'sesja') { $(if ($script:sesjaOd) { (Tr 'od') + ' ' + $script:sesjaOd } else { '' }) } elseif ($null -ne $pg) { "ping $pg ms" } else { '' })
+    $o = $(if ($g) { $g.ostatnia } else { $null })
+    $v1 = $(if ($o -and $null -ne $o.lim) { [string][int][Math]::Round([double]$o.lim) + '%' } else { '' })
+    $v2 = $(if ($o -and $null -ne $o.lat) { Format-Ms $o.lat } else { '' })
+    $v3 = $(if ($o -and $null -ne $o.real) { [string][int][Math]::Round([double]$o.real) } else { '' })
+    $sto = ''
+    if ($o) {
+        $d = $null; try { $d = [datetime]::ParseExact("$($o.data) $($o.start)", 'yyyy-MM-dd HH:mm', $statIc) } catch {}
+        $mm = 0; try { $mm = [int][double]$o.min } catch {}
+        $sto = (Tr 'Ostatnia sesja') + $(if ($d) { ' · ' + $d.ToString('dd.MM HH:mm') } else { '' }) + $(if ($mm -ge 60) { ' · ' + [int][Math]::Floor($mm / 60) + ' h ' + ($mm % 60) + ' min' } elseif ($mm -gt 0) { " · $mm min" } else { '' })
+    }
+    $et = 'na limicie'; try { $et = Get-EtykietaCelu } catch {}
+    $w = [ordered]@{ stan = $stan; naglowek = $nag; podpis = $pod; v1 = $v1; l1 = (Tr $et); v2 = $v2; l2 = (Tr 'opóźnienie ms'); v3 = $v3; l3 = (Tr 'prawdziwe kl/s'); stopka = $sto; graj = (Tr 'Graj') }
+    return (($w.Keys | ForEach-Object { $_ + '=' + ([string]$w[$_] -replace '[\r\n]', ' ') }) -join "`n") + "`n"
+}
+function Save-Widzet([switch]$Wymus, [switch]$Wylaczony) {   # tylko przy zmianie (i tylko z zainstalowanym widżetem)
+    if (-not $script:widzetWl -and -not $Wymus) { return }
+    try {
+        $t = $(if ($Wylaczony) { "stan=off`nnaglowek=$(Tr 'COD Godmode nie działa')`npodpis=`nv1=`nl1=`nv2=`nl2=`nv3=`nl3=`nstopka=`ngraj=$(Tr 'Graj')`n" } else { Get-WidzetTekst })
+        if (-not $Wymus -and -not $Wylaczony -and $t -eq $script:widzetOst) { return }
+        if (-not (Test-Path $godmodeLocal)) { New-Item -ItemType Directory -Force -Path $godmodeLocal | Out-Null }
+        [IO.File]::WriteAllText($widzetPath, $t, $utf8); $script:widzetOst = $t
+    } catch {}
+}
+function Receive-WidzetAkcja {   # kliknięcie w widżecie (Rainmeter !WriteKeyValue) → akcja jak z menu
+    if (-not [IO.File]::Exists($widzetAkcjaPath)) { return }
+    $a = ''; $wt = [datetime]::MinValue
+    try { $wt = [IO.File]::GetLastWriteTime($widzetAkcjaPath); $tx = [IO.File]::ReadAllText($widzetAkcjaPath); [IO.File]::Delete($widzetAkcjaPath); if ($tx -match '(?m)^\s*Nazwa\s*=\s*(\w+)') { $a = $matches[1] } } catch { return }
+    if (((Get-Date) - $wt).TotalSeconds -gt 30) { return }
+    if (@('panel', 'graj', 'raport', 'testab', 'ustawienia') -contains $a) { LogZ ('Widżet: ' + $a); Set-Akcja $a }
+}
+function Install-Widzet {   # skórka do folderu Rainmeter + włączenie (Rainmeter sam – bez zmian w Windows)
+    $exe = Get-RainmeterExe; $sk = Get-RainmeterSkorki
+    if (-not $exe -or -not $sk) { Show-Balon 'Widżet na pulpit' 'Widżet działa w programie Rainmeter (rainmeter.net) – po jego instalacji wybierz tę opcję jeszcze raz.' 'info'; return }
+    try {
+        $cel = Join-Path $sk 'COD Godmode'; $st = Join-Path $cel 'Status'; $res = Join-Path $cel '@Resources'
+        foreach ($d in $st, $res) { if (-not (Test-Path $d)) { New-Item -ItemType Directory -Force -Path $d | Out-Null } }
+        $u16 = New-Object System.Text.UnicodeEncoding($false, $true)   # Rainmeter: pliki ini w UTF-16 LE (polskie znaki)
+        $src = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'widzet\Status.ini'), [Text.Encoding]::UTF8)
+        $iniCel = Join-Path $st 'Status.ini'
+        if ([IO.File]::Exists($iniCel)) { try { $stary = [IO.File]::ReadAllText($iniCel); if ($stary -match '(?m)^Skala=([\d.]+)') { $src = $src -replace '(?m)^Skala=[\d.]+', ('Skala=' + $matches[1]) } } catch {} }   # rozmiar ustawiony kółkiem myszy zostaje
+        [IO.File]::WriteAllText($iniCel, $src, $u16)
+        [IO.File]::WriteAllText((Join-Path $res 'Sciezka.inc'), ("[Variables]`r`nPlik=" + $widzetPath + "`r`nAkcja=" + $widzetAkcjaPath + "`r`n"), $u16)
+        Copy-Item (Join-Path $PSScriptRoot 'ikony\godmode_64.png') (Join-Path $res 'godmode.png') -Force
+        $script:widzetWl = $true; Save-Widzet -Wymus
+        Start-Process $exe -ArgumentList '!RefreshApp'; Start-Sleep -Seconds 2
+        Start-Process $exe -ArgumentList '!ActivateConfig "COD Godmode\Status" "Status.ini"'
+        LogZ ('Widżet: zainstalowany w Rainmeter (' + $cel + ')')
+        Show-Balon 'Widżet na pulpit' 'Widżet COD Godmode jest na pulpicie – przeciągnij go myszą, kółkiem zmienisz rozmiar.' 'info'
+    } catch { LogZ ('Widżet: ' + $_.Exception.Message); Show-Balon 'Widżet na pulpit' ('Nie udało się: ' + $_.Exception.Message) 'warn' }
+}
+
 $zasobnikKoloSrc = @'
 using System.Drawing;
 using System.Windows.Forms;
@@ -336,6 +409,8 @@ function Add-Pozycja([string]$t, [string]$a, [switch]$Gruba) {
 }
 Add-Pozycja 'Graj' 'graj' -Gruba
 Add-Pozycja 'Gotowość do gry' 'panel'
+Add-Pozycja 'Test A/B ustawień…' 'testab'   # v18
+if (Get-RainmeterExe) { Add-Pozycja 'Widżet na pulpit (Rainmeter)' 'widzet' }   # v19
 [void]$menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
 Add-Pozycja 'Raport sesji' 'raport'
 Add-Pozycja 'Dziennik trybu gry' 'dziennik'
@@ -814,6 +889,7 @@ function Get-PanelGotowoscModel {
         $m.prawo2 = $(if ($null -ne $g.ostatnia.lat) { 'opóźn. ' + (Format-Ms $g.ostatnia.lat) + ' ms · ' } else { '' }) + $(if ($d) { $d.ToString('dd.MM HH:mm') } else { '' })
     }
     $m.uwagi = @(Get-UwagiZNaprawa)   # v6: uwagi z przyciskiem naprawy (zamiast listy tekstu)
+    if ($script:statOk) { try { $tt = Get-TestAB; if ($tt) { $ww = Get-WynikTestuAB $tt; $m.uwagi += @{ t = 'Test A/B: ' + $tt.nazwa + ' – ' + $(if (-not $tt.zastosowano) { 'czeka na Graj' } elseif ($ww -and $ww.gotowy) { 'wynik gotowy' } else { "$(if ($ww) { $ww.nB } else { 0 })/$($script:testAbMecze) meczów" }); st = 'info'; b = 'Szczegóły'; a = { Set-Akcja 'testab'; try { [void](Close-CodPanel) } catch {}; 'Otwieram' } } } } catch {} }   # v18
     $k = $g.kps; $kon = $g.kontrola; $k6 = @()
     # 1. ustawienia gry (wzorzec)
     if ($kon -and $kon.brakWzorca) { $k6 += @{ l = 'Ustawienia gry'; v = '—'; u = ''; st = 'warn'; s = 'brak wzorca' } }
@@ -931,6 +1007,77 @@ function Update-BenchGotowosci {
     if ($przed -and $g.bench -and $g.bench.po) { LogZ ('Benchmark po zmianie wykryty (' + $g.bench.po.t.ToString('dd.MM HH:mm') + ') – uwaga o benchmarku zdjęta') }
     return $true
 }
+# v18: test A/B ustawień (Statystyki v34) – panel: propozycje z ostatnich meczów albo postęp testu, zostaw / cofnij
+function Get-TekstWynikuAB($W) {
+    if (-not $W -or -not $W.decyzja) { return '' }
+    $cz = @('Zalecenie: ' + $(if ($W.decyzja -eq 'zostaw') { 'zostaw' } else { 'cofnij' }) + ' (' + $W.powod + ')')
+    if ($null -ne $W.latA -and $null -ne $W.latB) { $cz += 'opóźnienie ' + (Format-Ms $W.latA) + ' → ' + (Format-Ms $W.latB) + ' ms' }
+    if ($null -ne $W.limA -and $null -ne $W.limB) { $cz += 'na limicie ' + [int][Math]::Round($W.limA) + '% → ' + [int][Math]::Round($W.limB) + '%' }
+    return ($cz -join ' · ')
+}
+function Get-PanelTestABModel {
+    $t = $null; $w = $null; try { $t = Get-TestAB; if ($t) { $w = Get-WynikTestuAB $t } } catch {}
+    $m = @{ tytul = 'Test A/B ustawień'; podtytul = 'jedna zmiana · mecze przed i po'; stan = 'ok'; stanTekst = 'Bez testu'; hero = '—'; heroOpis = ''; heroOpisStan = 'ok'
+            prawo1 = ''; prawo2 = ''; kafle = @(); mecze = $null; stopka = ''; uwagi = @() }
+    $pct = { param($v) if ($null -eq $v) { '—' } else { [string][int][Math]::Round([double]$v) } }
+    if (-not $t) {
+        $pr = @(); try { $pr = @(Get-PropozycjeTestuAB) } catch {}
+        $mec = @(); try { $mec = @(Read-MeczeHistoria | Where-Object { $_.t -ge (Get-Date).AddDays(-30) } | Select-Object -Last 10) } catch {}
+        $m.hero = $(if ($pr.Count) { "$($pr.Count) " + (Get-Odmiana $pr.Count 'propozycja' 'propozycje' 'propozycji') } else { 'Brak propozycji' })
+        $m.heroOpis = $(if ($pr.Count) { 'z ostatnich meczów – wybierz jedną' } elseif ($mec.Count -lt 3) { 'potrzebne co najmniej 3 mecze z ostatnich 30 dni' } else { 'ustawienia pasują do ostatnich meczów' })
+        if ($mec.Count) {
+            $m.kafle = @(@{ l = 'Prawdziwe klatki'; v = (& $pct (Get-Mediana @($mec | ForEach-Object { $_.real }))); u = '/s'; st = 'ok'; s = 'mediana ' + $mec.Count + ' ' + (Get-Odmiana $mec.Count 'meczu' 'meczów' 'meczów') }
+                         @{ l = (Get-EtykietaCelu); v = (& $pct (Get-Mediana @($mec | ForEach-Object { $_.lim }))); u = '%'; st = 'ok'; s = 'czas na limicie klatek' }
+                         @{ l = 'Karta ≥95%'; v = (& $pct (Get-Mediana @($mec | ForEach-Object { $_.gu95 }))); u = '%'; st = 'ok'; s = 'czas karty na limicie' })
+        }
+        $m.uwagi = @($pr | ForEach-Object { @{ t = [string]$_.nazwa; st = 'info'; b = 'Testuj'; opis = [string]$_.opis; p = $_; a = { param($x) Start-TestAB $x.p } } })
+        $m.rada = 'Jedna zmiana we wzorcu – gra dostanie ją przy następnym starcie przez Graj. Po ' + $script:testAbMecze + ' meczach (min. ' + $script:testAbMinuty + ' min) porównanie z 10 meczami sprzed testu.'
+        $m.radaStan = 'info'
+        return $m
+    }
+    $zast = [bool]$t.zastosowano; $got = [bool]($w -and $w.gotowy)
+    $m.stan = $(if ($got -and $w.decyzja -eq 'cofnij') { 'warn' } elseif ($got) { 'ok' } else { 'off' })
+    $m.stanTekst = $(if (-not $zast) { 'Czeka na Graj' } elseif ($got) { 'Wynik gotowy' } else { 'Trwa' })
+    $nB = $(if ($w) { [int]$w.nB } else { 0 })
+    $m.hero = "$nB/$($script:testAbMecze)"; $m.heroOpis = 'meczów z nową wartością' + $(if ($w -and $w.minB) { ' · ' + $w.minB + ' min' } else { '' }); $m.heroOpisStan = $(if ($got) { 'ok' } else { 'warn' })
+    $sd = ConvertTo-DataTestu $t.start
+    $m.prawo1 = [string]$t.nazwa; $m.prawo2 = $(if ($sd) { 'od ' + $sd.ToString('dd.MM HH:mm') } else { '' })
+    if ($w) {
+        $kaf = { param($l, $a, $b, $u, [double]$tol, [switch]$Mniej)
+            $st = $(if ($null -eq $b -or $null -eq $a) { 'off' } elseif ($(if ($Mniej) { [double]$b -le [double]$a + $tol } else { [double]$b -ge [double]$a - $tol })) { 'ok' } else { 'warn' })
+            @{ l = $l; v = $(if ($null -eq $b) { '—' } elseif ($u -eq 'ms') { Format-Ms $b } else { [string][int][Math]::Round([double]$b) }); u = $u; st = $st
+               s = 'przed: ' + $(if ($null -eq $a) { '—' } elseif ($u -eq 'ms') { (Format-Ms $a) + ' ms' } else { [string][int][Math]::Round([double]$a) + $(if ($u -eq '%') { '%' } else { '' }) }) } }
+        $m.kafle = @((& $kaf (Get-EtykietaCelu) $w.limA $w.limB '%' 2), (& $kaf 'Opóźnienie' $w.latA $w.latB 'ms' 0.5 -Mniej), (& $kaf 'Prawdziwe klatki' $w.realA $w.realB '/s' 1))
+    }
+    $m.rada = $(if (-not $zast) { 'Zmiana jest we wzorcu – wejdzie do gry przy następnym starcie przez Graj (przy zamkniętej grze).' }
+                elseif ($got) { Get-TekstWynikuAB $w }
+                else { 'Wynik po ' + $script:testAbMecze + ' meczach i ' + $script:testAbMinuty + ' min gry. Przed = ' + $(if ($w) { $w.nA } else { 0 }) + ' meczów sprzed testu (ten sam miks lekkich i ciężkich).' })
+    $m.radaStan = $(if ($got -and $w.decyzja -eq 'cofnij') { 'warn' } else { 'info' })
+    $stare = (@($t.zmiany) | ForEach-Object { [string]$_.a }) -join ', '
+    $m.uwagi = @(@{ t = 'Zostaw zmianę – nowa wartość zostaje we wzorcu'; st = 'ok'; b = 'Zostaw'; a = { Stop-TestAB } }
+                 @{ t = 'Cofnij zmianę – wraca ' + $stare; st = 'warn'; b = 'Cofnij'; a = { Stop-TestAB -Cofnij } })
+    return $m
+}
+function Show-TestAB {
+    if (-not $script:panelOk -or -not $script:statOk) { Show-Balon 'COD Godmode' 'Panel niedostępny – szczegóły w Zasobnik_COD.log' 'warn'; return }
+    $me = [System.Diagnostics.Process]::GetCurrentProcess(); try { $me.PriorityClass = 'Normal' } catch {}
+    try { Show-CodPanel -Model (Get-PanelTestABModel) -Seconds 30 -Przyciski @(@{ t = 'Gotowość do gry'; a = { Set-Akcja 'panel' } }, @{ t = 'Raport'; a = { Set-Akcja 'raport' } }) -Odswiez { Get-PanelTestABModel } }
+    catch { LogZ ('Panel testu A/B: ' + $_.Exception.Message) }
+    try { $me.PriorityClass = 'BelowNormal' } catch {}
+    Clear-Pamiec
+}
+$script:tTestAB = [datetime]::MinValue; $script:testAbMt = [datetime]::MinValue
+function Test-WynikTestuAB {   # po meczach testu – jedno powiadomienie z wynikiem (klik → panel testu)
+    if (-not $script:statOk) { return }
+    $t = Get-TestAB; if (-not $t -or $t.wynikPokazany -or -not $t.zastosowano) { return }
+    $mt = [datetime]::MinValue; try { $mt = [IO.File]::GetLastWriteTime((Join-Path $PSScriptRoot 'historia_meczow.csv')) } catch {}
+    if ($mt -le $script:testAbMt) { return }; $script:testAbMt = $mt
+    $w = Get-WynikTestuAB $t; if (-not $w -or -not $w.gotowy) { return }
+    $t.wynikPokazany = $true; Save-TestAB $t
+    LogZ ('Test A/B: wynik – ' + $t.nazwa + ' – ' + (Get-TekstWynikuAB $w))
+    Show-Balon ('Test A/B: ' + $t.nazwa) ((Get-TekstWynikuAB $w) + ' · kliknij, żeby zostawić albo cofnąć') $(if ($w.decyzja -eq 'cofnij') { 'warn' } else { 'info' }) 'testab' 'testab'
+}
+
 function Show-Gotowosc {
     if (-not $script:panelOk) { Show-Balon 'COD Godmode' 'Panel niedostępny – szczegóły w Zasobnik_COD.log' 'warn'; return }
     try { if (Update-BenchGotowosci) { if (-not $script:sesja -and -not $script:graDziala) { Update-PoSprawdzeniu } else { Update-Ikona } } } catch {}   # v13
@@ -1510,6 +1657,7 @@ function Update-StanGry {
         $script:sesja = $true; Set-IkonaProgramu $false   # v17
         try { [System.Diagnostics.Process]::GetCurrentProcess().PriorityClass = 'Idle' } catch {}
         LogZ 'Sesja trybu gry – ikonę przy zegarze pokazuje teraz tryb gry'
+        $script:sesjaOd = (Get-Date).ToString('HH:mm')   # v19: widżet
     } elseif (-not $sesjaTeraz -and $script:sesja) {
         $script:sesja = $false; $script:koniecSesji = Get-Date; if (-not (Test-IkonaTrybuGry)) { Set-IkonaProgramu $true }   # v17: inaczej wróci po schowaniu ikony trybu gry (zegar co 1 s)
         try { [System.Diagnostics.Process]::GetCurrentProcess().PriorityClass = 'BelowNormal' } catch {}
@@ -1567,6 +1715,8 @@ function Invoke-Akcja([string]$A) {
         'raport' { try { [void][ZasobnikNat]::AllowSetForegroundWindow(-1) } catch {}; try { if ((Test-Path $raportPath) -and -not $script:sesja) { Start-Process $raportPath } else { Start-Raport -Otworz } } catch {} }
         'dziennik' { try { Start-Process notepad.exe -ArgumentList ('"' + (Join-Path $PSScriptRoot 'Graj_COD.log') + '"') } catch {} }
         'ustawienia' { Show-Ustawienia }
+        'testab' { Show-TestAB }   # v18
+        'widzet' { Install-Widzet }   # v19
         'aktualizacje' { $script:akt.reczne = $true; if (-not (Start-AktZadanie 'sprawdz')) { $script:akt.reczne = $false; Show-Balon 'Aktualizacje COD Godmode' ('Nie mogę sprawdzić: ' + $script:akt.blad) 'warn' '' 'programblad' } }   # v9
         'aktualizuj' { Start-AktInstalacja }
         'aktualizuj-wymus' { Start-AktInstalacja -Wymus }   # test: ta sama wersja jeszcze raz (Zasobnik_COD.ps1 -Aktualizuj -Wymus)
@@ -1593,6 +1743,24 @@ if ($TestPanel) {
         $mU.stan = 'warn'; $mU.stanTekst = (Get-PowodUwagi $przyk[0]) + ' +2'; $mU.hero = '3 uwagi'; $mU.heroOpis = 'napraw jednym kliknięciem'; $mU.heroOpisStan = 'warn'
         Show-CodPanel -Model $mU -Przyciski (Get-PrzyciskiGotowosci) -RenderTo (Join-Path $TestOut 'panel_gotowosc_uwagi.png'); $wyn += 'panel z uwagami: OK'
     } catch { $wyn += 'panel: ' + $_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber }
+    if ($script:statOk) {   # v18: test A/B – propozycje z prawdziwych danych (bez zmian we wzorcu) i podgląd trwającego testu (plik testu tylko w folderze testu)
+        $pTest = @(@{ t = 'Gotowość do gry'; a = {} }, @{ t = 'Raport'; a = {} })
+        try {
+            $testAbPath = Join-Path $TestOut 'test_ab.json'; if (Test-Path $testAbPath) { Remove-Item $testAbPath -Force }
+            $prT = @(Get-PropozycjeTestuAB)
+            $wyn += 'test A/B: propozycje ' + $prT.Count + $(if ($prT.Count) { ' – ' + ((@($prT) | ForEach-Object { $_.nazwa }) -join ' | ') } else { '' })
+            Show-CodPanel -Model (Get-PanelTestABModel) -Przyciski $pTest -RenderTo (Join-Path $TestOut 'panel_testab.png')
+            $p0 = $(if ($prT.Count) { $prT[0] } else { [pscustomobject]@{ id = 'limit'; kierunek = 'szybciej'; nazwa = 'Limit klatek 237 → 220'; zmiany = @(@{ k = 'MaxFpsInGame@0'; a = '237'; b = '220' }) } })
+            $odT = (Get-Date).AddDays(-2).ToString('s')
+            Save-TestAB ([ordered]@{ id = [string]$p0.id; nazwa = [string]$p0.nazwa; kierunek = [string]$p0.kierunek; start = $odT; zastosowano = $odT; kopia = ''; wynikPokazany = $false; zmiany = @(@($p0.zmiany) | ForEach-Object { [ordered]@{ k = [string]$_.k; a = [string]$_.a; b = [string]$_.b } }) })
+            $wT = Get-WynikTestuAB; $wyn += ('test A/B (podgląd, start 2 dni temu): A {0} meczów, B {1} meczów / {2} min, gotowy {3} · {4}' -f $wT.nA, $wT.nB, $wT.minB, $wT.gotowy, (Get-TekstWynikuAB $wT))
+            Show-CodPanel -Model (Get-PanelTestABModel) -Przyciski $pTest -RenderTo (Join-Path $TestOut 'panel_testab_trwa.png')
+            $mG = Get-PanelGotowoscModel; $wyn += 'test A/B w panelu gotowości: ' + ((@($mG.uwagi) | Where-Object { $_.t -like 'Test A/B*' } | ForEach-Object { $_.t }) -join ' | ')
+            Remove-Item $testAbPath -Force -ErrorAction SilentlyContinue
+            $wyn += 'test A/B: panele OK'
+            try { $widzetPath = Join-Path $TestOut 'widzet.txt'; Save-Widzet -Wymus; $wyn += 'widżet: ' + (([IO.File]::ReadAllText($widzetPath)) -replace "`n", ' | ') } catch { $wyn += 'widżet: ' + $_.Exception.Message }   # v19
+        } catch { $wyn += 'test A/B: ' + $_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber; try { Remove-Item $testAbPath -Force -ErrorAction SilentlyContinue } catch {} }
+    }
     try {   # v9: aktualizacje – sprawdzenie GitHuba (bez pobierania i instalacji; stan i skrót tylko w folderze testu)
         $aktPath = Join-Path $TestOut 'aktualizacja.json'; $aktLnk = Join-Path $TestOut 'Zainstaluj_test.lnk'
         if ($true) {   # v10: test bez GitHub CLI (samo HTTPS – jak u każdego użytkownika)
@@ -1674,6 +1842,8 @@ function Invoke-TickGlowny {
         if ($script:naprawSpr -or $script:naprawProc) { try { Receive-Naprawa } catch {} }   # v6: naprawa skończona po zamknięciu panelu
         if ($script:akt.bg) { [void](Receive-AktZadanie) }   # v9: aktualizacje
         Receive-AktFlaga
+        if ($script:widzetWl) { Receive-WidzetAkcja; if (($teraz - $script:tWidzet).TotalSeconds -ge 5) { $script:tWidzet = $teraz; Save-Widzet } }   # v19
+        if (-not $script:sesja -and -not $script:graDziala -and ($teraz - $script:tTestAB).TotalSeconds -ge 30) { $script:tTestAB = $teraz; try { Test-WynikTestuAB } catch {} }   # v18
         if (-not $script:akt.wynikSpr -and ($teraz - $script:startZ).TotalSeconds -ge 4) { Show-AktWynikInstalacji }
         if ($script:akt.gotowa) {
             if ($script:sesja -or $script:graDziala) { if (-not $script:akt.czekaInfo) { $script:akt.czekaInfo = $true; LogZ 'Aktualizacje: instalacja po zamknięciu gry'; Show-Balon ('COD Godmode ' + $script:akt.info.wersja + ' pobrany') 'Zainstaluję go sam po zamknięciu gry.' 'info' '' 'programok' } }
@@ -1722,6 +1892,7 @@ finally {
     try { if ($script:statOk) { Save-BledyCiche 'ikona przy zegarze (koniec)' } } catch {}
     try { Hide-CodPodglad } catch {}
     try { $tray.Visible = $false; $tray.Dispose() } catch {}
+    try { if ($script:widzetWl) { Save-Widzet -Wylaczony } } catch {}   # v19: widżet – „COD Godmode nie działa”
     try { if ($script:schowany) { $script:schowany.Dispose() } } catch {}   # v17
     try { if ($script:bg) { $script:bg.ps.Stop(); $script:bg.ps.Dispose(); $script:bg.rs.Dispose() } } catch {}
     try { if ($script:akt.bg) { $script:akt.bg.ps.Stop(); $script:akt.bg.ps.Dispose(); $script:akt.bg.rs.Dispose() } } catch {}

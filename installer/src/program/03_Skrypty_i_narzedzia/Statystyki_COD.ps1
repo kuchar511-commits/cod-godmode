@@ -15,6 +15,8 @@
 # v25 (29.11.2026, 1.10.0): Get-RaportSkok – raport otwarty od razu na meczu / sekcji (plik przejściowy z przekierowaniem,
 #      bo Windows gubi #kotwicę przy otwieraniu pliku); Start-Raport -Kotwica. 1.10.1: VRAM w statystykach GPU (vMax, vTot, v95Pct),
 #      „brak zdarzeń w dzienniku” jako szum diagnostyki.
+# v34 (05.12.2026, 1.21.0): test A/B ustawień – propozycje z danych (limit klatek, DLSS, cienie), zmiana we wzorcu, porównanie meczów
+#      przed / po (historia_meczow.csv), wynik zostaw / cofnij, historia_testow.csv (sekcja na końcu pliku).
 # v33.3 (05.12.2026, 1.20.3): szybszy start trybu gry – seria 10 pingów przed grą (ok. 1,8 s) może iść w tle od początku trybu gry
 #      (Start-SeriaPingow, równolegle z wstrzymywaniem OneDrive i kontrolą ustawień); Invoke-KontrolaPrzedStartem -SeriaPingow bierze
 #      gotowy wynik (te same pingi: 1.1.1.1, 800 ms, co 150 ms), a gdy go nie ma – mierzy jak dotąd.
@@ -2479,4 +2481,142 @@ function Start-Raport([switch]$Otworz, [string]$Kotwica) {
         if ($Otworz) { $a += '-Otworz'; if ($Kotwica) { $a += @('-Kotwica', ('"' + ($Kotwica -replace '"', '') + '"')) } }   # v25
         Start-Process conhost.exe -WindowStyle Hidden -ArgumentList $a
     } catch { Stat-Log ('Raport: ' + $_.Exception.Message) }
+}
+
+# =====================================================================================================
+# v34 (1.21.0): test A/B ustawień – jedna zmiana we wzorcu (COD_wzorzec.json); Kontrola wprowadza ją do gry przy następnym starcie
+# przez Graj (gra zamknięta), mecze od tej chwili = wariant B, 10 meczów sprzed testu = A (historia_meczow.csv, ważone minutami,
+# A przeliczone na miks meczów lekkich / ciężkich z B). Wynik po 5 meczach i 60 min: zostaw / cofnij; cofnięcie = wartości A we wzorcu.
+# Propozycje z danych: limit klatek pod prawdziwe klatki, tryb i model DLSS, cienie – kierunek z czasu karty na limicie (≥95%).
+# =====================================================================================================
+$testAbPath   = Join-Path $PSScriptRoot 'test_ab.json'
+$histTestPath = Join-Path $PSScriptRoot 'historia_testow.csv'
+$testCols     = @('start', 'koniec', 'nazwa', 'zmiany', 'decyzja', 'wynik', 'mecze_a', 'mecze_b', 'lim_a', 'lim_b', 'lat_a', 'lat_b', 'real_a', 'real_b', 'gu95_a', 'gu95_b')
+$script:testAbMecze = 5; $script:testAbMinuty = 60
+function Get-TestAB { if (-not (Test-Path $testAbPath)) { return $null }; try { return ([IO.File]::ReadAllText($testAbPath) | ConvertFrom-Json) } catch { return $null } }
+function Save-TestAB($T) { [IO.File]::WriteAllText($testAbPath, ($T | ConvertTo-Json -Depth 5), $statUtf8) }
+function ConvertTo-DataTestu($v) { if ($v -is [datetime]) { return $v }; if (-not $v) { return $null }; try { return [datetime]::ParseExact([string]$v, 's', $statIc) } catch { return $null } }
+function Get-Mediana($X) { $s = @(@($X) | Where-Object { $null -ne $_ } | ForEach-Object { [double]$_ } | Sort-Object); $n = $s.Count; if (-not $n) { return $null }; if ($n % 2) { return $s[[int](($n - 1) / 2)] }; return ($s[$n / 2 - 1] + $s[$n / 2]) / 2.0 }
+function Get-OpcjeKlucza([string]$Txt, [string]$Klucz) {   # wartość i lista „// one of A, B, C” z pliku ustawień gry (tylko odczyt)
+    $m = [regex]::Match($Txt, '(?m)^' + [regex]::Escape($Klucz) + ';[^=\r\n]*=[ \t]*([^\r\n]*?)[ \t]*//[ \t]*one of ([^\r\n]+)')
+    if (-not $m.Success) { return $null }
+    return [pscustomobject]@{ jest = $m.Groups[1].Value.Trim(); opcje = [string[]]@($m.Groups[2].Value.Split(',') | ForEach-Object { $_.Trim() } | Where-Object { $_ }) }
+}
+function Get-WartoscGry([string]$Txt, [string]$Klucz) {
+    $m = [regex]::Match($Txt, '(?m)^' + [regex]::Escape($Klucz) + ';[^=\r\n]*=[ \t]*([^\r\n]*?)([ \t]*//[^\r\n]*)?(?=\r?$)')
+    if ($m.Success) { return $m.Groups[1].Value.Trim() }; return $null
+}
+function Read-MeczeHistoria {   # mecze: t, min, r (lekki / ciezki), lim (% czasu na limicie), lat (ms), real (prawdziwe klatki), gu95 (% karty ≥95%)
+    $mp = Join-Path $PSScriptRoot 'historia_meczow.csv'; if (-not (Test-Path $mp)) { return @() }
+    return @(Import-Csv $mp -Delimiter ';' -Encoding UTF8 | ForEach-Object {
+        $t = $null; try { $t = [datetime]::ParseExact("$($_.data) $($_.od)", 'yyyy-MM-dd HH:mm', $statIc) } catch {}
+        if ($t) { [pscustomobject]@{ t = $t; min = (ConvertTo-Liczba $_.min); r = [string]$_.rodzaj; lim = (ConvertTo-Liczba $_.lim); lat = (ConvertTo-Liczba $_.lat); real = (ConvertTo-Liczba $_.real); gu95 = (ConvertTo-Liczba $_.gu95) } } } | Sort-Object t)
+}
+function Get-PropozycjeTestuAB {   # maks. 3 propozycje: @{ id; nazwa; kierunek = szybciej | ladniej; zmiany = @(@{ k; a; b }); opis }
+    $wyn = New-Object System.Collections.Generic.List[object]
+    $txt = ''; try { $txt = [IO.File]::ReadAllText($cfgGryPath) } catch { return @() }
+    $wz = $null; try { $wz = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'COD_wzorzec.json')) | ConvertFrom-Json } catch {}
+    if (-not $wz -or -not $wz.ustawienia) { return @() }
+    $mec = @(Read-MeczeHistoria | Where-Object { $_.t -ge (Get-Date).AddDays(-30) } | Select-Object -Last 10)
+    if ($mec.Count -lt 3) { return @() }
+    $gu95 = Get-Mediana @($mec | ForEach-Object { $_.gu95 }); $real = Get-Mediana @($mec | ForEach-Object { $_.real })
+    $karta = ($null -ne $gu95 -and $gu95 -ge 30); $zapas = ($null -ne $gu95 -and $gu95 -le 10)
+    $u = $wz.ustawienia
+    $jestWz = { param($k) [string]$u.$k }
+    $krok = {   # sąsiednia opcja w kolejności gry (od najlżejszej): -1 lżej dla karty, +1 ładniej
+        param($k, [int]$Kier)
+        $o = Get-OpcjeKlucza $txt $k; $j = & $jestWz $k; if (-not $o -or -not $j) { return $null }
+        $i = [array]::IndexOf($o.opcje, $j); $n = $i + $Kier
+        if ($i -lt 0 -or $n -lt 0 -or $n -ge $o.opcje.Count) { return $null }
+        return @{ k = $k; a = $j; b = $o.opcje[$n] }
+    }
+    # 1. limit klatek, który gra utrzyma (prawdziwe klatki × mnożnik generatora, 4% zapasu)
+    $lim = & $jestWz 'MaxFpsInGame@0'; $fg = Get-OpisFG
+    if ((& $jestWz 'CapFps@0') -eq 'true' -and $lim -match '^\d+$' -and $real -and $fg -notmatch 'dynamiczny') {
+        $mn = 1; if ($fg -match '×(\d)') { $mn = [int]$matches[1] }
+        $cel = [int]([Math]::Floor($mn * $real * 0.96 / 5) * 5)
+        if ($cel -ge 60 -and $cel -le [int]$lim - 5) {
+            $wyn.Add([pscustomobject]@{ id = 'limit'; kierunek = 'szybciej'; nazwa = "Limit klatek $lim → $cel"; zmiany = @(@{ k = 'MaxFpsInGame@0'; a = $lim; b = [string]$cel })
+                opis = ('Prawdziwe klatki ok. {0} na s – limit {1} wymaga {2}. Limit {3} gra utrzyma częściej; opóźnienie nie powinno wzrosnąć.' -f [int][Math]::Round($real), $lim, [int][Math]::Ceiling([double]$lim / $mn), $cel) })
+        }
+    }
+    # 2. tryb DLSS o stopień (karta na limicie → lżej, karta z zapasem → ładniej)
+    if ($karta -or $zapas) {
+        $z = & $krok 'DLSSPerfModeMP@0' $(if ($karta) { -1 } else { 1 })
+        if ($z) { $wyn.Add([pscustomobject]@{ id = 'dlss'; kierunek = $(if ($karta) { 'szybciej' } else { 'ladniej' }); nazwa = "DLSS: $($z.a) → $($z.b)"; zmiany = @($z)
+            opis = $(if ($karta) { 'Karta na limicie przez ok. ' + [int]$gu95 + '% meczu – lżejszy tryb DLSS może dać więcej klatek.' } else { 'Karta ma zapas (na limicie ok. ' + [int]$gu95 + '% meczu) – ostrzejszy obraz może nic nie kosztować.' }) }) }
+        # 3. model DLSS: Transformer → CNN (lżejszy dla karty)
+        $mo = Get-OpcjeKlucza $txt 'DLSSModelUI@0'
+        if ($karta -and $mo -and (& $jestWz 'DLSSModelUI@0') -eq 'TRANSFORMER' -and $mo.opcje -contains 'CNN') {
+            $wyn.Add([pscustomobject]@{ id = 'model'; kierunek = 'szybciej'; nazwa = 'Model DLSS: Transformer → CNN'; zmiany = @(@{ k = 'DLSSModelUI@0'; a = 'TRANSFORMER'; b = 'CNN' })
+                opis = 'Karta na limicie przez ok. ' + [int]$gu95 + '% meczu – model CNN jest lżejszy (obraz trochę mniej ostry).' })
+        }
+        # 4. cienie o stopień
+        $z = & $krok 'ShadowQuality@0' $(if ($karta) { -1 } else { 1 })
+        if ($z) { $wyn.Add([pscustomobject]@{ id = 'cienie'; kierunek = $(if ($karta) { 'szybciej' } else { 'ladniej' }); nazwa = "Cienie: $($z.a) → $($z.b)"; zmiany = @($z)
+            opis = $(if ($karta) { 'Karta na limicie przez ok. ' + [int]$gu95 + '% meczu – niższe cienie odciążą kartę.' } else { 'Karta ma zapas – wyższe cienie (mniej „kwadratowe”) mogą nic nie kosztować.' }) }) }
+    }
+    return @($wyn | Select-Object -First 3)
+}
+function Start-TestAB($P) {   # zmiana we wzorcu (kopia w _kopie_zapasowe); do gry wchodzi przy następnym starcie przez Graj
+    if (Get-TestAB) { return 'Trwa inny test' }
+    if (-not $P -or -not @($P.zmiany).Count) { return 'Błąd' }
+    $wzP = Join-Path $PSScriptRoot 'COD_wzorzec.json'
+    $wz = [IO.File]::ReadAllText($wzP) | ConvertFrom-Json
+    $kd = Join-Path $PSScriptRoot '_kopie_zapasowe'; $kop = 'COD_wzorzec.json.backup_' + (Get-Date).ToString('yyyyMMdd_HHmm') + '_testab'
+    try { if (-not (Test-Path $kd)) { New-Item -ItemType Directory -Force -Path $kd | Out-Null }; Copy-Item $wzP (Join-Path $kd $kop) -Force } catch {}
+    foreach ($z in @($P.zmiany)) { if ($wz.ustawienia.PSObject.Properties[$z.k]) { $wz.ustawienia.($z.k) = [string]$z.b } else { $wz.ustawienia | Add-Member -NotePropertyName $z.k -NotePropertyValue ([string]$z.b) } }
+    [IO.File]::WriteAllText($wzP, ($wz | ConvertTo-Json -Depth 4), $statUtf8)
+    Save-TestAB ([ordered]@{ id = [string]$P.id; nazwa = [string]$P.nazwa; kierunek = [string]$P.kierunek; start = (Get-Date).ToString('s'); zastosowano = $null; kopia = $kop; wynikPokazany = $false
+                             zmiany = @(@($P.zmiany) | ForEach-Object { [ordered]@{ k = [string]$_.k; a = [string]$_.a; b = [string]$_.b } }) })
+    Stat-Log ('Test A/B: start – ' + $P.nazwa + ' (wzorzec zmieniony; gra dostanie zmianę przy następnym starcie przez Graj)')
+    return 'Zmienione'
+}
+function Update-TestABZastosowany {   # Graj po kontroli ustawień: gra ma już wartości B → od teraz mecze liczą się jako B
+    $t = Get-TestAB; if (-not $t -or $t.zastosowano) { return }
+    $txt = ''; try { $txt = [IO.File]::ReadAllText($cfgGryPath) } catch { return }
+    foreach ($z in @($t.zmiany)) { if ((Get-WartoscGry $txt ([string]$z.k)) -ne [string]$z.b) { return } }
+    $t.zastosowano = (Get-Date).ToString('s'); Save-TestAB $t
+    Stat-Log ('Test A/B: zmiana jest w grze – ' + $t.nazwa + ' (mecze od teraz = wariant B)')
+}
+function Get-WynikTestuAB($T) {
+    if (-not $T) { $T = Get-TestAB }; if (-not $T) { return $null }
+    $start = ConvertTo-DataTestu $T.start; $zast = ConvertTo-DataTestu $T.zastosowano; if (-not $start) { return $null }
+    $mec = @(Read-MeczeHistoria)
+    $A = @($mec | Where-Object { $_.t -lt $start -and $_.t -ge $start.AddDays(-30) } | Select-Object -Last 10)
+    $B = @($(if ($zast) { $mec | Where-Object { $_.t -ge $zast.AddMinutes(-1) } }))
+    $sr = { param($l, $p) $a = 0.0; $w = 0.0; foreach ($x in @($l)) { if ($null -ne $x.$p -and $x.min) { $a += [double]$x.$p * [double]$x.min; $w += [double]$x.min } }; if ($w -gt 0) { $a / $w } else { $null } }
+    $minB = 0.0; $minBL = 0.0; foreach ($x in $B) { if ($x.min) { $minB += [double]$x.min; if ($x.r -eq 'lekki') { $minBL += [double]$x.min } } }
+    $w = [ordered]@{ nA = $A.Count; nB = $B.Count; minB = [Math]::Round($minB); gotowy = ($B.Count -ge $script:testAbMecze -and $minB -ge $script:testAbMinuty); decyzja = ''; powod = '' }
+    foreach ($p in 'lim', 'lat', 'real', 'gu95') {
+        $srA = & $sr $A $p; $srB = & $sr $B $p   # uwaga: $a / $A to w PowerShellu ta sama zmienna – osobne nazwy
+        $aL = & $sr @($A | Where-Object { $_.r -eq 'lekki' }) $p; $aC = & $sr @($A | Where-Object { $_.r -eq 'ciezki' }) $p
+        if ($null -ne $aL -and $null -ne $aC -and $minB -gt 0) { $q = $minBL / $minB; $srA = $aL * $q + $aC * (1 - $q) }   # ten sam miks meczów co w B
+        $w[$p + 'A'] = $srA; $w[$p + 'B'] = $srB
+    }
+    if ($null -ne $w.latA -and $null -ne $w.latB) {
+        $dLat = $w.latB - $w.latA; $dLim = $(if ($null -ne $w.limA -and $null -ne $w.limB) { $w.limB - $w.limA } else { 0 }); $dReal = $(if ($null -ne $w.realA -and $null -ne $w.realB) { $w.realB - $w.realA } else { 0 })
+        if ($dLat -gt 0.5) { $w.decyzja = 'cofnij'; $w.powod = 'opóźnienie wzrosło' }
+        elseif ($dLat -le -0.5 -or $dLim -ge 5 -or ($T.id -ne 'limit' -and $dReal -ge 2)) { $w.decyzja = 'zostaw'; $w.powod = $(if ($dLat -le -0.5) { 'niższe opóźnienie' } elseif ($dLim -ge 5) { 'więcej czasu na limicie' } else { 'więcej prawdziwych klatek' }) }
+        elseif ($T.kierunek -eq 'ladniej') { $w.decyzja = 'zostaw'; $w.powod = 'ładniejszy obraz bez straty' }
+        else { $w.decyzja = 'cofnij'; $w.powod = 'bez wyraźnej różnicy' }
+    }
+    return [pscustomobject]$w
+}
+function Stop-TestAB([switch]$Cofnij) {   # zostaw (wzorzec zostaje z B) albo cofnij (wartości A wracają do wzorca); wpis w historia_testow.csv
+    $t = Get-TestAB; if (-not $t) { return 'Brak testu' }
+    $w = $null; try { $w = Get-WynikTestuAB $t } catch {}
+    if ($Cofnij) {
+        $wzP = Join-Path $PSScriptRoot 'COD_wzorzec.json'; $wz = [IO.File]::ReadAllText($wzP) | ConvertFrom-Json
+        foreach ($z in @($t.zmiany)) { if ([string]$wz.ustawienia.($z.k) -eq [string]$z.b) { $wz.ustawienia.($z.k) = [string]$z.a } }   # ręcznie zmienionego od testu nie ruszamy
+        [IO.File]::WriteAllText($wzP, ($wz | ConvertTo-Json -Depth 4), $statUtf8)
+    }
+    $f = { param($v) if ($null -eq $v) { '' } else { ([string][Math]::Round([double]$v, 1)).Replace('.', ',') } }
+    $r = @{ start = (([string]$t.start).Replace('T', ' ') -replace ':\d\d$', ''); koniec = (Get-Date).ToString('yyyy-MM-dd HH:mm'); nazwa = [string]$t.nazwa
+            zmiany = ((@($t.zmiany) | ForEach-Object { "$($_.k)=$($_.a)→$($_.b)" }) -join ', '); decyzja = $(if ($Cofnij) { 'cofnięty' } else { 'zostawiony' }); wynik = $(if ($w) { [string]$w.decyzja } else { '' }) }
+    if ($w) { $r.mecze_a = $w.nA; $r.mecze_b = $w.nB; foreach ($p in 'lim', 'lat', 'real', 'gu95') { $r[$p + '_a'] = & $f $w.($p + 'A'); $r[$p + '_b'] = & $f $w.($p + 'B') } }
+    try { Write-CsvRow $histTestPath $testCols $r } catch {}
+    Remove-Item $testAbPath -Force -ErrorAction SilentlyContinue
+    Stat-Log ('Test A/B: ' + $(if ($Cofnij) { 'cofnięty' } else { 'zostawiony' }) + ' – ' + $t.nazwa + $(if ($w -and $w.nB) { " ($($w.nB) meczów B)" } else { '' }))
+    return $(if ($Cofnij) { 'Cofnięte' } else { 'Zostawione' })
 }

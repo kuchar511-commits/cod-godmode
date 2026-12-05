@@ -256,6 +256,8 @@ function Show-PytanieZamknijGre {
         Log ("Wyjście z gry z panelu trybu gry (jak Alt+F4; okien: $n)")
     }
 }
+# v43 (05.12.2026, COD Godmode 1.21.0): test A/B ustawień – po kontroli ustawień sprawdza, czy gra ma już wartość B testu
+#      (Update-TestABZastosowany, Statystyki v34); od tej chwili mecze liczą się jako wariant B.
 # v42.1 (05.12.2026, COD Godmode 1.20.3): szybszy start trybu gry – seria pingów kontroli przed startem w tle od początku (Statystyki v33.3,
 #      ok. 1,8 s mniej przed uruchomieniem gry); typy C# (CodGm.Okna, CodDarkColors, Win32.Fg, Win32.Mem) kompilowane raz do DLL
 #      (Add-TypeCache) zamiast przy każdym starcie – bez kompilatora C# w tle tuż przed i w trakcie uruchamiania gry.
@@ -1432,6 +1434,7 @@ try {
     elseif (Test-Path $kontrola) {
         $wyniki = @(& $kontrola -PomijajPid @($script:zombie.Keys | ForEach-Object { [int]$_ }))   # v20: zawieszony cod.exe po awarii nie blokuje kontroli
         foreach ($w in $wyniki) { Log ('Kontrola: ' + $w) }
+        if ($script:statOk) { try { Update-TestABZastosowany } catch {} }   # v43: test A/B – wartość B już w grze
         $korekty = @($wyniki | Where-Object { $_ -like 'Korekta*' }).Count
         $uwagi   = @($wyniki | Where-Object { $_ -like 'UWAGA*' }).Count
         $razem = 0

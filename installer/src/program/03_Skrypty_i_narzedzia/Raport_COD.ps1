@@ -126,6 +126,8 @@ function Get-SeriaZCsv([string]$Path, [int]$Max = 1200) {
     return $o
 }
 
+# v31 (05.12.2026, 1.21.0): wygląd paneli Windows 11 (szkło, zaokrąglenia, Segoe UI Variable, jeden akcent; napisy WIELKIMI LITERAMI
+#      wyświetlane zwykłymi – skróty GPU, CPU, FPS, ms, Hz zostają); TESTY USTAWIEŃ (A/B) w sekcji ZMIANY WERSJI (Statystyki v34).
 # v30 (04.12.2026, 1.19.0): karty AMD / Intel – sterownik z nazwą producenta (D.karta), puste wartości karty (np. moc w W) pomijane.
 # v29 (02.12.2026, 1.16.0): dla każdego komputera – podpis „CALL OF DUTY // <komputer>” (+ STARLINK tylko z jego danymi), legenda
 #      anteny Starlink tylko z danymi anteny, cel klatek z limitu gry (D.cel) zamiast stałego „240 Hz”.
@@ -392,6 +394,60 @@ footer{color:var(--dim2);font-size:12px;text-align:center;margin-top:22px;letter
 @media (max-width:640px){.wrap{padding:16px 12px 28px}nav.tabs{margin:0 -12px 14px;padding:8px 12px}h1{font-size:22px}.sub{font-size:11px;letter-spacing:.1em}
  .kpis{grid-template-columns:1fr 1fr;gap:8px}.kpi{padding:10px 12px}.kpi .v{font-size:23px}.kpi .s{white-space:normal}section{padding:12px 10px 14px}
  .logo{width:44px;height:44px}.hm{grid-template-columns:30px repeat(24,minmax(0,1fr));gap:2px}.hm .hd{font-size:9px}.hm .c{height:18px}}
+/* v31 (1.21.0): wygląd paneli Windows 11 – szkło, zaokrąglenia, Segoe UI Variable, jeden akcent; napisy WIELKIMI LITERAMI → zwykłe (skrypt na końcu strony) */
+:root{--ff:"Segoe UI Variable Text","Segoe UI Variable","Segoe UI",system-ui,sans-serif;--ffd:"Segoe UI Variable Display","Segoe UI Variable","Segoe UI",system-ui,sans-serif;
+--glass:rgba(28,29,34,.66);--edge:rgba(255,255,255,.085);--edge2:rgba(255,255,255,.055);--line:rgba(255,255,255,.085);--grid:rgba(255,255,255,.06);--dim:#A4A9B1;--dim2:#747981;--panel2:rgba(255,255,255,.05)}
+html,body{font-family:var(--ff)}
+body{background:radial-gradient(1100px 720px at 6% -8%,rgba(14,58,68,.85),transparent 62%),radial-gradient(1000px 760px at 102% 2%,rgba(110,14,26,.5),transparent 60%),radial-gradient(1300px 820px at 55% 110%,rgba(42,12,20,.8),transparent 62%),#0B0C10;background-attachment:fixed}
+.bh,h1,h2,.sub,nav.tabs a,.btn,.seg button,.chip,.kpi .l,.kpi .v,.st,select,.rada b,.ct,.yl,.xl,.rl,.hm,.tip,.tip .tt,.tip b,th,td,.tag{font-family:var(--ff)!important;letter-spacing:normal!important}
+td,.kpi .v,.st b,.yl,.xl,.tip b{font-variant-numeric:tabular-nums}
+header{border-left:0;padding:0;margin-bottom:22px;align-items:center}
+h1{font:600 28px/1.15 var(--ffd)!important}
+h1 span{color:var(--dim2)}
+.sub{font:400 13px var(--ff)!important;color:var(--dim);margin-top:5px}
+.logo{width:50px;height:50px}
+.chip{border:1px solid var(--edge);background:var(--glass);color:var(--text);border-radius:999px;padding:7px 14px;font:500 12.5px var(--ff)!important}
+.chip i{background:var(--ok)}
+nav.tabs{background:rgba(14,15,19,.62);backdrop-filter:blur(26px) saturate(150%);-webkit-backdrop-filter:blur(26px) saturate(150%);border-bottom:1px solid var(--edge2);gap:2px}
+nav.tabs a{font:500 13.5px var(--ff)!important;text-transform:none;color:var(--dim);padding:7px 14px;border-radius:8px;position:relative}
+nav.tabs a:hover{background:rgba(255,255,255,.06);color:var(--text)}
+nav.tabs a.on{color:var(--text);background:rgba(255,255,255,.085)}
+nav.tabs a.on::after{content:"";position:absolute;left:50%;bottom:3px;width:16px;height:3px;margin-left:-8px;border-radius:3px;background:var(--acc)}
+section{background:var(--glass);border:1px solid var(--edge);border-radius:14px;box-shadow:0 10px 36px rgba(0,0,0,.3),inset 0 1px 0 rgba(255,255,255,.04);padding:18px 20px 20px}
+h2{font:600 19px var(--ffd)!important}
+h2::before{display:none}
+.kpi{background:var(--glass);border:1px solid var(--edge);border-radius:12px;box-shadow:0 6px 24px rgba(0,0,0,.22),inset 0 1px 0 rgba(255,255,255,.04);padding:14px 16px}
+.kpi::before{left:16px;top:20px;bottom:auto;width:7px;height:7px;border-radius:50%;opacity:1}
+.kpi::after{display:none}
+.kpi .l{font:500 12.5px var(--ff)!important;text-transform:none;color:var(--dim);padding-left:15px}
+.kpi .v{font:600 32px/1 var(--ffd)!important;margin-top:10px}
+.kpi .v small{font:500 14px var(--ff);color:var(--dim)}
+.btn,select{background:rgba(255,255,255,.06);border:1px solid var(--edge);border-radius:6px;font:500 12.5px var(--ff)!important;color:var(--text)}
+.btn:hover{background:rgba(255,255,255,.1);border-color:var(--edge);color:var(--text)}
+select{font-size:13px!important}
+select:focus{outline:2px solid var(--acc);outline-offset:-1px}
+.seg{border:1px solid var(--edge);border-radius:8px;background:rgba(255,255,255,.04);padding:2px;gap:2px}
+.seg button{background:transparent;border:0!important;border-radius:6px;color:var(--dim);font:500 12.5px var(--ff)!important}
+.seg button.on{background:rgba(255,255,255,.1);color:var(--text);box-shadow:inset 0 -2px 0 var(--acc)}
+.st{background:rgba(255,255,255,.05);border:1px solid var(--edge2);border-radius:8px;color:var(--dim);font:400 12px var(--ff)!important;padding:6px 11px}
+.st b{font:600 13.5px var(--ff);margin-left:6px}
+.rada{border-radius:10px;border:1px solid transparent;border-left:3px solid var(--rc)}
+.rada b{font:600 12px var(--ff)!important}
+.chart{background:rgba(0,0,0,.16);border:1px solid var(--edge2);border-radius:10px;padding:12px 12px 6px}
+.ct{font:500 12.5px var(--ff)!important;color:var(--dim)}
+.lg i{border-radius:2px}
+.yl,.xl{font:11px var(--ff)!important;fill:var(--dim2)}
+.rl{font:600 10.5px var(--ff)!important}
+.tip{background:rgba(28,29,34,.84);backdrop-filter:blur(24px) saturate(140%);-webkit-backdrop-filter:blur(24px) saturate(140%);border:1px solid var(--edge);border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,.45)}
+.tip .tt{color:var(--text);font:600 12px var(--ff)!important}
+th{font:500 12px var(--ff)!important;color:var(--dim);border-bottom:1px solid var(--edge)}
+td{border-bottom:1px solid var(--edge2)}
+tbody tr:hover td{background:rgba(255,255,255,.04)}
+.tag{border-radius:999px;font:600 10.5px var(--ff)!important;padding:1px 8px}
+.hm .c{border-radius:5px}
+.hm .dz{font-weight:500}
+.leg i{border-radius:4px}
+@media (max-width:640px){h1{font-size:21px!important}section{padding:14px 12px 16px;border-radius:12px}.kpi .v{font-size:24px!important}}
 </style>
 </head>
 <body>
@@ -448,6 +504,8 @@ footer{color:var(--dim2);font-size:12px;text-align:center;margin-top:22px;letter
     <div class="scroll" style="margin-top:6px"><table id="tStab"></table></div>
     <div id="s-ab" class="ct" style="margin:22px 4px 0;scroll-margin-top:80px"><span>PORÓWNANIE STEROWNIKÓW (A/B) · MECZE LEKKIE I CIĘŻKIE</span><span class="note" id="nAB"></span></div>
     <div class="scroll" style="margin-top:6px"><table id="tAB"></table></div>
+    <div id="s-test" class="ct" style="margin:22px 4px 0;scroll-margin-top:80px"><span>TESTY USTAWIEŃ (A/B) · MECZE PRZED I PO JEDNEJ ZMIANIE</span><span class="note" id="nTest"></span></div>
+    <div class="scroll" style="margin-top:6px"><table id="tTest"></table></div>
   </section>
 
   <section id="s-bench">
@@ -509,7 +567,7 @@ const CELN = (D && D.celN >= 30) ? D.celN : 240;   // v29: cel klatek z limitu g
   const cls = (v, warnAbove) => v != null && v > warnAbove ? 'w' : '';
   if (!D) { document.querySelector('.wrap').innerHTML = '<div class="empty">Brak danych – raport powstanie po pierwszej sesji trybu gry.</div>'; return; }
   $('gen').textContent = 'WYGENEROWANO ' + D.wygenerowano;
-  $('podpisRap').textContent = ['CALL OF DUTY', String(D.komputer || '').toUpperCase(), D.starlink ? 'STARLINK' : ''].filter(x => x).join(' // ');   // v29
+  $('podpisRap').textContent = ['Call of Duty', String(D.komputer || ''), D.starlink ? 'Starlink' : ''].filter(x => x).join(' · ');   // v29; v31: zwykłe litery
   if (!D.starlink) document.querySelectorAll('.slOnly').forEach(e => e.style.display = 'none');
 
   const ses = (D.sesje || []).slice();
@@ -1042,6 +1100,16 @@ const CELN = (D && D.celN >= 30) ? D.celN : 240;   // v29: cel klatek z limitu g
     $('tTagi').innerHTML = k.length ? '<thead><tr><th class="l">TAG</th><th>SESJE</th><th>CZAS GRY</th><th>240 HZ</th><th>OPÓŹNIENIE</th><th>PING ŚR.</th></tr></thead><tbody>' +
       k.sort((a, b) => g[b].min - g[a].min).map(t => { const x = g[t]; return `<tr><td class="l">${esc(t)}</td><td>${x.n}</td><td>${dur(x.min)}</td><td>${x.lw ? nf(x.l / x.lw) + '%' : '—'}</td><td>${x.ow ? nf(x.o / x.ow, 1) + ' ms' : '—'}</td><td>${x.pw ? nf(x.p / x.pw) + ' ms' : '—'}</td></tr>`; }).join('') + '</tbody>' : '';
   }
+  // ---------- v31: TESTY USTAWIEŃ (A/B) – test w toku i zakończone (historia_testow.csv) ----------
+  function renderTesty() {
+    const T = D.testy || {}, h = lista(T.hist), a = T.akt, rows = [];
+    const ab = (x, y, d, u) => (x == null && y == null) ? '—' : nf(x, d) + u + ' → ' + nf(y, d) + u;
+    const wiersz = (x, akt) => `<tr${akt ? ' class="akt"' : ''}><td class="l">${esc(x.start)}</td><td class="l">${esc(x.nazwa)}</td><td>${x.nA == null ? '—' : x.nA} / ${x.nB == null ? '—' : x.nB}</td><td>${ab(x.limA, x.limB, 0, '%')}</td><td>${ab(x.latA, x.latB, 1, ' ms')}</td><td>${ab(x.realA, x.realB, 0, '')}</td><td class="l">${esc(x.wynik || '—')}</td><td class="l">${akt ? '<span class="tag live">W TOKU</span>' : esc(x.decyzja || '')}</td></tr>`;
+    if (a) rows.push(wiersz(a, true));
+    h.slice().reverse().forEach(x => rows.push(wiersz(x, false)));
+    $('nTest').textContent = rows.length ? 'przed = 10 meczów sprzed testu (ten sam miks lekkich i ciężkich) · po = mecze z nową wartością' : 'brak testów – menu ikony przy zegarze → Test A/B ustawień…';
+    $('tTest').innerHTML = rows.length ? '<thead><tr><th class="l">START</th><th class="l">ZMIANA</th><th>MECZE PRZED / PO</th><th>240 HZ</th><th>OPÓŹNIENIE</th><th>PRAWDZIWE KLATKI</th><th class="l">ZALECENIE</th><th class="l">DECYZJA</th></tr></thead><tbody>' + rows.join('') + '</tbody>' : '';
+  }
   // ---------- v28: PORÓWNANIE STEROWNIKÓW (A/B) – mecze z historii meczów na okres każdej wersji, różnica względem poprzedniej (Welch) ----------
   function renderAB() {
     const st = (D.wersje || []).filter(v => v.sk === 'sterownik').map(v => ({ w: v.w, od: v.od == null ? -Infinity : v.od })).sort((a, b) => a.od - b.od);
@@ -1059,7 +1127,7 @@ const CELN = (D && D.celN >= 30) ? D.celN : 240;   // v29: cel klatek z limitu g
       rows.map((o, i) => { const p = i ? rows[i - 1] : null; return `<tr><td class="l">${esc(o.w)}</td><td>${kom(o, 'lekki')}</td><td>${kom(o, 'ciezki')}</td><td>${o.lekkiL ? nf(o.lekkiL.m, 1) : '—'} / ${o.ciezkiL ? nf(o.ciezkiL.m, 1) : '—'} ms</td><td class="l">${p ? roz(o.lekki, p.lekki) : '—'}</td><td class="l">${p ? roz(o.ciezki, p.ciezki) : '—'}</td></tr>`; }).reverse().join('') + '</tbody>';
   }
 
-  function renderAll() { renderSesja(); renderDni(); renderTygodnie(); try { renderTermika(); } catch (e) { } try { renderTagi(); } catch (e) { } try { renderStabilnosc(); } catch (e) { } try { renderAB(); } catch (e) { } renderGodziny(); renderBench(); renderWersje(); ['tMecze', 'tTyg', 'tBench', 'tWer'].forEach(id => sortable($(id))); podepnijSesje(); }
+  function renderAll() { renderSesja(); renderDni(); renderTygodnie(); try { renderTermika(); } catch (e) { } try { renderTagi(); } catch (e) { } try { renderStabilnosc(); } catch (e) { } try { renderAB(); } catch (e) { } try { renderTesty(); } catch (e) { } renderGodziny(); renderBench(); renderWersje(); ['tMecze', 'tTyg', 'tBench', 'tWer'].forEach(id => sortable($(id))); podepnijSesje(); }
   renderAll();
 
   // ---------- v26: skok z panelu końcowego / powiadomienia: #m=<plik łącza>&nr=<mecz> albo #<sekcja> ----------
@@ -1119,13 +1187,34 @@ const TR = (() => {
 })();
 const CELE = D && D.cel && D.cel !== '240 Hz' ? D.cel : null;
 const przeloz = s => { let v = TR ? TR(s) : s; if (CELE && v) v = v.replace(/240 HZ/g, CELE.toUpperCase()).replace(/240 Hz/g, CELE); return v; };
+// v31: napisy WIELKIMI LITERAMI (nagłówki, etykiety, legendy, tabele) wyświetlane zwykłymi – skróty i jednostki zostają
+const TYT = 'h1,h2,.sub,nav.tabs a,.kpi .l,.ct>span:first-child,.ct span[id],.lg>span,.st,.seg button,th,.rada>b,.chip,.tag,text.rl';
+const AKR = new Set(['GPU', 'CPU', 'FPS', 'PC', 'CSV', 'DLSS', 'FG', 'NVIDIA', 'AMD', 'RAM', 'VRAM', 'SSD', 'HDR', 'MP', 'WZ', 'MW4', 'A/B', 'COD', 'OK', 'USB', 'IP', 'UDP', 'TCP', 'RTX', 'FSR', 'CNN', 'THX', 'BR', 'DMZ', 'P', 'AC', 'UTC', 'ID', 'II', 'III']);
+const ZAM = { HZ: 'Hz', MHZ: 'MHz', GHZ: 'GHz', MS: 'ms', GB: 'GB', MB: 'MB', KB: 'KB', STARLINK: 'Starlink', WARZONE: 'Warzone', GODMODE: 'Godmode', INTEL: 'Intel', WINDOWS: 'Windows', STEAM: 'Steam',
+  XBOX: 'Xbox', LEGION: 'Legion', REFLEX: 'Reflex', TRANSFORMER: 'Transformer', BENCHMARK: 'benchmark', DISCORD: 'Discord', ONEDRIVE: 'OneDrive', 'BATTLE.NET': 'Battle.net', WELCH: 'Welch', DOS: 'DOS' };
+const LIT = 'A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźż';
+const zdanie = s => {
+  if (!s || s !== s.toUpperCase() || s === s.toLowerCase()) return s;
+  let r = s.replace(/CALL OF DUTY/g, 'Call\u0001of\u0001Duty').replace(/COD GODMODE/g, 'COD Godmode');
+  r = r.replace(new RegExp('[' + LIT + '][' + LIT + '0-9/.]*', 'g'), (w, o, str) => {
+    if (/[a-ząćęłńóśźż]/.test(w)) return w;
+    const k = w.replace(/\.+$/, ''), kr = w.slice(k.length), przed = str.slice(0, o);
+    if (AKR.has(k)) return w;
+    if (k === 'W' && /(\(|\d\s?)$/.test(przed)) return w;   // wat (W), nie „w”
+    if (k === 'C' && /°$/.test(przed)) return w;
+    if (ZAM[k]) return ZAM[k] + kr;
+    return w.toLowerCase();
+  }).replace(/\u0001/g, ' ');
+  return r.replace(new RegExp('^(\\s*[‹›]?\\s*)([a-ząćęłńóśźż])'), (_, a, b) => a + b.toUpperCase());
+};
+const tytEl = e => !!(e && e.nodeType === 1 && e.matches && e.matches(TYT));
 function trWezel(n) {
-  if (n.nodeType === 3) { const v = n.nodeValue; if (v && v.trim()) { const t = przeloz(v); if (t !== v) n.nodeValue = t; } return; }
+  if (n.nodeType === 3) { const v = n.nodeValue; if (v && v.trim()) { let t = przeloz(v); if (tytEl(n.parentNode)) t = zdanie(t); if (t !== v) n.nodeValue = t; } return; }
   if (n.nodeType !== 1 || n.tagName === 'SCRIPT' || n.tagName === 'STYLE') return;
   for (const a of ['title', 'placeholder', 'aria-label']) { const v = n.getAttribute(a); if (v) { const t = przeloz(v); if (t !== v) n.setAttribute(a, t); } }
   for (const c of Array.from(n.childNodes)) trWezel(c);
 }
-if (TR || CELE) {
+{   // v31: zawsze (napisy zwykłymi literami); tłumaczenie i cel klatek – jak dotąd
   if (TR) { document.documentElement.lang = 'en'; document.title = 'COD Godmode · session report'; }
   trWezel(document.body);
   new MutationObserver(ms => { for (const m of ms) { if (m.type === 'characterData') trWezel(m.target); else m.addedNodes.forEach(trWezel); } }).observe(document.body, { childList: true, subtree: true, characterData: true });
@@ -1201,7 +1290,20 @@ try {
     $celN = 0; try { $celN = [int](Get-FpsLimit) } catch {}
     $jzR = 'pl'; $trR = $null; try { $jzR = [string](Get-JezykApp); $trR = Get-TrDaneJs } catch {}   # v29: język
     $kartaR = 'NVIDIA'; try { $kartaR = [string](Get-ProducentKarty) } catch {}   # v30
-    $dane = @{ karta = $kartaR; jezyk = $jzR; tr = $trR; komputer = $kompN; starlink = $maSl; cel = $celE; celN = $celN; wygenerowano = (Get-Date).ToString('dd.MM.yyyy HH:mm'); sesje = $sesje; serie = $serie; bench = $bench; wzorzec = $wz; mecze = $mecze; wersje = $wersje; meczeH = $meczeH; awarie = $awarie; tagi = $tagi }
+    $testy = @{ akt = $null; hist = @() }   # v31: testy A/B ustawień (Statystyki v34)
+    try {
+        $tA = Get-TestAB
+        if ($tA) {
+            $wA = $null; try { $wA = Get-WynikTestuAB $tA } catch {}
+            $testy.akt = @{ start = ([string]$tA.start).Replace('T', ' ') -replace ':\d\d$', ''; nazwa = [string]$tA.nazwa; wynik = $(if ($wA -and $wA.gotowy) { [string]$wA.decyzja } else { '' }) }
+            if ($wA) { foreach ($p in 'nA', 'nB', 'limA', 'limB', 'latA', 'latB', 'realA', 'realB') { $testy.akt[$p] = $wA.$p } }
+        }
+        if (Test-Path $histTestPath) {
+            $testy.hist = @(Import-Csv $histTestPath -Delimiter ';' -Encoding UTF8 | ForEach-Object { @{ start = [string]$_.start; nazwa = [string]$_.nazwa; wynik = [string]$_.wynik; decyzja = [string]$_.decyzja
+                nA = (ConvertTo-Liczba $_.mecze_a); nB = (ConvertTo-Liczba $_.mecze_b); limA = (ConvertTo-Liczba $_.lim_a); limB = (ConvertTo-Liczba $_.lim_b); latA = (ConvertTo-Liczba $_.lat_a); latB = (ConvertTo-Liczba $_.lat_b); realA = (ConvertTo-Liczba $_.real_a); realB = (ConvertTo-Liczba $_.real_b) } })
+        }
+    } catch {}
+    $dane = @{ testy = $testy; karta = $kartaR; jezyk = $jzR; tr = $trR; komputer = $kompN; starlink = $maSl; cel = $celE; celN = $celN; wygenerowano = (Get-Date).ToString('dd.MM.yyyy HH:mm'); sesje = $sesje; serie = $serie; bench = $bench; wzorzec = $wz; mecze = $mecze; wersje = $wersje; meczeH = $meczeH; awarie = $awarie; tagi = $tagi }
     $sb = New-Object System.Text.StringBuilder 262144
     Add-Js $sb $dane
 
