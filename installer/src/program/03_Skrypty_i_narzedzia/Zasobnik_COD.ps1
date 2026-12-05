@@ -13,6 +13,10 @@
 #      panelu i powiadomień przez krótki zegar akcji) – mniej CPU w spoczynku; gra wykrywana z migawki systemu (Initialize-Migawka,
 #      bez otwierania procesów), Get-Process tylko gdy gra jest; tryb diagnostyczny (Save-BledyCiche co 5 min); porządek w kopiach
 #      zapasowych raz na uruchomienie (5 najnowszych wersji, starsze do archiwum ZIP); tryby testowe piszą do %TEMP%.
+# v17 (05.12.2026, 1.20.1): jedna ikona przy zegarze – ikona programu chowa się, gdy tylko tryb gry pokaże swoją (znacznik
+#      Local\COD_Godmode_TrybGryIkona z Graj v42, sprawdzany co 1 s), i wraca dopiero po schowaniu ikony trybu gry (po panelu
+#      końcowym), a nie zaraz po usunięciu pliku stanu. Schowana ikona = znak Local\COD_Godmode_ZasobnikSchowany dla trybu gry.
+#      Start programu w trakcie sesji – bez chwilowej ikony; bez dołączania, gdy tryb gry już ma ikonę.
 # v16 (05.12.2026, 1.19.3): sygnał instalacji także w folderze programu (03_Skrypty_i_narzedzia\aktualizuj.flag) – wdrożenie
 #      nowej wersji tylko publikuje wydanie na GitHubie i zostawia ten plik, a instaluje działająca ikona (świeże sprawdzenie GitHuba,
 #      pobranie, SHA-256, instalacja przy zamkniętej grze). Ten sam mechanizm co przycisk „Zainstaluj”; plik starszy niż 10 min –
@@ -89,7 +93,8 @@ $script:trayStart = $null
 if (-not $TestPanel) {
     try {
         $p0 = Join-Path $PSScriptRoot 'ikony\godmode_spoczynek.ico'
-        if (Test-Path $p0) { $script:trayStart = New-Object System.Windows.Forms.NotifyIcon; $script:trayStart.Icon = New-Object System.Drawing.Icon($p0, [System.Windows.Forms.SystemInformation]::SmallIconSize); $script:trayStart.Text = 'COD Godmode – uruchamiam…'; $script:trayStart.Visible = $true }
+        $igS = $null; $igJest = $false; try { $igJest = [System.Threading.Mutex]::TryOpenExisting('Local\COD_Godmode_TrybGryIkona', [ref]$igS); if ($igS) { $igS.Dispose() } } catch {}   # v17: tryb gry ma już ikonę
+        if ((Test-Path $p0) -and -not $igJest) { $script:trayStart = New-Object System.Windows.Forms.NotifyIcon; $script:trayStart.Icon = New-Object System.Drawing.Icon($p0, [System.Windows.Forms.SystemInformation]::SmallIconSize); $script:trayStart.Text = 'COD Godmode – uruchamiam…'; $script:trayStart.Visible = $true }
     } catch {}
 }
 if ($Autostart) { Start-Sleep -Seconds 2 }   # v5: było 30 s – ciężkie sprawdzenie i tak startuje dopiero po 45 s
@@ -1461,6 +1466,17 @@ function Test-SesjaAktywna {
     } catch { return $false }
 }
 $script:sesjaPid = 0; $script:sesjaPidOk = $false; $script:grajStart = [datetime]::MinValue
+function Test-IkonaTrybuGry {   # v17: tryb gry pokazuje swoją ikonę przy zegarze (Graj v42: nazwany mutex – tylko sprawdzenie istnienia)
+    $m = $null
+    try { if ([System.Threading.Mutex]::TryOpenExisting('Local\COD_Godmode_TrybGryIkona', [ref]$m)) { $m.Dispose(); return $true } } catch {}
+    return $false
+}
+$script:schowany = $null
+function Set-IkonaProgramu([bool]$Pokaz) {   # v17: jedna ikona przy zegarze – pokaż / schowaj; schowana = znak dla trybu gry (może pokazać swoją)
+    if ($tray.Visible -ne $Pokaz) { try { $tray.Visible = $Pokaz } catch {}; LogZ $(if ($Pokaz) { 'Ikona przy zegarze: widoczna' } else { 'Ikona przy zegarze: schowana – ikonę pokazuje tryb gry' }) }
+    if ($Pokaz) { if ($script:schowany) { try { $script:schowany.Dispose() } catch {}; $script:schowany = $null } }
+    elseif (-not $script:schowany) { try { $script:schowany = New-Object System.Threading.EventWaitHandle($false, [System.Threading.EventResetMode]::ManualReset, 'Local\COD_Godmode_ZasobnikSchowany') } catch {} }
+}
 function Start-Graj([switch]$Dolacz) {
     if (Test-SesjaAktywna) { Show-Balon 'COD Godmode już działa' 'Sesja trwa – panel na żywo pod ikoną trybu gry.' 'info'; return }
     if (((Get-Date) - $script:grajStart).TotalSeconds -lt 60) { return }   # podwójne kliknięcie – tryb gry dopiero startuje
@@ -1476,7 +1492,7 @@ function Update-StanGry {
     $sesjaTeraz = Test-SesjaAktywna
     $p = @(Get-ProcesyGry)   # tylko nazwa, Id i okno – bez otwierania procesu gry
     $script:graDziala = [bool]$p.Count
-    if ($sesjaTeraz -or ((Get-Date) - $script:grajStart).TotalSeconds -lt 120) {   # sesja albo tryb gry właśnie startuje – jego gra, nie dołączamy
+    if ($sesjaTeraz -or (Test-IkonaTrybuGry) -or ((Get-Date) - $script:grajStart).TotalSeconds -lt 120) {   # v17: tryb gry z ikoną (start / panel końcowy) – też jego gra   # sesja albo tryb gry właśnie startuje – jego gra, nie dołączamy
         foreach ($x in $p) { $script:znane[[int]$x.Id] = $true }; $script:kand.Clear()
     } else {
         foreach ($x in $p) {
@@ -1491,11 +1507,11 @@ function Update-StanGry {
         foreach ($k in @($script:kand.Keys)) { if (-not @($p | Where-Object { [int]$_.Id -eq $k }).Count) { [void]$script:kand.Remove($k) } }
     }
     if ($sesjaTeraz -and -not $script:sesja) {
-        $script:sesja = $true; $tray.Visible = $false
+        $script:sesja = $true; Set-IkonaProgramu $false   # v17
         try { [System.Diagnostics.Process]::GetCurrentProcess().PriorityClass = 'Idle' } catch {}
         LogZ 'Sesja trybu gry – ikonę przy zegarze pokazuje teraz tryb gry'
     } elseif (-not $sesjaTeraz -and $script:sesja) {
-        $script:sesja = $false; $script:koniecSesji = Get-Date; $tray.Visible = $true
+        $script:sesja = $false; $script:koniecSesji = Get-Date; if (-not (Test-IkonaTrybuGry)) { Set-IkonaProgramu $true }   # v17: inaczej wróci po schowaniu ikony trybu gry (zegar co 1 s)
         try { [System.Diagnostics.Process]::GetCurrentProcess().PriorityClass = 'BelowNormal' } catch {}
         $script:ostSpr = (Get-Date).AddMinutes(-18)   # świeża gotowość ok. 2 min po sesji (ostatni wynik)
         LogZ 'Sesja zakończona – ikona COD Godmode wraca'
@@ -1637,7 +1653,7 @@ if ($TestPanel) {
 # =====================================================================================================
 # v5: podgląd parametrów po najechaniu na ikonę (jak w Legion Toolkit)
 if ($script:panelOk) { try { Register-CodPodglad $tray { Get-PodgladZasobnika } } catch { LogZ ('Podgląd ikony: ' + $_.Exception.Message) } }
-$tray.Visible = $true
+if (Test-IkonaTrybuGry) { Set-IkonaProgramu $false } else { $tray.Visible = $true }   # v17: start w trakcie trybu gry – bez drugiej ikony
 Update-MenuAkt   # v9: „Zainstaluj …” od razu, gdy poprzednie sprawdzenie znalazło nowszą wersję
 LogZ ('START COD Godmode przy zegarze' + $(if ($Autostart) { ' (start Windows)' } else { '' }) + $(if ($TestDolacz) { ' – TEST dołączania (bez uruchamiania trybu gry)' } else { '' }))
 foreach ($x in @(Get-Process -Name $codNames -ErrorAction SilentlyContinue)) { if ($x.MainWindowHandle -eq [IntPtr]::Zero) { $script:znane[[int]$x.Id] = $true } }   # pozostałości bez okna – nie gra
@@ -1651,6 +1667,7 @@ function Invoke-TickGlowny {
     if (($teraz - $script:tPoprz).TotalSeconds -gt 90) { $script:ostSpr = $teraz.AddMinutes(-19); LogZ 'Wybudzenie / przerwa w pracy systemu – gotowość sprawdzę ponownie' }   # po uśpieniu
     $script:tPoprz = $teraz
     if (($teraz - $script:tStan).TotalSeconds -ge $(if ($script:sesja) { 5 } else { 3 })) { $script:tStan = $teraz; Update-StanGry }
+    if (-not $script:balonUkryj -and -not $script:koniec) { Set-IkonaProgramu (-not ($script:sesja -or (Test-IkonaTrybuGry))) }   # v17: jedna ikona przy zegarze (co 1 s)
     if (($teraz - $script:tPow).TotalSeconds -ge 2) {
         $script:tPow = $teraz; Show-PowiadomieniaZKolejki; Test-RaportGotowy
         if ($script:toasty.Count) { Receive-KlikniecieToast }   # v3
@@ -1664,7 +1681,7 @@ function Invoke-TickGlowny {
         }
         if (($teraz - $script:tTydz).TotalMinutes -ge 5 -and ($teraz - $script:startZ).TotalSeconds -ge 60) { $script:tTydz = $teraz; Test-Tydzien }   # v3
         if (($teraz - $script:tBench).TotalSeconds -ge 10 -and -not $script:bg -and -not $script:sesja -and -not $script:graDziala) { $script:tBench = $teraz; try { if (Update-BenchGotowosci) { Update-PoSprawdzeniu } } catch {} }   # v13
-        if ($script:balonUkryj -and $teraz -gt $script:balonUkryj) { $script:balonUkryj = $null; if ($script:sesja) { $tray.Visible = $false } }
+        if ($script:balonUkryj -and $teraz -gt $script:balonUkryj) { $script:balonUkryj = $null; if ($script:sesja -or (Test-IkonaTrybuGry)) { Set-IkonaProgramu $false } }   # v17
     }
     if (Receive-Sprawdzenie) {   # v4: po sprawdzeniu – raz na uruchomienie porządek w kopiach zapasowych
         if (-not $script:kopieZrobione -and -not $script:sesja -and -not $script:graDziala -and $script:statOk) {
@@ -1705,6 +1722,7 @@ finally {
     try { if ($script:statOk) { Save-BledyCiche 'ikona przy zegarze (koniec)' } } catch {}
     try { Hide-CodPodglad } catch {}
     try { $tray.Visible = $false; $tray.Dispose() } catch {}
+    try { if ($script:schowany) { $script:schowany.Dispose() } } catch {}   # v17
     try { if ($script:bg) { $script:bg.ps.Stop(); $script:bg.ps.Dispose(); $script:bg.rs.Dispose() } } catch {}
     try { if ($script:akt.bg) { $script:akt.bg.ps.Stop(); $script:akt.bg.ps.Dispose(); $script:akt.bg.rs.Dispose() } } catch {}
     try { if ($script:mutex) { $script:mutex.ReleaseMutex(); $script:mutex.Dispose() } } catch {}

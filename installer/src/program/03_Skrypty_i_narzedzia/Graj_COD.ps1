@@ -253,6 +253,10 @@ function Show-PytanieZamknijGre {
         Log ("Wyjście z gry z panelu trybu gry (jak Alt+F4; okien: $n)")
     }
 }
+# v42 (05.12.2026, COD Godmode 1.20.1): jedna ikona przy zegarze – przy starcie trybu gry przez kilka sekund były dwie (ikona
+#      programu chowała się dopiero po zapisie pliku stanu), a po grze ikona programu wracała już w trakcie panelu końcowego.
+#      Teraz znacznik „ikona trybu gry” (nazwany mutex Local\COD_Godmode_TrybGryIkona – tylko istnienie) od utworzenia ikony do jej
+#      schowania; przed pokazaniem ikony tryb gry czeka (maks. 2,5 s), aż ikona programu się schowa (Zasobnik v17).
 # v41 (05.12.2026, COD Godmode 1.20.0): karta wyniku do udostępnienia – przycisk „Udostępnij” w panelu końcowym: ten sam panel
 #      bez przycisków, tagów i rady, z datą i adresem strony projektu, jako PNG w Obrazy\COD Godmode, kopia w schowku (Ctrl+V na
 #      Discordzie / Reddicie), obrazek otwierany od razu. Bez nazwy komputera i danych osobistych.
@@ -539,6 +543,20 @@ if (-not (Test-Path $codExe)) {   # COD_goodmode: gra w innej bibliotece Steam (
         foreach ($gmB in $gmBib) { $gmK = Join-Path $gmB 'steamapps\common\Call of Duty HQ\cod.exe'; if (Test-Path $gmK) { $codExe = $gmK; break } }
     } catch {}
 }
+# v42: jedna ikona przy zegarze – znacznik „ikona trybu gry” (nazwany mutex, tylko istnienie, bez blokowania); ikona programu przy
+#      zegarze (Zasobnik v17) chowa się, gdy go widzi, i wraca, gdy zniknie (schowanie ikony trybu gry albo koniec procesu)
+$script:znacznikIkony = $null
+if (-not $TestStatus) { try { $script:znacznikIkony = New-Object System.Threading.Mutex($false, 'Local\COD_Godmode_TrybGryIkona') } catch {} }
+function Remove-ZnacznikIkony { if ($script:znacznikIkony) { try { $script:znacznikIkony.Dispose() } catch {}; $script:znacznikIkony = $null } }
+function Wait-IkonaProgramuSchowana {   # v42: maks. 2,5 s – aż ikona programu przy zegarze się schowa (bez dwóch ikon naraz)
+    if (-not $script:znacznikIkony) { return }
+    $m = $null; try { if (-not [System.Threading.Mutex]::TryOpenExisting('Local\COD_Godmode_Zasobnik', [ref]$m)) { return }; $m.Dispose() } catch { return }
+    for ($i = 0; $i -lt 25; $i++) {
+        $e = $null; try { if ([System.Threading.EventWaitHandle]::TryOpenExisting('Local\COD_Godmode_ZasobnikSchowany', [ref]$e)) { $e.Dispose(); return } } catch { return }
+        Start-Sleep -Milliseconds 100
+    }
+    Log 'Ikona przy zegarze: ikona programu nie schowała się w 2,5 s – pokazuję ikonę trybu gry'
+}
 $tray = New-Object System.Windows.Forms.NotifyIcon
 try { $tray.Icon = [System.Drawing.Icon]::ExtractAssociatedIcon($codExe) } catch { $tray.Icon = [System.Drawing.SystemIcons]::Application }
 # v30: ikona COD Godmode ze stanem (kropka w środku celownika): sesja / uwaga / brak łącza; brak plików = ikona gry jak dotąd
@@ -654,6 +672,7 @@ function Get-PodgladSesji {
 }
 if ($script:panelOk -and -not $TestStatus) { try { Register-CodPodglad $tray { Get-PodgladSesji } } catch { Log ('Podgląd ikony: ' + $_.Exception.Message) } }
 if ($script:panelOk) { try { [void](Initialize-PodgladNat) } catch {} }   # v35: odczyt pamięci karty (VRAM) w statystykach GPU
+Wait-IkonaProgramuSchowana   # v42
 $tray.Visible = $true
 
 # --- Zdarzenia zasilania (uśpienie / wybudzenie) ---
@@ -1705,7 +1724,7 @@ finally {
     }
 
     # v23: po panelu końcowym tryb gry znika z zasobnika – raport, sprzątanie po awarii i pilnowanie okna Steam idą już niewidocznie w tle
-    if ($sessionStart) { try { $tray.Visible = $false } catch {} }
+    if ($sessionStart) { try { $tray.Visible = $false } catch {}; Remove-ZnacznikIkony }   # v42: ikona programu przy zegarze może wrócić
 
     # 8. Raport sesji (HTML) – w tle, niski priorytet
     if ($script:statOk -and $sessionStart) { try { $script:tRaport = Get-Date; Start-Raport -Otworz:$script:otworzRaport -Kotwica $script:raportKotwica } catch {} }   # v35: kotwica = mecz z paska
@@ -1732,5 +1751,6 @@ finally {
 
     try { Save-AwariaHistoria } catch {}   # v36: historia awarii (moment, sterownik, gra)
     $tray.Visible = $false
+    Remove-ZnacznikIkony   # v42
     $tray.Dispose()
 }
