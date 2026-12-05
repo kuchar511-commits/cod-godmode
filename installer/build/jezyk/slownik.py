@@ -254,6 +254,9 @@ DOK = {
 'Widżet na pulpit (Rainmeter)': 'Desktop widget (Rainmeter)', 'Widżet na pulpit': 'Desktop widget', 'Sprawdzam gotowość…': 'Checking readiness…',
 'Brak internetu': 'No internet', 'Gotowy do gry': 'Ready to play', 'opóźnienie ms': 'latency ms', 'prawdziwe kl/s': 'real fps',
 'COD Godmode nie działa': 'COD Godmode is not running', 'na limicie': 'at cap',
+# 1.21.1: widżet v2
+'Gotowość': 'Readiness', 'kl/s': 'fps',
+'Skórka jest gotowa – włącz ją w Rainmeterze: ikona Rainmetera → Skórki → COD Godmode → Status → Status.ini.': 'The skin is ready – load it in Rainmeter: Rainmeter icon → Skins → COD Godmode → Status → Status.ini.',
 'Widżet działa w programie Rainmeter (rainmeter.net) – po jego instalacji wybierz tę opcję jeszcze raz.': 'The widget runs in Rainmeter (rainmeter.net) – install it, then choose this option again.',
 'Widżet COD Godmode jest na pulpicie – przeciągnij go myszą, kółkiem zmienisz rozmiar.': 'The COD Godmode widget is on your desktop – drag it with the mouse, scroll to resize.',
 }

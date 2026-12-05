@@ -1,4 +1,4 @@
-﻿COD Godmode v1.21.0 (05.12.2026)   (do wersji 1.6.7: COD_goodmode)
+﻿COD Godmode v1.21.1 (05.12.2026)   (do wersji 1.6.7: COD_goodmode)
 Nakładka i tracker trybu gry dla Call of Duty (Call of Duty HQ – MW4 / Warzone: Steam, Battle.net albo aplikacja Xbox / PC Game Pass)
 Autor: Marcin · skrypty: claude-opus-5-5
 
@@ -52,7 +52,8 @@ CO ROBI
   jedna zmiana naraz, po 5 meczach porównanie z 10 meczami sprzed zmiany (240 Hz, opóźnienie, prawdziwe klatki) i decyzja:
   zostaw albo cofnij. Wyniki także w raporcie (Zmiany wersji → Testy ustawień).
 • Widżet na pulpit (od 1.21.0, wymaga programu Rainmeter): menu ikony → „Widżet na pulpit (Rainmeter)” – gotowość do gry,
-  ping i wynik ostatniej sesji; klik otwiera panel gotowości, przycisk „Graj” uruchamia tryb gry.
+  ping i wynik ostatniej sesji w stylu minimalistycznych skórek (bez tła, czcionki z Twoich innych skórek, gdy są);
+  GRAJ – tryb gry, GOTOWOŚĆ – panel gotowości, RAPORT – raport sesji.
 • Tracker: klatki (średnia, 1% low, przycięcia), prawdziwe klatki przy generatorze klatek, opóźnienie PC (Reflex;
   bez Reflexa – od myszy / klawiatury do obrazu), % czasu na limicie 237/240 Hz, karta graficzna (NVIDIA: temperatura,
   moc, zegar; AMD i Intel: obciążenie, temperatura, zegar, pamięć – z Windows), procesor, ping i przerwy łącza.

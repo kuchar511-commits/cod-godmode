@@ -1,4 +1,4 @@
-﻿COD Godmode v1.21.0 (05.12.2026)
+﻿COD Godmode v1.21.1 (05.12.2026)
 Game mode, overlay and performance tracker for Call of Duty (Call of Duty HQ – Modern Warfare / Warzone: Steam, Battle.net or the Xbox app / PC Game Pass)
 Author: Marcin · scripts: claude-opus-5-5 · github.com/kuchar511-commits/cod-godmode
 
@@ -20,7 +20,7 @@ WHAT IT DOES
   model), one change at a time, after 5 matches a comparison with the 10 matches before (time at cap, latency, real FPS) and a
   keep / revert decision. Results also in the report (Version changes → Settings tests).
 • Desktop widget (since 1.21.0, needs Rainmeter): tray menu → "Desktop widget (Rainmeter)" – readiness, ping and the last session;
-  click opens the readiness panel, "Play" starts game mode.
+  minimal style like clock skins (no background, reuses fonts from your other skins); PLAY, READINESS and REPORT links.
 • Session report – an offline HTML page: history, weeks, hour map, driver comparison (A/B), game stability, benchmarks,
   per-match details, CSV export, phone layout.
 • Windows notifications with buttons: report ready, new driver or game update, benchmark reminder, weekly summary,

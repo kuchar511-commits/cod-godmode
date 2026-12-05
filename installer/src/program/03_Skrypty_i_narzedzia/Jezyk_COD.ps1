@@ -2652,6 +2652,18 @@ $script:TrDaneEN = @'
 "at cap"
 ],
 [
+"Gotowość",
+"Readiness"
+],
+[
+"kl/s",
+"fps"
+],
+[
+"Skórka jest gotowa – włącz ją w Rainmeterze: ikona Rainmetera → Skórki → COD Godmode → Status → Status.ini.",
+"The skin is ready – load it in Rainmeter: Rainmeter icon → Skins → COD Godmode → Status → Status.ini."
+],
+[
 "Widżet działa w programie Rainmeter (rainmeter.net) – po jego instalacji wybierz tę opcję jeszcze raz.",
 "The widget runs in Rainmeter (rainmeter.net) – install it, then choose this option again."
 ],

@@ -13,6 +13,12 @@
 #      panelu i powiadomień przez krótki zegar akcji) – mniej CPU w spoczynku; gra wykrywana z migawki systemu (Initialize-Migawka,
 #      bez otwierania procesów), Get-Process tylko gdy gra jest; tryb diagnostyczny (Save-BledyCiche co 5 min); porządek w kopiach
 #      zapasowych raz na uruchomienie (5 najnowszych wersji, starsze do archiwum ZIP); tryby testowe piszą do %TEMP%.
+# v20 (05.12.2026, 1.21.1): widżet w stylu skórek z pulpitu (skórka v2: bez tła, białe napisy, wyśrodkowane, WIELKIE litery; czcionki
+#      Anurati / Quicksand z innych skórek Rainmetera, gdy są – inaczej Segoe UI Variable; Styl.inc w @Resources). Dane: dodatkowe wiersze
+#      status, wyniki, lgot, lrap (wiersze 1–11 bez zmian – skórka v1 działa dalej). Przy starcie: zainstalowana skórka starsza niż w
+#      programie → pliki skórki odświeżone (Rainmeter wczyta je przy następnym odświeżeniu). Włączenie z menu – jedno wywołanie Rainmetera
+#      ([!RefreshApp][!Delay][!ActivateConfig], przy Rainmeterze jako administrator – jedno okno zgody); anulowane → wskazówka.
+#      „Co nowego” w powiadomieniu – bez gwiazdek z Markdown.
 # v19 (05.12.2026, 1.21.0): widżet na pulpit (Rainmeter) – menu „Widżet na pulpit (Rainmeter)” (gdy Rainmeter jest): skórka z folderu
 #      programu (widzet\Status.ini) do folderu skórek Rainmeter (COD Godmode\Status), ikona i ścieżki w @Resources, włączenie skórki.
 #      Dane: %LOCALAPPDATA%\COD_Godmode\widzet.txt (stan, powód / ping, ostatnia sesja) – co 5 s, zapis tylko przy zmianie i tylko
@@ -328,13 +334,15 @@ function Get-WidzetTekst {   # 11 wierszy w stałej kolejności (RegExp skórki)
         $sto = (Tr 'Ostatnia sesja') + $(if ($d) { ' · ' + $d.ToString('dd.MM HH:mm') } else { '' }) + $(if ($mm -ge 60) { ' · ' + [int][Math]::Floor($mm / 60) + ' h ' + ($mm % 60) + ' min' } elseif ($mm -gt 0) { " · $mm min" } else { '' })
     }
     $et = 'na limicie'; try { $et = Get-EtykietaCelu } catch {}
-    $w = [ordered]@{ stan = $stan; naglowek = $nag; podpis = $pod; v1 = $v1; l1 = (Tr $et); v2 = $v2; l2 = (Tr 'opóźnienie ms'); v3 = $v3; l3 = (Tr 'prawdziwe kl/s'); stopka = $sto; graj = (Tr 'Graj') }
+    $wyn = (@($(if ($v1) { (Tr $et) + ' ' + $v1 }), $(if ($v2) { "$v2 ms" }), $(if ($v3) { $v3 + ' ' + (Tr 'kl/s') })) | Where-Object { $_ }) -join ' · '   # v20
+    $w = [ordered]@{ stan = $stan; naglowek = $nag; podpis = $pod; v1 = $v1; l1 = (Tr $et); v2 = $v2; l2 = (Tr 'opóźnienie ms'); v3 = $v3; l3 = (Tr 'prawdziwe kl/s'); stopka = $sto; graj = (Tr 'Graj')
+                     status = $nag + $(if ($pod) { ' · ' + $pod } else { '' }); wyniki = $wyn; lgot = (Tr 'Gotowość'); lrap = (Tr 'Raport') }   # v20: wiersze dla skórki v2
     return (($w.Keys | ForEach-Object { $_ + '=' + ([string]$w[$_] -replace '[\r\n]', ' ') }) -join "`n") + "`n"
 }
 function Save-Widzet([switch]$Wymus, [switch]$Wylaczony) {   # tylko przy zmianie (i tylko z zainstalowanym widżetem)
     if (-not $script:widzetWl -and -not $Wymus) { return }
     try {
-        $t = $(if ($Wylaczony) { "stan=off`nnaglowek=$(Tr 'COD Godmode nie działa')`npodpis=`nv1=`nl1=`nv2=`nl2=`nv3=`nl3=`nstopka=`ngraj=$(Tr 'Graj')`n" } else { Get-WidzetTekst })
+        $t = $(if ($Wylaczony) { "stan=off`nnaglowek=$(Tr 'COD Godmode nie działa')`npodpis=`nv1=`nl1=`nv2=`nl2=`nv3=`nl3=`nstopka=`ngraj=$(Tr 'Graj')`nstatus=$(Tr 'COD Godmode nie działa')`nwyniki=`nlgot=$(Tr 'Gotowość')`nlrap=$(Tr 'Raport')`n" } else { Get-WidzetTekst })
         if (-not $Wymus -and -not $Wylaczony -and $t -eq $script:widzetOst) { return }
         if (-not (Test-Path $godmodeLocal)) { New-Item -ItemType Directory -Force -Path $godmodeLocal | Out-Null }
         [IO.File]::WriteAllText($widzetPath, $t, $utf8); $script:widzetOst = $t
@@ -347,23 +355,49 @@ function Receive-WidzetAkcja {   # kliknięcie w widżecie (Rainmeter !WriteKeyV
     if (((Get-Date) - $wt).TotalSeconds -gt 30) { return }
     if (@('panel', 'graj', 'raport', 'testab', 'ustawienia') -contains $a) { LogZ ('Widżet: ' + $a); Set-Akcja $a }
 }
+function Get-WersjaSkorki([string]$Tekst) { if ($Tekst -match '(?m)^WersjaSkorki=(\d+)') { return [int]$matches[1] }; return 1 }
+function Set-WidzetPliki([string]$Sk) {   # v20: skórka, ścieżki danych, czcionki (Anurati / Quicksand z innych skórek, gdy są) – bez wywoływania Rainmetera
+    $cel = Join-Path $Sk 'COD Godmode'; $st = Join-Path $cel 'Status'; $res = Join-Path $cel '@Resources'; $fo = Join-Path $res 'Fonts'
+    foreach ($d in $st, $res) { if (-not (Test-Path $d)) { New-Item -ItemType Directory -Force -Path $d | Out-Null } }
+    $u16 = New-Object System.Text.UnicodeEncoding($false, $true)   # Rainmeter: pliki ini w UTF-16 LE (polskie znaki)
+    $src = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'widzet\Status.ini'), [Text.Encoding]::UTF8)
+    $iniCel = Join-Path $st 'Status.ini'
+    if ([IO.File]::Exists($iniCel)) { try { $stary = [IO.File]::ReadAllText($iniCel); if ((Get-WersjaSkorki $stary) -eq (Get-WersjaSkorki $src) -and $stary -match '(?m)^Skala=([\d.]+)') { $src = $src -replace '(?m)^Skala=[\d.]+', ('Skala=' + $matches[1]) } } catch {} }   # rozmiar ustawiony kółkiem myszy zostaje (ta sama wersja skórki)
+    [IO.File]::WriteAllText($iniCel, $src, $u16)
+    [IO.File]::WriteAllText((Join-Path $res 'Sciezka.inc'), ("[Variables]`r`nPlik=" + $widzetPath + "`r`nAkcja=" + $widzetAkcjaPath + "`r`n"), $u16)
+    Copy-Item (Join-Path $PSScriptRoot 'ikony\godmode_64.png') (Join-Path $res 'godmode.png') -Force
+    $tyt = $null; $txt = $null
+    foreach ($fd in @(Get-ChildItem $Sk -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -ne 'COD Godmode' })) {
+        $ff = Join-Path $fd.FullName '@Resources\Fonts'; if (-not (Test-Path $ff)) { continue }
+        foreach ($f in @(Get-ChildItem $ff -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -match '^\.(otf|ttf)$' })) {
+            if (-not $tyt -and $f.BaseName -match '^Anurati') { $tyt = $f }
+            if (-not $txt -and $f.BaseName -match '^Quicksand') { $txt = $f }
+        }
+    }
+    if ($tyt -or $txt) { if (-not (Test-Path $fo)) { New-Item -ItemType Directory -Force -Path $fo | Out-Null }; foreach ($f in @($tyt, $txt)) { if ($f) { Copy-Item $f.FullName (Join-Path $fo $f.Name) -Force } } }
+    $styl = "[Variables]`r`nCzcionkaTytul=" + $(if ($tyt) { 'Anurati' } else { 'Segoe UI Variable Display' }) + "`r`nCzcionka=" + $(if ($txt) { 'Quicksand' } else { 'Segoe UI Variable Text' }) + "`r`nOdstepTytul=" + $(if ($tyt) { '10' } else { '4' }) + "`r`n"
+    [IO.File]::WriteAllText((Join-Path $res 'Styl.inc'), $styl, $u16)
+    return $(if ($tyt -or $txt) { 'czcionki ze skórek: ' + ((@($tyt, $txt) | Where-Object { $_ } | ForEach-Object { $_.Name }) -join ', ') } else { 'czcionki Windows' })
+}
+function Update-WidzetSkorka {   # v20: przy starcie – zainstalowana skórka starsza niż w programie → nowe pliki (Rainmeter wczyta je przy odświeżeniu)
+    if (-not $script:widzetWl) { return }
+    try {
+        $sk = Get-RainmeterSkorki; $iniCel = Join-Path $sk 'COD Godmode\Status\Status.ini'
+        $nowa = Get-WersjaSkorki ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'widzet\Status.ini'), [Text.Encoding]::UTF8)); $jest = Get-WersjaSkorki ([IO.File]::ReadAllText($iniCel))
+        if ($jest -lt $nowa) { $o = Set-WidzetPliki $sk; LogZ ("Widżet: skórka v$jest → v$nowa ($o) – Rainmeter wczyta ją przy odświeżeniu") }
+    } catch { LogZ ('Widżet: aktualizacja skórki – ' + $_.Exception.Message) }
+}
 function Install-Widzet {   # skórka do folderu Rainmeter + włączenie (Rainmeter sam – bez zmian w Windows)
     $exe = Get-RainmeterExe; $sk = Get-RainmeterSkorki
     if (-not $exe -or -not $sk) { Show-Balon 'Widżet na pulpit' 'Widżet działa w programie Rainmeter (rainmeter.net) – po jego instalacji wybierz tę opcję jeszcze raz.' 'info'; return }
     try {
-        $cel = Join-Path $sk 'COD Godmode'; $st = Join-Path $cel 'Status'; $res = Join-Path $cel '@Resources'
-        foreach ($d in $st, $res) { if (-not (Test-Path $d)) { New-Item -ItemType Directory -Force -Path $d | Out-Null } }
-        $u16 = New-Object System.Text.UnicodeEncoding($false, $true)   # Rainmeter: pliki ini w UTF-16 LE (polskie znaki)
-        $src = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'widzet\Status.ini'), [Text.Encoding]::UTF8)
-        $iniCel = Join-Path $st 'Status.ini'
-        if ([IO.File]::Exists($iniCel)) { try { $stary = [IO.File]::ReadAllText($iniCel); if ($stary -match '(?m)^Skala=([\d.]+)') { $src = $src -replace '(?m)^Skala=[\d.]+', ('Skala=' + $matches[1]) } } catch {} }   # rozmiar ustawiony kółkiem myszy zostaje
-        [IO.File]::WriteAllText($iniCel, $src, $u16)
-        [IO.File]::WriteAllText((Join-Path $res 'Sciezka.inc'), ("[Variables]`r`nPlik=" + $widzetPath + "`r`nAkcja=" + $widzetAkcjaPath + "`r`n"), $u16)
-        Copy-Item (Join-Path $PSScriptRoot 'ikony\godmode_64.png') (Join-Path $res 'godmode.png') -Force
+        $o = Set-WidzetPliki $sk
         $script:widzetWl = $true; Save-Widzet -Wymus
-        Start-Process $exe -ArgumentList '!RefreshApp'; Start-Sleep -Seconds 2
-        Start-Process $exe -ArgumentList '!ActivateConfig "COD Godmode\Status" "Status.ini"'
-        LogZ ('Widżet: zainstalowany w Rainmeter (' + $cel + ')')
+        $znana = $false; try { $znana = [bool](Select-String -Path (Join-Path $env:APPDATA 'Rainmeter\Rainmeter.ini') -Pattern '^\[COD Godmode\\Status\]' -Quiet) } catch {}
+        $bang = $(if ($znana) { '!ActivateConfig "COD Godmode\Status" "Status.ini"' } else { '[!RefreshApp][!Delay 3000][!ActivateConfig "COD Godmode\Status" "Status.ini"]' })   # jedno wywołanie = jedno okno zgody, gdy Rainmeter działa jako administrator
+        try { Start-Process $exe -ArgumentList $bang -ErrorAction Stop }
+        catch { LogZ ('Widżet: Rainmeter nie przyjął polecenia – ' + $_.Exception.Message); Show-Balon 'Widżet na pulpit' 'Skórka jest gotowa – włącz ją w Rainmeterze: ikona Rainmetera → Skórki → COD Godmode → Status → Status.ini.' 'info'; return }
+        LogZ ('Widżet: zainstalowany w Rainmeter (' + (Join-Path $sk 'COD Godmode') + ', ' + $o + ')')
         Show-Balon 'Widżet na pulpit' 'Widżet COD Godmode jest na pulpicie – przeciągnij go myszą, kółkiem zmienisz rozmiar.' 'info'
     } catch { LogZ ('Widżet: ' + $_.Exception.Message); Show-Balon 'Widżet na pulpit' ('Nie udało się: ' + $_.Exception.Message) 'warn' }
 }
@@ -674,8 +708,8 @@ try {   # stan z poprzedniego uruchomienia: najnowsza wersja i opis zmian (menu 
 function Get-AktOpisKrotki([int]$Max = 180) {   # pierwsze punkty z opisu wydania, bez Markdown
     $i = $script:akt.info; if (-not $i -or -not $i.opis) { return 'Nowa wersja na GitHubie.' }
     $op = [string]$i.opis; $ib = $op.IndexOf('**Built by GitHub Actions**'); if ($ib -gt 0) { $op = $op.Substring(0, $ib) }   # v16: bez sekcji budowania (link, commit, SHA-256) – „Co nowego” z opisu zmian
-    $l = @(($op -split "`r?`n") | Where-Object { $_ -match '^\s*[-*]\s+' } | ForEach-Object { (($_ -replace '^\s*[-*]\s+', '') -replace '\*\*|`', '').Trim() } | Where-Object { $_ })
-    $t = $(if ($l.Count) { ($l | Select-Object -First 2) -join ' · ' } else { (($op -replace '\*\*|`|#', '') -split "`r?`n" | Where-Object { $_.Trim() } | Select-Object -First 1) })
+    $l = @(($op -split "`r?`n") | Where-Object { $_ -match '^\s*[-*]\s+' } | ForEach-Object { (($_ -replace '^\s*[-*]\s+', '') -replace '\*+|`', '').Trim() } | Where-Object { $_ })
+    $t = $(if ($l.Count) { ($l | Select-Object -First 2) -join ' · ' } else { (($op -replace '\*+|`|#', '') -split "`r?`n" | Where-Object { $_.Trim() } | Select-Object -First 1) })
     if ($t.Length -gt $Max) { $t = $t.Substring(0, $Max - 1).TrimEnd() + '…' }
     return $t
 }
@@ -1822,6 +1856,7 @@ if ($TestPanel) {
 # v5: podgląd parametrów po najechaniu na ikonę (jak w Legion Toolkit)
 if ($script:panelOk) { try { Register-CodPodglad $tray { Get-PodgladZasobnika } } catch { LogZ ('Podgląd ikony: ' + $_.Exception.Message) } }
 if (Test-IkonaTrybuGry) { Set-IkonaProgramu $false } else { $tray.Visible = $true }   # v17: start w trakcie trybu gry – bez drugiej ikony
+Update-WidzetSkorka   # v20
 Update-MenuAkt   # v9: „Zainstaluj …” od razu, gdy poprzednie sprawdzenie znalazło nowszą wersję
 LogZ ('START COD Godmode przy zegarze' + $(if ($Autostart) { ' (start Windows)' } else { '' }) + $(if ($TestDolacz) { ' – TEST dołączania (bez uruchamiania trybu gry)' } else { '' }))
 foreach ($x in @(Get-Process -Name $codNames -ErrorAction SilentlyContinue)) { if ($x.MainWindowHandle -eq [IntPtr]::Zero) { $script:znane[[int]$x.Id] = $true } }   # pozostałości bez okna – nie gra
