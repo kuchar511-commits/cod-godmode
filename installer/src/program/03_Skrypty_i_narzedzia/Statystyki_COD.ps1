@@ -15,6 +15,9 @@
 # v25 (29.11.2026, 1.10.0): Get-RaportSkok – raport otwarty od razu na meczu / sekcji (plik przejściowy z przekierowaniem,
 #      bo Windows gubi #kotwicę przy otwieraniu pliku); Start-Raport -Kotwica. 1.10.1: VRAM w statystykach GPU (vMax, vTot, v95Pct),
 #      „brak zdarzeń w dzienniku” jako szum diagnostyki.
+# v33.3 (05.12.2026, 1.20.3): szybszy start trybu gry – seria 10 pingów przed grą (ok. 1,8 s) może iść w tle od początku trybu gry
+#      (Start-SeriaPingow, równolegle z wstrzymywaniem OneDrive i kontrolą ustawień); Invoke-KontrolaPrzedStartem -SeriaPingow bierze
+#      gotowy wynik (te same pingi: 1.1.1.1, 800 ms, co 150 ms), a gdy go nie ma – mierzy jak dotąd.
 # v33.2 (05.12.2026, 1.19.2): wersja programu w diagnostyce zgłoszenia – rejestr przez .NET (jak Zasobnik v15), Get-ItemProperty zapasowo.
 # v33.1 (04.12.2026, 1.19.1): zegar karty z D3DKMT tylko do maksimum karty (+5%) – Intel zintegrowana w spoczynku podawała 8550 MHz.
 # v33 (04.12.2026, 1.19.0): karty AMD i Intel – bez sterownika NVIDIA (brak nvml.dll albo NVML nie startuje) odczyt karty z Windows
@@ -1281,7 +1284,31 @@ function Update-HistoriaWersji($Teraz, [switch]$BezZapisu) {   # v20: -BezZapisu
 
 # Kontrola przed startem: aktualizacja gry, Windows Update, miejsce na dysku, pamięć, sterownik NVIDIA
 # v20: -TylkoOdczyt – to samo sprawdzenie bez zapisu wersji (program przy zegarze; zapis robi dopiero start gry)
-function Invoke-KontrolaPrzedStartem([switch]$TylkoOdczyt) {
+# v33.3: seria 10 pingów w tle (osobny wątek PowerShell) – te same pomiary co w kontroli przed startem
+function Start-SeriaPingow {
+    try {
+        $rs = [runspacefactory]::CreateRunspace(); $rs.Open()
+        $ps = [powershell]::Create(); $ps.Runspace = $rs
+        [void]$ps.AddScript({
+            $pp = New-Object System.Collections.Generic.List[int]; $str = 0; $pg = New-Object System.Net.NetworkInformation.Ping
+            for ($i9 = 0; $i9 -lt 10; $i9++) { $r9 = $null; try { $x9 = $pg.Send('1.1.1.1', 800); if ($x9.Status -eq 'Success') { $r9 = [int]$x9.RoundtripTime } } catch {}; if ($null -eq $r9) { $str++ } else { $pp.Add($r9) }; Start-Sleep -Milliseconds 150 }
+            @{ pp = $pp.ToArray(); str = $str }
+        })
+        return @{ ps = $ps; rs = $rs; h = $ps.BeginInvoke() }
+    } catch { return $null }
+}
+function Receive-SeriaPingow($S, [int]$MaksSek = 8) {   # wynik serii (czeka do końca, maks. 8 s) albo $null – wtedy kontrola mierzy sama
+    if (-not $S -or -not $S.h) { return $null }
+    $w = $null
+    try {
+        if ($S.h.AsyncWaitHandle.WaitOne($MaksSek * 1000)) {
+            $o = @($S.ps.EndInvoke($S.h)); if ($o.Count) { $w = $o[0]; if ($w -is [psobject]) { $w = $w.psobject.BaseObject } }
+        } else { try { $S.ps.Stop() } catch {} }
+    } catch { $w = $null }
+    try { $S.ps.Dispose(); $S.rs.Dispose() } catch {}
+    if ($w -is [hashtable] -and $null -ne $w.str) { return $w } else { return $null }
+}
+function Invoke-KontrolaPrzedStartem([switch]$TylkoOdczyt, $SeriaPingow) {   # v33.3: -SeriaPingow = Start-SeriaPingow (tryb gry)
     $uw = New-Object System.Collections.Generic.List[string]
     $wyn = [ordered]@{ uwagi = $null; sterownik = $null; dyskGB = $null; info = $null; windowsOk = $true; ekran = $null; ekranHz = $null; aktualizacja = $null; siec = $null; producent = 'NVIDIA' }
     try {
@@ -1368,8 +1395,12 @@ function Invoke-KontrolaPrzedStartem([switch]$TylkoOdczyt) {
             }
             if ($pobiera.Count) { $uw.Add('Steam pobiera: ' + (($pobiera | Select-Object -First 2) -join ', ') + ' – wstrzymaj pobieranie na czas gry') }
         } catch {}
+        $sp = $null; if ($SeriaPingow) { $sp = Receive-SeriaPingow $SeriaPingow }   # v33.3: seria z tła (tryb gry)
+        if ($sp) { $pp = New-Object System.Collections.Generic.List[int]; foreach ($v9 in @($sp.pp)) { $pp.Add([int]$v9) }; $str = [int]$sp.str }
+        else {
         $pp = New-Object System.Collections.Generic.List[int]; $str = 0; $pg = New-Object System.Net.NetworkInformation.Ping
         for ($i9 = 0; $i9 -lt 10; $i9++) { $r9 = $null; try { $x9 = $pg.Send('1.1.1.1', 800); if ($x9.Status -eq 'Success') { $r9 = [int]$x9.RoundtripTime } } catch {}; if ($null -eq $r9) { $str++ } else { $pp.Add($r9) }; Start-Sleep -Milliseconds 150 }
+        }
         if ($pp.Count) {
             $so = @($pp | Sort-Object); $sn.mediana = $so[[int][Math]::Floor(($so.Count - 1) / 2)]
             $w9 = 0.0; for ($i9 = 1; $i9 -lt $pp.Count; $i9++) { $w9 += [Math]::Abs($pp[$i9] - $pp[$i9 - 1]) }

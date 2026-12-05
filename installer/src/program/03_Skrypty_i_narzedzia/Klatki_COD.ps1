@@ -15,6 +15,8 @@
 #      ekrany między rundami) nie liczą się do „240 Hz” (części meczu przy limicie).
 # v16 (27.11.2026): przycięcia osobno dla samej gry (okna z działającym generatorem – bez killcamów, odradzania, lobby):
 #      p25g / p50g i czas tych okien sekG w podsumowaniu sesji. Dotychczasowe p25 / p50 (wszystkie okna meczu) bez zmian.
+# v18 (05.12.2026, 1.20.3): kod C# pomiaru (CodKlatki) kompilowany raz do %LOCALAPPDATA%\COD_Godmode\CodKlatki_<skrót>.dll – przy
+#      kolejnych sesjach tylko wczytanie (bez kompilatora C# w tle w chwili uruchamiania gry); awaryjnie kompilacja jak dotąd.
 # v17 (04.12.2026, 1.19.0): -Wejscie 1 (karta AMD / Intel – bez NVIDIA Reflex): PresentMon śledzi mysz i klawiaturę, a opóźnienie
 #      to MsAllInputToPhotonLatency (od ruchu myszy / klawisza do obrazu) w klatkach bez znaczników Reflex; latWe = ile takich
 #      pomiarów (okno i sesja). Z NVIDIA (-Wejscie 0) PresentMon uruchamiany jak dotąd (--no_track_input).
@@ -32,7 +34,7 @@ if (-not $Wyjscie) { $Wyjscie = Join-Path $PSScriptRoot 'Graj_COD.klatki.json' }
 $flaga = [IO.Path]::ChangeExtension($Wyjscie, 'gra')
 
 try {
-    Add-Type -TypeDefinition @'
+    $klSrc = @'
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -318,6 +320,17 @@ public static class CodKlatki
     }
 }
 '@
+    # v18: raz do DLL (jak Add-TypeCache w Statystyki), awaryjnie kompilacja w pamięci jak dotąd
+    try {
+        $sh = [System.Security.Cryptography.SHA1]::Create(); $hx = ([BitConverter]::ToString($sh.ComputeHash([Text.Encoding]::UTF8.GetBytes($klSrc))) -replace '-', '').Substring(0, 10)
+        $klDll = Join-Path $env:LOCALAPPDATA ('COD_Godmode\CodKlatki_' + $hx + '.dll')
+        if (Test-Path $klDll) { try { Add-Type -Path $klDll -ErrorAction Stop } catch {} }
+        if (-not ('CodKlatki' -as [type])) {
+            try { New-Item -ItemType Directory -Force -Path (Split-Path $klDll) | Out-Null; Add-Type -TypeDefinition $klSrc -OutputAssembly $klDll -OutputType Library -ErrorAction Stop } catch {}
+            if (-not ('CodKlatki' -as [type]) -and (Test-Path $klDll)) { try { Add-Type -Path $klDll -ErrorAction Stop } catch {} }
+        }
+    } catch {}
+    if (-not ('CodKlatki' -as [type])) { Add-Type -TypeDefinition $klSrc }
 } catch { Log ('Klatki: błąd kompilacji – ' + $_.Exception.Message); exit }
 
 Log ('Klatki: pomiar uruchomiony (' + $pm.Name + $(if ($Limit) { ", limit $Limit FPS" } else { '' }) + $(if ($Wejscie) { ', opóźnienie od myszy / klawiatury do obrazu' } else { '' }) + ')')

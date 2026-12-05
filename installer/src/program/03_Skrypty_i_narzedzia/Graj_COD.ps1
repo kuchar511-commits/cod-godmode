@@ -133,14 +133,17 @@ function Test-AwariaGry([datetime]$Od, [int]$Krok) {
 }
 # v18 (14.11.2026): sprzątanie po awarii gry przy wyjściu – okno zgłaszania błędu COD od razu, COD HQ po raporcie.
 # Do okien wysyłamy WM_CLOSE (jak kliknięcie X) – bez otwierania procesu gry (anti-cheat). v21: nic siłą – patrz niżej.
-try { Add-Type -Namespace CodGm -Name Okna -MemberDefinition @'
+$okSrc = @'
 public delegate bool EnumProc(System.IntPtr h, System.IntPtr l);
 [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc f, System.IntPtr l);
 [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(System.IntPtr h, out uint pid);
 [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool IsWindowVisible(System.IntPtr h);
 [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool PostMessage(System.IntPtr h, uint msg, System.IntPtr w, System.IntPtr l);
 [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] public static extern int GetWindowText(System.IntPtr h, System.Text.StringBuilder s, int n);
-'@ -ErrorAction Stop } catch {}
+'@
+# v42.1: kompilacja raz do DLL (Add-TypeCache: ten sam kod co -MemberDefinition), awaryjnie jak dotąd
+try { if (Get-Command Add-TypeCache -ErrorAction SilentlyContinue) { [void](Add-TypeCache 'CodGm.Okna' ("using System;`r`nusing System.Runtime.InteropServices;`r`nnamespace CodGm {`r`npublic class Okna {`r`n" + $okSrc + "`r`n}`r`n}")) } } catch {}
+if (-not ('CodGm.Okna' -as [type])) { try { Add-Type -Namespace CodGm -Name Okna -MemberDefinition $okSrc -ErrorAction Stop } catch {} }
 $script:crashNames = 'codCrashHandler', 'bootstrapperCrashHandler'
 $script:tDiag = Get-Date
 # v34: ustawienia z okna Ustawień COD Godmode (tryb_gry_ustawienia.json)
@@ -253,6 +256,9 @@ function Show-PytanieZamknijGre {
         Log ("Wyjście z gry z panelu trybu gry (jak Alt+F4; okien: $n)")
     }
 }
+# v42.1 (05.12.2026, COD Godmode 1.20.3): szybszy start trybu gry – seria pingów kontroli przed startem w tle od początku (Statystyki v33.3,
+#      ok. 1,8 s mniej przed uruchomieniem gry); typy C# (CodGm.Okna, CodDarkColors, Win32.Fg, Win32.Mem) kompilowane raz do DLL
+#      (Add-TypeCache) zamiast przy każdym starcie – bez kompilatora C# w tle tuż przed i w trakcie uruchamiania gry.
 # v42 (05.12.2026, COD Godmode 1.20.1): jedna ikona przy zegarze – przy starcie trybu gry przez kilka sekund były dwie (ikona
 #      programu chowała się dopiero po zapisie pliku stanu), a po grze ikona programu wracała już w trakcie panelu końcowego.
 #      Teraz znacznik „ikona trybu gry” (nazwany mutex Local\COD_Godmode_TrybGryIkona – tylko istnienie) od utworzenia ikony do jej
@@ -588,7 +594,7 @@ $script:hudAnchor = $null
 # Ciemne menu w stylu HUD
 if (-not ('CodDarkColors' -as [type])) {
     try {
-Add-Type -ReferencedAssemblies System.Windows.Forms, System.Drawing -TypeDefinition @'
+$kolSrc = @'
 using System.Drawing;
 using System.Windows.Forms;
 public class CodDarkColors : ProfessionalColorTable {
@@ -610,6 +616,8 @@ public class CodDarkColors : ProfessionalColorTable {
     public override Color SeparatorLight { get { return Bg; } }
 }
 '@
+        if (Get-Command Add-TypeCache -ErrorAction SilentlyContinue) { [void](Add-TypeCache 'CodDarkColors' $kolSrc @('System.Windows.Forms', 'System.Drawing')) }   # v42.1: raz do DLL
+        if (-not ('CodDarkColors' -as [type])) { Add-Type -ReferencedAssemblies System.Windows.Forms, System.Drawing -TypeDefinition $kolSrc }
     } catch {}
 }
 $cWhite = [System.Drawing.Color]::FromArgb(240, 240, 240); $cDim = [System.Drawing.Color]::FromArgb(185, 190, 198)
@@ -1319,6 +1327,7 @@ if ($TestStatus) {
 }
 
 Log 'START trybu gry'
+$script:seriaPingow = $null; if ($script:statOk -and (Get-Command Start-SeriaPingow -ErrorAction SilentlyContinue)) { $script:seriaPingow = Start-SeriaPingow }   # v42.1: seria pingów kontroli przed startem już teraz, w tle
 if ($Dolacz) { Log 'COD Godmode: dołączenie – gra uruchomiona bez trybu gry (np. ze Steama); kontrola ustawień gry przy następnym starcie przez COD Godmode' }   # v30
 $cfgPath = Join-Path $env:LOCALAPPDATA 'Activision\Call of Duty\players\s.1.0.cod26.txt'   # COD_goodmode: bez nazwy uzytkownika
 
@@ -1472,7 +1481,7 @@ try {
     $kps = $null
     if ($script:statOk) {
         try {
-            $kps = Invoke-KontrolaPrzedStartem
+            $kps = Invoke-KontrolaPrzedStartem -SeriaPingow $script:seriaPingow; $script:seriaPingow = $null   # v42.1
             foreach ($kpU in @($kps.uwagi)) { Log ('Przed startem: ' + $kpU) }
             foreach ($kpI in @($kps.info)) { if ($kpI) { Log ('Przed startem (informacja): ' + $kpI) } }
             Log ('Przed startem: sterownik ' + $(if ($kps.producent) { $kps.producent } else { 'NVIDIA' }) + ' ' + $(if ($kps.sterownik) { $kps.sterownik } else { '?' }) + $(if ($kps.ekran) { ', ekran ' + $kps.ekran } else { '' }) + ', wolne na C: ' + $kps.dyskGB + ' GB' + $(if (-not @($kps.uwagi).Count) { ', bez uwag' } else { '' }))
@@ -1488,7 +1497,10 @@ try {
     $linSync = if ($oneDriveWasRunning -or $iCloudWasRunning -or $phoneWasRunning) { @('SYNCHRONIZACJA W TLE', 'WSTRZYMANA', 'ok') } else { @('SYNCHRONIZACJA W TLE', 'BRAK AKTYWNEJ', 'dim') }
 
     # 2e. Pozwolenie Steamowi i grze na przejęcie fokusu (bez fokusu gra przechodzi na okno bez ramki)
-    Add-Type -Namespace Win32 -Name Fg -MemberDefinition '[DllImport("user32.dll")] public static extern bool AllowSetForegroundWindow(uint dwProcessId);' -ErrorAction SilentlyContinue
+    if (-not ('Win32.Fg' -as [type])) {   # v42.1: raz do DLL (Add-TypeCache), awaryjnie jak dotąd
+        try { if (Get-Command Add-TypeCache -ErrorAction SilentlyContinue) { [void](Add-TypeCache 'Win32.Fg' "using System;`r`nusing System.Runtime.InteropServices;`r`nnamespace Win32 {`r`npublic class Fg {`r`n[DllImport(`"user32.dll`")] public static extern bool AllowSetForegroundWindow(uint dwProcessId);`r`n}`r`n}") } } catch {}
+        if (-not ('Win32.Fg' -as [type])) { Add-Type -Namespace Win32 -Name Fg -MemberDefinition '[DllImport("user32.dll")] public static extern bool AllowSetForegroundWindow(uint dwProcessId);' -ErrorAction SilentlyContinue }
+    }
     [void][Win32.Fg]::AllowSetForegroundWindow([uint32]::MaxValue)
 
     # 2f. Uruchomienie Call of Duty HQ przez Steam (v39: albo Battle.net / aplikację Xbox – Start-CodGra)
@@ -1518,7 +1530,10 @@ try {
     try { [System.Diagnostics.Process]::GetCurrentProcess().PriorityClass = 'Idle' } catch {}
     try {
         [System.GC]::Collect(); [System.GC]::WaitForPendingFinalizers(); [System.GC]::Collect()
-        Add-Type -Namespace Win32 -Name Mem -MemberDefinition '[DllImport("psapi.dll")] public static extern bool EmptyWorkingSet(IntPtr hProcess);' -ErrorAction SilentlyContinue
+        if (-not ('Win32.Mem' -as [type])) {   # v42.1: raz do DLL (Add-TypeCache), awaryjnie jak dotąd
+            try { if (Get-Command Add-TypeCache -ErrorAction SilentlyContinue) { [void](Add-TypeCache 'Win32.Mem' "using System;`r`nusing System.Runtime.InteropServices;`r`nnamespace Win32 {`r`npublic class Mem {`r`n[DllImport(`"psapi.dll`")] public static extern bool EmptyWorkingSet(IntPtr hProcess);`r`n}`r`n}") } } catch {}
+            if (-not ('Win32.Mem' -as [type])) { Add-Type -Namespace Win32 -Name Mem -MemberDefinition '[DllImport("psapi.dll")] public static extern bool EmptyWorkingSet(IntPtr hProcess);' -ErrorAction SilentlyContinue }
+        }
         [void][Win32.Mem]::EmptyWorkingSet([System.Diagnostics.Process]::GetCurrentProcess().Handle)
     } catch {}
 
