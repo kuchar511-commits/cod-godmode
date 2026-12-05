@@ -15,7 +15,11 @@ function Get-JezykApp {   # 'pl' | 'en'
         if (Get-Command Get-UstawieniaTrybu -ErrorAction SilentlyContinue) { $j = [string](Get-UstawieniaTrybu).jezyk }
         else { $p = Join-Path $PSScriptRoot 'tryb_gry_ustawienia.json'; if (Test-Path $p) { $x = ([IO.File]::ReadAllText($p) | ConvertFrom-Json).jezyk; if ($x) { $j = [string]$x } } }
     } catch {}
-    if ($j -ne 'pl' -and $j -ne 'en') { try { $r = [string](Get-ItemProperty 'HKCU:\Software\COD_Godmode' -ErrorAction Stop).Jezyk; if ($r -eq 'pl' -or $r -eq 'en') { $j = $r } } catch {} }   # wybór w instalatorze
+    if ($j -ne 'pl' -and $j -ne 'en') {   # wybór w instalatorze; 1.19.2: rejestr przez .NET, Get-ItemProperty zapasowo
+        $r = ''; try { $k = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Software\COD_Godmode'); if ($k) { try { $r = [string]$k.GetValue('Jezyk') } finally { $k.Close() } } } catch {}
+        if (-not $r) { try { $r = [string](Get-ItemProperty 'HKCU:\Software\COD_Godmode' -ErrorAction Stop).Jezyk } catch {} }
+        if ($r -eq 'pl' -or $r -eq 'en') { $j = $r }
+    }
     if ($j -ne 'pl' -and $j -ne 'en') { $j = $(if ([Globalization.CultureInfo]::CurrentUICulture.TwoLetterISOLanguageName -eq 'pl') { 'pl' } else { 'en' }) }
     $script:jezykApp = $j; return $j
 }

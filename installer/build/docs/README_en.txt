@@ -1,4 +1,4 @@
-﻿COD Godmode v1.19.1 (04.12.2026)
+﻿COD Godmode v1.19.2 (05.12.2026)
 Game mode, overlay and performance tracker for Call of Duty (Call of Duty HQ – Modern Warfare / Warzone: Steam, Battle.net or the Xbox app / PC Game Pass)
 Author: Marcin · scripts: claude-opus-5-5 · github.com/kuchar511-commits/cod-godmode
 

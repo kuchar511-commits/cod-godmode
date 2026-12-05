@@ -15,6 +15,7 @@
 # v25 (29.11.2026, 1.10.0): Get-RaportSkok – raport otwarty od razu na meczu / sekcji (plik przejściowy z przekierowaniem,
 #      bo Windows gubi #kotwicę przy otwieraniu pliku); Start-Raport -Kotwica. 1.10.1: VRAM w statystykach GPU (vMax, vTot, v95Pct),
 #      „brak zdarzeń w dzienniku” jako szum diagnostyki.
+# v33.2 (05.12.2026, 1.19.2): wersja programu w diagnostyce zgłoszenia – rejestr przez .NET (jak Zasobnik v15), Get-ItemProperty zapasowo.
 # v33.1 (04.12.2026, 1.19.1): zegar karty z D3DKMT tylko do maksimum karty (+5%) – Intel zintegrowana w spoczynku podawała 8550 MHz.
 # v33 (04.12.2026, 1.19.0): karty AMD i Intel – bez sterownika NVIDIA (brak nvml.dll albo NVML nie startuje) odczyt karty z Windows
 #      (CodGpuWin: wybór karty przez DXGI, obciążenie i pamięć z liczników „GPU Engine” / „GPU Adapter Memory”, temperatura i zegar
@@ -234,7 +235,8 @@ function Start-CodGra {   # uruchomienie gry przez jej platformę; zwraca wpis d
 function Get-DiagnostykaZgloszenia {
     $l = New-Object System.Collections.Generic.List[string]
     $tak = { param($b) $(if ($b) { 'yes' } else { 'no' }) }
-    $wer = ''; try { $wer = [string](Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\COD_Godmode' -ErrorAction Stop).DisplayVersion } catch {}
+    $wer = ''; try { $k = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Software\Microsoft\Windows\CurrentVersion\Uninstall\COD_Godmode'); if ($k) { try { $wer = [string]$k.GetValue('DisplayVersion') } finally { $k.Close() } } } catch {}   # v33.2
+    if (-not $wer) { try { $wer = [string](Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\COD_Godmode' -ErrorAction Stop).DisplayVersion } catch {} }
     $l.Add('COD Godmode ' + $(if ($wer) { $wer } else { '?' }) + ' · language ' + (Get-JezykApp))
     try { $cv = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -ErrorAction Stop; $l.Add(('Windows {0} {1} (build {2}.{3})' -f $(if ([int]$cv.CurrentBuild -ge 22000) { '11' } else { '10' }), $cv.DisplayVersion, $cv.CurrentBuild, $cv.UBR)) } catch {}
     try { $nk = Get-NazwaKomputera; $l.Add('PC: ' + $(if ($nk -and $nk -ne $env:COMPUTERNAME) { $nk } else { 'model unknown' })) } catch {}

@@ -13,6 +13,10 @@
 #      panelu i powiadomień przez krótki zegar akcji) – mniej CPU w spoczynku; gra wykrywana z migawki systemu (Initialize-Migawka,
 #      bez otwierania procesów), Get-Process tylko gdy gra jest; tryb diagnostyczny (Save-BledyCiche co 5 min); porządek w kopiach
 #      zapasowych raz na uruchomienie (5 najnowszych wersji, starsze do archiwum ZIP); tryby testowe piszą do %TEMP%.
+# v15 (05.12.2026, 1.19.2): wersja zainstalowana – po starcie z Windows (zadanie w Harmonogramie, -Autostart) odczyt przez
+#      Get-ItemProperty zwracał pustą wersję, więc aktualizacje nigdy nie były proponowane. Teraz: rejestr przez .NET, potem
+#      Get-ItemProperty, na końcu nagłówek README.txt; nieudane źródła raz na uruchomienie w dzienniku (z modułem PowerShell
+#      i PSModulePath – do ustalenia przyczyny). Ustawienia → O programie i sprawdzenie po instalacji – ten sam odczyt (.NET).
 # v14 (04.12.2026, 1.19.0): kafel „Sterownik” z producentem karty (AMD / Intel – wersja z rejestru, Statystyki v33); podgląd karty
 #      AMD / Intel przez Panel v20.
 # v13 (03.12.2026, 1.18.0): Zgłoś problem (menu ikony, Ustawienia → O programie) – formularz na GitHubie z diagnostyką
@@ -525,7 +529,37 @@ $skryptAkt = {
 }
 $script:akt = @{ bg = $null; ost = [datetime]::MinValue; nowa = $null; info = $null; blad = $null; instaluj = $false; wymus = $false; gotowa = $false; plik = $null; reczne = $false; cicho = $false; czekaInfo = $false; wynikSpr = $false }
 $script:aktAuto = $true; try { $script:aktAuto = [bool](Get-UstawieniaTrybu).aktualizacjeAuto } catch {}
-function Get-WersjaZainstalowana { try { return [string](Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\COD_Godmode' -ErrorAction Stop).DisplayVersion } catch { return '' } }
+$script:werDiag = $false
+function Get-WersjaZainstalowana {   # v15: .NET → Get-ItemProperty → README.txt; nieudane źródła raz w dzienniku
+    $w = ''; $bl = [System.Collections.Generic.List[string]]::new()   # bez poleceń modułów PowerShell (Management / Utility) – działa także, gdy się nie ładują
+    try {
+        $k = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Software\Microsoft\Windows\CurrentVersion\Uninstall\COD_Godmode')
+        if ($k) { try { $w = [string]$k.GetValue('DisplayVersion') } finally { $k.Close() } } else { $bl.Add('rejestr (.NET): brak klucza') }
+        if ($k -and -not $w) { $bl.Add('rejestr (.NET): pusta DisplayVersion') }
+    } catch { $bl.Add('rejestr (.NET): ' + $_.Exception.Message) }
+    $ps = ''
+    if (-not $w -or -not $script:werDiag) {   # Get-ItemProperty – zapas, a przy pierwszym odczycie także sprawdzenie (diagnostyka)
+        try { $ps = [string](Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\COD_Godmode' -ErrorAction Stop).DisplayVersion; if (-not $ps) { $bl.Add('Get-ItemProperty: pusta DisplayVersion') } }
+        catch { $bl.Add('Get-ItemProperty: ' + [string]$_.FullyQualifiedErrorId + ' – ' + $_.Exception.Message) }
+        if (-not $w) { $w = $ps }
+    }
+    if (-not $w) {
+        try {
+            $rd = [IO.Path]::Combine([IO.Path]::GetDirectoryName($PSScriptRoot), 'README.txt')
+            if ([IO.File]::Exists($rd)) { $p1 = @([IO.File]::ReadAllLines($rd, [Text.Encoding]::UTF8))[0]; if ($p1 -match 'v(\d+\.\d+\.\d+)') { $w = $Matches[1]; $bl.Add('wersja z README.txt') } else { $bl.Add('README.txt: brak wersji') } }
+            else { $bl.Add('README.txt: brak pliku') }
+        } catch { $bl.Add('README.txt: ' + $_.Exception.Message) }
+    }
+    if (-not $script:werDiag) {
+        $script:werDiag = $true
+        if ($bl.Count) {
+            $mod = $(try { [bool](Get-Module Microsoft.PowerShell.Management) } catch { $false })
+            $pmp = $(try { [bool](([string]$env:PSModulePath -split ';') -contains [IO.Path]::Combine($PSHOME, 'Modules')) } catch { $false })
+            LogZ ('Wersja programu: ' + $(if ($w) { $w } else { 'nieznana' }) + ' – ' + ($bl -join '; ') + ' · moduł Management: ' + $(if ($mod) { 'załadowany' } else { 'brak' }) + ', PSModulePath z $PSHOME\Modules: ' + $(if ($pmp) { 'tak' } else { 'nie' }) + $(if ($Autostart) { ' · start z Windows' } else { '' }))
+        }
+    }
+    return $w
+}
 function ConvertTo-WersjaAkt([string]$S) { try { return [version](([string]$S).Trim() -replace '^[vV]', '') } catch { return $null } }
 function Test-WersjaNowsza([string]$Nowa, [string]$Jest) { $n = ConvertTo-WersjaAkt $Nowa; $j = ConvertTo-WersjaAkt $Jest; return [bool]($n -and $j -and $n -gt $j) }
 function Get-GhExe {
@@ -668,7 +702,8 @@ try {
     Start-Sleep -Seconds 4
     $p = Start-Process -FilePath '__SETUP__' -ArgumentList '/S', '/D=__DIR__' -Wait -PassThru
     $w.kod = $p.ExitCode
-    $w.jest = [string](Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\COD_Godmode').DisplayVersion
+    $k = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Software\Microsoft\Windows\CurrentVersion\Uninstall\COD_Godmode'); if ($k) { try { $w.jest = [string]$k.GetValue('DisplayVersion') } finally { $k.Close() } }   # v15: .NET (jak Get-WersjaZainstalowana)
+    if (-not $w.jest) { $w.jest = [string](Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\COD_Godmode').DisplayVersion }
     $w.wynik = $(if ($w.kod -eq 0 -and $w.jest -eq $w.na) { 'ok' } else { 'blad' })
     if ($w.wynik -ne 'ok') { $w.blad = 'instalator zakończył się kodem ' + $w.kod + ', zainstalowana wersja ' + $w.jest }
 } catch { $w.wynik = 'blad'; $w.blad = $_.Exception.Message }
@@ -1239,7 +1274,7 @@ function Initialize-UstawieniaV5($ui) {
     $script:uiKroki = @{}
     $u = Get-UstawieniaTrybu
     try { $lg = Get-PanelIkona 64; if ($lg) { $ui.FindName('LogoU').Source = $lg; $ui.FindName('LogoInfo').Source = $lg } } catch {}
-    $wer = ''; try { $wer = [string](Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\COD_Godmode' -ErrorAction Stop).DisplayVersion } catch {}
+    $wer = ''; try { $wer = Get-WersjaZainstalowana } catch {}   # v15
     $ui.FindName('Podtytul').Text = 'COD Godmode' + $(if ($wer) { " $wer" } else { '' }) + ' · zmiany trybu gry działają od następnej sesji'
     $ui.FindName('Wersja').Text = $(if ($wer) { "wersja $wer" } else { 'wersja nieznana' }) + ' · ' + (Get-NazwaKomputera) + ' · Call of Duty'
     $ui.FindName('InfoTekst').Text = "Folder: $(Split-Path $PSScriptRoot -Parent)`nDane: historia sesji, meczów, benchmarków i wersji w 03_Skrypty_i_narzedzia; raport w 07_Call_of_Duty_MW4.`nAutor: Marcin · skrypty: claude-opus-5-5"
