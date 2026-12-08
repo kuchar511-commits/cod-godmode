@@ -1,4 +1,4 @@
-﻿COD Godmode v1.21.2 (05.12.2026)
+﻿COD Godmode v1.21.3 (08.12.2026)
 Game mode, overlay and performance tracker for Call of Duty (Call of Duty HQ – Modern Warfare / Warzone: Steam, Battle.net or the Xbox app / PC Game Pass)
 Author: Marcin · scripts: claude-opus-5-5 · github.com/kuchar511-commits/cod-godmode
 
@@ -47,8 +47,9 @@ FIRST STEPS
 2. Start menu → COD Godmode → "Save my game settings as template". Without a template the settings check fixes nothing.
 3. Play with the Play button under the COD Godmode tray icon or with the COD Godmode shortcut (desktop / Start menu).
 4. After the game open the report from the Start menu → "Session report".
-• Changed game settings on purpose? Close the game and run "Save my game settings as template" again, otherwise the
-  check will revert the change at the next start.
+• Changed game settings on purpose? With the game closed: Settings → Game mode → "Save current game settings as template"
+  (or "Save as template" in Ready to play, or Start menu "Save my game settings as template"), otherwise the check
+  will revert the change at the next start. The previous template goes to _kopie_zapasowe.
 • Language: Settings → General → Language (Automatic / Polski / English). The session log stays in Polish.
 
 FILES (in the installation folder)

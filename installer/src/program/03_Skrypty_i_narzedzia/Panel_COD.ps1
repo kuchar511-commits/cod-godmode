@@ -12,6 +12,8 @@
 #      czas na 240 Hz, kształt = lekki / ciężki, najlepszy ▲ i najsłabszy ▼, klik → raport na tym meczu); przyciski z potwierdzeniem
 #      (.potw) i opisem (.opis), dwa rzędy przy długich etykietach. Podgląd po najechaniu znika od razu po zjechaniu z ikony.
 #      Kliknięcie poza panelem (Gotowość, na żywo, koniec) zamyka go.
+# v22 (08.12.2026, 1.21.3): przycisk w wierszu uwagi z potwierdzeniem (.potw – pierwsze kliknięcie pyta, drugie w ciągu 4 s wykonuje),
+#      np. „Zapisz jako wzorzec” w Gotowości do gry.
 # v21 (05.12.2026, 1.20.0): karta wyniku (model .karta) – w obrazku bez paska czasu, sam podpis ze stroną projektu.
 # v20 (04.12.2026, 1.19.0): podgląd karty AMD / Intel – odczyt z aktywnego źródła (Read-GpuSurowy: NVML albo Windows), pamięć karty
 #      z Get-VramKarty; bez modułu Statystyki v33 – NVML jak dotąd.
@@ -534,7 +536,19 @@ function New-PanelUwagaWiersz($u, $root, [bool]$Nat) {
         if ($u.opis) { $bt.ToolTip = [string]$u.opis }
         $bt.Tag = $u
         $bt.add_Click({ param($s, $e)
-            $x = $s.Tag; $s.IsEnabled = $false; $s.Content = '…'
+            $x = $s.Tag
+            if ($x.potw) {   # v22: przycisk z potwierdzeniem (.potw) – pierwsze kliknięcie pyta, drugie w ciągu 4 s wykonuje
+                if (-not ($s.DataContext -is [hashtable])) { $s.DataContext = @{ czas = $null } }
+                $dc = $s.DataContext
+                if (-not $dc.czas -or ((Get-Date) - $dc.czas).TotalSeconds -gt 4) {
+                    $dc.czas = Get-Date; $s.Content = (Tr ([string]$x.potw))
+                    $tq = New-Object System.Windows.Threading.DispatcherTimer; $tq.Interval = [TimeSpan]::FromSeconds(4); $tq.Tag = $s
+                    $tq.add_Tick({ param($t0, $e0) $t0.Stop(); try { $b0 = $t0.Tag; if ($b0.IsEnabled -and $b0.DataContext.czas -and ((Get-Date) - $b0.DataContext.czas).TotalSeconds -ge 3.9) { $b0.DataContext.czas = $null; $b0.Content = (Tr ([string]$b0.Tag.b)) } } catch {} }); $tq.Start()
+                    return
+                }
+                $dc.czas = $null
+            }
+            $s.IsEnabled = $false; $s.Content = '…'
             try { $wyn = & $x.a $x; $s.Content = $(if ($wyn -is [string] -and $wyn) { Tr $wyn } else { '✓' }) } catch { $s.Content = (Tr 'Błąd') }
         })
         [System.Windows.Controls.Grid]::SetColumn($bt, 2); [void]$g.Children.Add($bt)

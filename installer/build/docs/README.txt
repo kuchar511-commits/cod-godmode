@@ -1,4 +1,4 @@
-﻿COD Godmode v1.21.2 (05.12.2026)   (do wersji 1.6.7: COD_goodmode)
+﻿COD Godmode v1.21.3 (08.12.2026)   (do wersji 1.6.7: COD_goodmode)
 Nakładka i tracker trybu gry dla Call of Duty (Call of Duty HQ – MW4 / Warzone: Steam, Battle.net albo aplikacja Xbox / PC Game Pass)
 Autor: Marcin · skrypty: claude-opus-5-5
 
@@ -126,8 +126,9 @@ PIERWSZE KROKI
 4. Po grze raport otwiera się z menu Start → „Raport sesji”.
 • Pasek zadań: kliknij skrót prawym przyciskiem → „Przypnij do paska zadań” (Windows nie pozwala
   zrobić tego instalatorowi).
-• Zmieniłeś ustawienia gry celowo? Zamknij grę i ponownie uruchom „Zapisz moje ustawienia gry jako wzorzec”,
-  inaczej kontrola cofnie zmianę przy następnym starcie.
+• Zmieniłeś ustawienia gry celowo? Przy zamkniętej grze: Ustawienia → Tryb gry → „Zapisz obecne ustawienia gry jako
+  wzorzec” (albo „Zapisz jako wzorzec” w Gotowości do gry, albo menu Start „Zapisz moje ustawienia gry jako wzorzec”),
+  inaczej kontrola cofnie zmianę przy następnym starcie. Poprzedni wzorzec trafia do _kopie_zapasowe.
 
 PLIKI (w folderze instalacji)
 • 03_Skrypty_i_narzedzia – skrypty, dziennik Graj_COD.log, historia sesji, logi łącza (logi_lacza).

@@ -259,8 +259,33 @@ DOK = {
 'Skórka jest gotowa – włącz ją w Rainmeterze: ikona Rainmetera → Skórki → COD Godmode → Status → Status.ini.': 'The skin is ready – load it in Rainmeter: Rainmeter icon → Skins → COD Godmode → Status → Status.ini.',
 'Widżet działa w programie Rainmeter (rainmeter.net) – po jego instalacji wybierz tę opcję jeszcze raz.': 'The widget runs in Rainmeter (rainmeter.net) – install it, then choose this option again.',
 'Widżet COD Godmode jest na pulpicie – przeciągnij go myszą, kółkiem zmienisz rozmiar.': 'The COD Godmode widget is on your desktop – drag it with the mouse, scroll to resize.',
+# 1.21.3: wzorzec ustawień gry w programie
+'USTAWIENIA GRY – WZORZEC': 'GAME SETTINGS – TEMPLATE',
+'Graj przy każdym starcie przywraca ustawienia gry z wzorca. Zmieniłeś je w grze celowo? Zapisz je jako nowy wzorzec – poprzedni trafia do kopii zapasowych.': 'Play restores the game settings from the template at every start. Changed them in the game on purpose? Save them as the new template – the previous one goes to backups.',
+'Zapisz obecne ustawienia gry jako wzorzec': 'Save current game settings as template', 'Przywróć ustawienia z wzorca': 'Restore settings from template',
+'Na pewno? Kliknij jeszcze raz': 'Sure? Click again', 'Zapisz jako wzorzec': 'Save as template',
+'Zmieniłeś je celowo? Obecne ustawienia gry mogą zostać nowym wzorcem': 'Changed them on purpose? Your current game settings can become the new template',
+'Obecne ustawienia gry (i sterownika NVIDIA) stają się wzorcem – Graj przestanie je cofać. Poprzedni wzorzec trafia do kopii zapasowych.': 'Your current game (and NVIDIA driver) settings become the template – Play stops reverting them. The previous template goes to backups.',
+'zapisuję…': 'saving…', 'poprawiam…': 'fixing…', 'trwa…': 'in progress…', 'gra działa': 'game running',
+'Brak wzorca – Graj nie pilnuje ustawień gry': 'No template – Play does not guard the game settings',
+'Zapisano – wzorzec był już zgodny z grą': 'Saved – the template already matched the game',
+'Nie zapisano – gra działa': 'Not saved – the game is running', 'Nie zapisano – szczegóły w dzienniku ikony': 'Not saved – details in the tray icon log',
+'Nie udało się uruchomić Kontroli ustawień': 'Could not start the settings check',
+'Gra działa – zapis i przywracanie po zamknięciu gry': 'Game running – save and restore after the game closes',
+'Przywracam ustawienia gry z wzorca – lista zmian w dzienniku ikony': 'Restoring game settings from the template – list of changes in the tray icon log',
 }
 WZ = [
+ # 1.21.3: stan wzorca ustawień gry (okno Ustawień)
+ (r'^Wzorzec z ([\d.]+ [\d:]+)$', r'Template from $1'),
+ (r'^Wzorzec z ([\d.]+ [\d:]+) · zgodny z grą$', r'Template from $1 · matches the game'),
+ (r'^Wzorzec z ([\d.]+ [\d:]+) · 1 różnica z grą – Graj przywróci wzorzec przy starcie$', r'Template from $1 · 1 difference from the game – Play restores the template at start'),
+ (r'^Wzorzec z ([\d.]+ [\d:]+) · (\d+) (różnice|różnic) z grą – Graj przywróci wzorzec przy starcie$', r'Template from $1 · $2 differences from the game – Play restores the template at start'),
+ (r'^Wzorzec z ([\d.]+ [\d:]+) · sprawdzam zgodność z grą…$', r'Template from $1 · checking against the game…'),
+ (r'^Wzorzec z ([\d.]+ [\d:]+) · zapisuję…$', r'Template from $1 · saving…'),
+ (r'^Wzorzec z ([\d.]+ [\d:]+) · przywracam ustawienia gry…$', r'Template from $1 · restoring game settings…'),
+ (r'^Wzorzec z ([\d.]+ [\d:]+) · gra działa – zapis i przywracanie po zamknięciu gry$', r'Template from $1 · game running – save and restore after the game closes'),
+ (r'^Zapisano nowy wzorzec · 1 zmiana · poprzedni w kopiach zapasowych$', r'New template saved · 1 change · previous one in backups'),
+ (r'^Zapisano nowy wzorzec · (\d+) (zmiany|zmian) · poprzedni w kopiach zapasowych$', r'New template saved · $1 changes · previous one in backups'),
  # dni tygodnia + godziny (mapa godzin, raport)
  (r'^poniedziałek (.+)$', r'Monday $1'), (r'^wtorek (.+)$', r'Tuesday $1'), (r'^środa (.+)$', r'Wednesday $1'), (r'^czwartek (.+)$', r'Thursday $1'),
  (r'^piątek (.+)$', r'Friday $1'), (r'^sobota (.+)$', r'Saturday $1'), (r'^niedziela (.+)$', r'Sunday $1'),

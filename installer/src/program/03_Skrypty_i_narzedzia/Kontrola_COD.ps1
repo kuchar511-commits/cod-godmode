@@ -15,6 +15,9 @@
 # v7 (05.12.2026, COD Godmode 1.20.2): wiecej kluczy obrazu we wzorcu - HDR, glebia ostrosci (DofEnable), rozmycie broni
 #   (WeaponMotionBlur), wyostrzanie DLSS (DLSSSharpnessMP), FOV w multiplayer (profil: Fov@1) i FOV przy celowaniu (ADSFovScaling).
 #   Porownanie jak dotad tylko dla kluczy obecnych we wzorcu - starsze wzorce dzialaja bez zmian, nowe klucze po -ZapiszWzorzec.
+# v8 (08.12.2026, COD Godmode 1.21.3): -ZapiszWzorzec robi kopie poprzedniego wzorca (_kopie_zapasowe\COD_wzorzec.json.backup_
+#   rrrrMMdd_GGmmss_zapis) i zwraca liste zmienionych wartosci ("Zmiana (sekcja): klucz  stara -> nowa") - zapis z programu
+#   (Zasobnik: Ustawienia -> Tryb gry, Gotowosc do gry) zamiast recznego uruchamiania skryptu.
 param([switch]$ZapiszWzorzec, [switch]$TylkoSprawdz, [int[]]$PomijajPid = @())   # -PomijajPid: procesy gry zawieszone po awarii (Graj_COD v20)
 
 $players = Join-Path $env:LOCALAPPDATA 'Activision\Call of Duty\players'   # COD_goodmode: bez nazwy uzytkownika
@@ -191,6 +194,7 @@ function Get-Wzor([string]$klucz) {
 if (@(Get-Process -Name 'cod','sp26-cod','cod25-cod','cod24-cod' -ErrorAction SilentlyContinue | Where-Object { $PomijajPid -notcontains $_.Id }).Count) { return @('POMINIETO: gra jest uruchomiona') }
 
 if ($ZapiszWzorzec) {
+    $stary = $null; try { if (Test-Path $wzorzecPath) { $stary = [IO.File]::ReadAllText($wzorzecPath) | ConvertFrom-Json } } catch {}
     $wz = [ordered]@{}
     foreach ($p in $pliki.Keys) {
         if (-not $pliki[$p] -or -not (Test-Path $pliki[$p])) { continue }
@@ -202,10 +206,29 @@ if ($ZapiszWzorzec) {
         }
         $wz[$p] = $sekcja
     }
-    try { $stary = [IO.File]::ReadAllText($wzorzecPath) | ConvertFrom-Json; if ($stary.audio) { $wz['audio'] = $stary.audio } } catch {}   # v4: zachowaj wybor urzadzenia audio
-    try { $nvT = Get-NvidiaTeraz; if ($nvT) { $wz['nvidia'] = $nvT } elseif ($stary.nvidia) { $wz['nvidia'] = $stary.nvidia } } catch {}   # v5: obecne ustawienia sterownika NVIDIA
+    try { if ($stary -and $stary.audio) { $wz['audio'] = $stary.audio } } catch {}   # v4: zachowaj wybor urzadzenia audio
+    try { $nvT = Get-NvidiaTeraz; if ($nvT) { $wz['nvidia'] = $nvT } elseif ($stary -and $stary.nvidia) { $wz['nvidia'] = $stary.nvidia } } catch {}   # v5: obecne ustawienia sterownika NVIDIA
+    $zm = New-Object System.Collections.Generic.List[string]   # v8: co sie zmienia wzgledem poprzedniego wzorca
+    if ($stary) {
+        foreach ($p in @($wz.Keys)) {
+            if ($p -eq 'audio') { continue }
+            $sek = $wz[$p]; $ks = $(if ($sek -is [System.Collections.IDictionary]) { @($sek.Keys) } else { @($sek.PSObject.Properties | ForEach-Object { $_.Name }) })
+            foreach ($k in $ks) {
+                $nowa = [string]$(if ($sek -is [System.Collections.IDictionary]) { $sek[$k] } else { $sek.$k })
+                $bylo = $null; if ($stary.$p -and $stary.$p.PSObject.Properties[$k]) { $bylo = [string]$stary.$p.$k }
+                if ($null -eq $bylo) { $zm.Add("Nowy klucz ($p): $k = $nowa") } elseif ($bylo -ne $nowa) { $zm.Add("Zmiana ($p): $k  $bylo -> $nowa") }
+            }
+        }
+    }
+    $kop = ''
+    if (Test-Path $wzorzecPath) {   # v8: kopia poprzedniego wzorca
+        try { $kd = Join-Path $PSScriptRoot '_kopie_zapasowe'; if (-not (Test-Path $kd)) { New-Item -ItemType Directory -Force -Path $kd | Out-Null }; $kop = 'COD_wzorzec.json.backup_' + (Get-Date).ToString('yyyyMMdd_HHmmss') + '_zapis'; Copy-Item $wzorzecPath (Join-Path $kd $kop) -Force } catch { $kop = '' }
+    }
     [IO.File]::WriteAllText($wzorzecPath, ($wz | ConvertTo-Json -Depth 4), $enc)
-    return @("Wzorzec zapisany: $wzorzecPath")
+    $out = @("Wzorzec zapisany: $wzorzecPath")
+    if ($kop) { $out += "Kopia poprzedniego: $kop" }
+    if ($stary) { if ($zm.Count) { $out += @($zm) } else { $out += 'Bez zmian wartosci (wzorzec byl zgodny z gra)' } }
+    return $out
 }
 
 if (-not (Test-Path $wzorzecPath)) { return @('BRAK WZORCA - uruchom: Kontrola_COD.ps1 -ZapiszWzorzec') }

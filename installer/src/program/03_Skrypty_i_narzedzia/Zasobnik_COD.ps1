@@ -13,6 +13,12 @@
 #      panelu i powiadomień przez krótki zegar akcji) – mniej CPU w spoczynku; gra wykrywana z migawki systemu (Initialize-Migawka,
 #      bez otwierania procesów), Get-Process tylko gdy gra jest; tryb diagnostyczny (Save-BledyCiche co 5 min); porządek w kopiach
 #      zapasowych raz na uruchomienie (5 najnowszych wersji, starsze do archiwum ZIP); tryby testowe piszą do %TEMP%.
+# v20.2 (08.12.2026, 1.21.3): widżet rozjechany po aktualizacji do skórki v3 – przy przenoszeniu rozmiaru drugie -match nadpisywało
+#      $matches i skórka dostała pustą „Skala=” (błędy formuł w Rainmeterze); naprawione, skórka v4 (ta sama, poprawia też pustą Skalę).
+#      Zapis wzorca ustawień gry w programie – Ustawienia → Tryb gry → „Ustawienia gry – wzorzec” (stan wzorca,
+#      zgodność z grą, „Zapisz obecne ustawienia gry jako wzorzec” / „Przywróć ustawienia z wzorca”, oba z potwierdzeniem) i w Gotowości
+#      do gry przy różnicach: „Zapisz jako wzorzec” obok „Popraw teraz”. Zapis: Kontrola_COD.ps1 -ZapiszWzorzec w osobnym procesie
+#      (kopia poprzedniego wzorca, lista zmian w dzienniku); trwający test A/B bez wartości B w nowym wzorcu kończy się jako cofnięty.
 # v20.1 (05.12.2026, 1.21.2): skórka widżetu v3 (okno dopasowane do napisów, wyrównanie wg krawędzi ekranu); przy aktualizacji skórki
 #      (od v2) zostają rozmiar (Skala) i wybrane wyrównanie (WyrTryb). Kliknięcia w widżecie nie działały: Rainmeter pozwala
 #      !WriteKeyValue tylko w folderze skórek („Illegal path” dla %LOCALAPPDATA%) – plik akcji teraz w @Resources skórki (akcja.ini).
@@ -376,7 +382,10 @@ function Set-WidzetPliki([string]$Sk) {   # v20: skórka, ścieżki danych, czci
         try {
             $stary = [IO.File]::ReadAllText($iniCel)
             if ((Get-WersjaSkorki $stary) -ge 2 -and (Get-WersjaSkorki $src) -ge 2) {
-                foreach ($zm in 'Skala', 'WyrTryb') { if ($stary -match ('(?m)^' + $zm + '=(-?[\d.]+)') -and $src -match ('(?m)^' + $zm + '=')) { $src = $src -replace ('(?m)^' + $zm + '=-?[\d.]+'), ($zm + '=' + $matches[1]) } }
+                foreach ($zm in 'Skala', 'WyrTryb') {   # v20.2: wartość zapamiętana przed sprawdzeniem źródła (dawniej drugie -match nadpisywało $matches → pusta „Skala=” i rozjechany widżet)
+                    $mS = [regex]::Match($stary, '(?m)^' + $zm + '=[ \t]*(-?\d+(\.\d+)?)[ \t]*\r?$')
+                    if ($mS.Success -and [regex]::IsMatch($src, '(?m)^' + $zm + '=')) { $src = [regex]::Replace($src, '(?m)^' + $zm + '=[^\r\n]*', ($zm + '=' + $mS.Groups[1].Value)) }
+                }
             }
         } catch {}
     }
@@ -1005,6 +1014,7 @@ function Get-UwagiZNaprawa {
     if ($kon -and -not $kon.brakWzorca -and @($kon.roznice).Count -and -not $script:graDziala) {   # ustawienia gry różne od wzorca – Graj i tak poprawi
         $nr = @($kon.roznice).Count
         $w += @{ t = "Ustawienia gry: $nr " + (Get-Odmiana $nr 'różnica' 'różnice' 'różnic') + ' z wzorcem – Graj poprawi przy starcie'; st = 'info'; b = 'Popraw teraz'; opis = 'Przywraca ustawienia gry z wzorca (tylko przy zamkniętej grze)'; a = { Invoke-NaprawWzorzec } }
+        $w += @{ t = 'Zmieniłeś je celowo? Obecne ustawienia gry mogą zostać nowym wzorcem'; st = 'info'; b = 'Zapisz jako wzorzec'; potw = 'Na pewno?'; opis = 'Obecne ustawienia gry (i sterownika NVIDIA) stają się wzorcem – Graj przestanie je cofać. Poprzedni wzorzec trafia do kopii zapasowych.'; a = { Invoke-NaprawWzorzec -Zapisz } }   # v20.2
     }
     return $w
 }
@@ -1018,22 +1028,52 @@ function Invoke-NaprawLegion {
 function Open-PanelNvidia {
     try { Start-Process explorer.exe -ArgumentList 'shell:AppsFolder\NVIDIACorp.NVIDIAControlPanel_56jybvy8sckqj!NVIDIACorp.NVIDIAControlPanel'; LogZ 'Napraw: Panel sterowania NVIDIA otwarty'; return 'otwarte' } catch { return 'Błąd' }
 }
-$script:naprawSpr = $null; $script:naprawProc = $null
-function Invoke-NaprawWzorzec {   # Kontrola_COD.ps1 bez parametrów (sama pilnuje zamkniętej gry) – w osobnym procesie, wynik do dziennika
+$script:naprawSpr = $null; $script:naprawProc = $null; $script:naprawTyp = 'napraw'; $script:wzWynik = $null
+function Invoke-NaprawWzorzec([switch]$Zapisz) {   # Kontrola_COD.ps1 bez parametrów (sama pilnuje zamkniętej gry) – w osobnym procesie, wynik do dziennika
+    # v20.2: -Zapisz = Kontrola_COD.ps1 -ZapiszWzorzec (obecne ustawienia gry jako nowy wzorzec, kopia poprzedniego)
     if (@(Get-ProcesyGry).Count) { return 'gra działa' }
+    if ($script:naprawProc -and -not $script:naprawProc.HasExited) { return 'trwa…' }
     $k = Join-Path $PSScriptRoot 'Kontrola_COD.ps1'; if (-not (Test-Path $k)) { return 'Błąd' }
-    $out = Join-Path $godmodeLocal 'naprawa_wzorzec.txt'
+    $out = Join-Path $godmodeLocal $(if ($Zapisz) { 'zapis_wzorzec.txt' } else { 'naprawa_wzorzec.txt' })
     try {
-        $cmd = "& '" + $k.Replace("'", "''") + "' *> '" + $out.Replace("'", "''") + "'"
+        $cmd = "& '" + $k.Replace("'", "''") + "'" + $(if ($Zapisz) { ' -ZapiszWzorzec' } else { '' }) + " *> '" + $out.Replace("'", "''") + "'"
+        $script:naprawTyp = $(if ($Zapisz) { 'zapis' } else { 'napraw' }); $script:wzWynik = $null
         $script:naprawProc = Start-Process conhost.exe -ArgumentList @('--headless', 'powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', ('"' + $cmd + '"')) -WindowStyle Hidden -PassThru
-        LogZ 'Napraw: przywracam ustawienia gry z wzorca (Kontrola_COD.ps1)'
-        return 'poprawiam…'
+        LogZ $(if ($Zapisz) { 'Wzorzec: zapisuję obecne ustawienia gry jako nowy wzorzec (Kontrola_COD.ps1 -ZapiszWzorzec)' } else { 'Napraw: przywracam ustawienia gry z wzorca (Kontrola_COD.ps1)' })
+        return $(if ($Zapisz) { 'zapisuję…' } else { 'poprawiam…' })
     } catch { return 'Błąd' }
+}
+function Test-TestABPoZapisie {   # v20.2: nowy wzorzec bez wartości B trwającego testu A/B → test nie ma czego mierzyć – kończy się jako cofnięty
+    if (-not $script:statOk) { return }
+    $t = Get-TestAB; if (-not $t) { return }
+    $wz = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'COD_wzorzec.json')) | ConvertFrom-Json
+    foreach ($z in @($t.zmiany)) {
+        if ([string]$wz.ustawienia.($z.k) -ne [string]$z.b) { [void](Stop-TestAB -Cofnij); LogZ ('Test A/B: zakończony – nowy wzorzec ma ' + $z.k + ' = ' + [string]$wz.ustawienia.($z.k) + ' (test: ' + $z.b + ')'); return }
+    }
+}
+function Get-WzorzecStan {   # v20.2: data wzorca i zgodność z grą (z ostatniego sprawdzenia gotowości) – okno Ustawień
+    $p = Join-Path $PSScriptRoot 'COD_wzorzec.json'
+    if (-not (Test-Path $p)) { return 'Brak wzorca – Graj nie pilnuje ustawień gry' }
+    $mt = (Get-Item $p).LastWriteTime; $t = 'Wzorzec z ' + $mt.ToString('dd.MM.yyyy HH:mm')
+    if ($script:naprawProc) { return $t + ' · ' + $(if ($script:naprawTyp -eq 'zapis') { 'zapisuję…' } else { 'przywracam ustawienia gry…' }) }
+    if ($script:graDziala -or $script:sesja) { return $t + ' · gra działa – zapis i przywracanie po zamknięciu gry' }
+    $kon = $(if ($script:got) { $script:got.kontrola } else { $null })
+    if (-not $kon -or -not $script:got.czas -or $script:got.czas -lt $mt.AddSeconds(-2) -or $script:naprawSpr -or $script:bg) { return $t + $(if ($script:bg -or $script:naprawSpr) { ' · sprawdzam zgodność z grą…' } else { '' }) }
+    $nr = @($kon.roznice).Count
+    return $t + ' · ' + $(if ($nr) { "$nr " + (Get-Odmiana $nr 'różnica' 'różnice' 'różnic') + ' z grą – Graj przywróci wzorzec przy starcie' } else { 'zgodny z grą' })
 }
 function Receive-Naprawa {   # z odświeżania panelu: koniec Kontroli → dziennik + nowe sprawdzenie
     if ($script:naprawProc -and $script:naprawProc.HasExited) {
-        $script:naprawProc = $null
-        try { $o = @([IO.File]::ReadAllLines((Join-Path $godmodeLocal 'naprawa_wzorzec.txt')) | Where-Object { $_.Trim() }); foreach ($x in ($o | Select-Object -First 12)) { LogZ ('Napraw (wzorzec): ' + $x) } } catch {}
+        $script:naprawProc = $null; $zap = ($script:naprawTyp -eq 'zapis')
+        try {
+            $o = @([IO.File]::ReadAllLines((Join-Path $godmodeLocal $(if ($zap) { 'zapis_wzorzec.txt' } else { 'naprawa_wzorzec.txt' }))) | Where-Object { $_.Trim() })
+            foreach ($x in ($o | Select-Object -First $(if ($zap) { 60 } else { 12 }))) { LogZ ($(if ($zap) { 'Wzorzec (zapis): ' } else { 'Napraw (wzorzec): ' }) + $x) }
+            if ($zap) {   # v20.2
+                $ok = [bool]@($o | Where-Object { $_ -like 'Wzorzec zapisany*' }).Count; $nz = @($o | Where-Object { $_ -like 'Zmiana*' -or $_ -like 'Nowy klucz*' }).Count
+                $script:wzWynik = $(if (-not $ok) { 'Nie zapisano – ' + $(if (@($o | Where-Object { $_ -like 'POMINIETO*' }).Count) { 'gra działa' } else { 'szczegóły w dzienniku ikony' }) } elseif ($nz) { "Zapisano nowy wzorzec · $nz " + (Get-Odmiana $nz 'zmiana' 'zmiany' 'zmian') + ' · poprzedni w kopiach zapasowych' } else { 'Zapisano – wzorzec był już zgodny z grą' })
+                if ($ok) { try { Test-TestABPoZapisie } catch {} }
+            }
+        } catch {}
         $script:naprawSpr = Get-Date
     }
     if ($script:naprawSpr -and (Get-Date) -ge $script:naprawSpr -and -not $script:bg) { $script:naprawSpr = $null; Start-Sprawdzenie }
@@ -1278,6 +1318,13 @@ function New-UstawieniaUI {
         <StackPanel x:Name="Str_Gra" Visibility="Collapsed">
           <TextBlock Text="Tryb gry" Style="{StaticResource Tytul}"/>
           <Border Style="{StaticResource Karta}"><StackPanel>
+            <TextBlock Text="USTAWIENIA GRY – WZORZEC" Style="{StaticResource Nagl}"/>
+            <TextBlock x:Name="WzStan" Style="{StaticResource Etyk}" TextWrapping="Wrap"/>
+            <TextBlock Style="{StaticResource Opis}" Margin="0,4,0,0" Text="Graj przy każdym starcie przywraca ustawienia gry z wzorca. Zmieniłeś je w grze celowo? Zapisz je jako nowy wzorzec – poprzedni trafia do kopii zapasowych."/>
+            <TextBlock x:Name="WzWynik" Style="{StaticResource Opis}" Margin="0,4,0,0" Foreground="#FF6CCB5F" Visibility="Collapsed"/>
+            <StackPanel Orientation="Horizontal" Margin="-6,6,0,0"><Button x:Name="WzZapisz" Style="{StaticResource Link}" Content="Zapisz obecne ustawienia gry jako wzorzec"/><Button x:Name="WzPrzywroc" Style="{StaticResource Link}" Content="Przywróć ustawienia z wzorca"/></StackPanel>
+          </StackPanel></Border>
+          <Border Style="{StaticResource Karta}"><StackPanel>
             <TextBlock Text="NA CZAS GRY" Style="{StaticResource Nagl}"/>
             <CheckBox x:Name="Wentylatory" Content="Wentylatory na maksimum"/>
             <TextBlock x:Name="WentylatoryOpis" Style="{StaticResource Opis}" Text="Szybkie akcje Legion Toolkit COD-Wentylatory-MAX / -Auto. Głośno – domyślnie wyłączone."/>
@@ -1399,7 +1446,7 @@ function New-UstawieniaUI {
     $ui = [System.Windows.Markup.XamlReader]::Parse($xaml)
     $ak = if ($script:PanelAkcentSys) { $script:PanelAkcentSys } else { @{ jasny2 = '#60CDFF'; jasny1 = '#4CC2FF' } }
     $zp = $ui.FindName('Zapisz'); $zp.Background = (New-Object System.Windows.Media.BrushConverter).ConvertFrom($ak.jasny2); $zp.BorderBrush = (New-Object System.Windows.Media.BrushConverter).ConvertFrom($ak.jasny1); $zp.Foreground = [System.Windows.Media.Brushes]::Black
-    foreach ($n in 'Dodaj', 'TestPow', 'OtworzDiag', 'OtworzLog', 'OtworzLogZ', 'OtworzKopie', 'OtworzFolder', 'OtworzRaport', 'OtworzRepo', 'ZglosProblem', 'AktZainstaluj', 'AktSprawdz', 'AktCoNowego') { $b = $ui.FindName($n); if ($b) { $b.Foreground = (New-Object System.Windows.Media.BrushConverter).ConvertFrom($ak.jasny2) } }   # v5: wszystkie linki w kolorze akcentu
+    foreach ($n in 'Dodaj', 'TestPow', 'OtworzDiag', 'OtworzLog', 'OtworzLogZ', 'OtworzKopie', 'OtworzFolder', 'OtworzRaport', 'OtworzRepo', 'ZglosProblem', 'AktZainstaluj', 'AktSprawdz', 'AktCoNowego', 'WzZapisz', 'WzPrzywroc') { $b = $ui.FindName($n); if ($b) { $b.Foreground = (New-Object System.Windows.Media.BrushConverter).ConvertFrom($ak.jasny2) } }   # v5: wszystkie linki w kolorze akcentu
 
     # stan obecny
     $ui.FindName('Autostart').IsChecked = (Test-Path $startupLnk)
@@ -1526,6 +1573,24 @@ function Initialize-UstawieniaV5($ui) {
     $ui.FindName('OtworzRepo').add_Click({ Start-Process 'https://github.com/kuchar511-commits/cod-godmode' })
     $ui.FindName('ZglosProblem').add_Click({ Open-ZgloszenieProblemu })   # v13
     $ui.FindName('TestPow').add_Click({ Show-Balon 'COD Godmode – test' 'Tak wyglądają powiadomienia COD Godmode – z przyciskami i przypomnieniem.' 'info' '' 'test' })
+    Update-UstWzorzec $ui   # v20.2: wzorzec ustawień gry (Tryb gry)
+    foreach ($n in 'WzZapisz', 'WzPrzywroc') {
+        $ui.FindName($n).Tag = @{ t = [string]$ui.FindName($n).Content; czas = $null }
+        $ui.FindName($n).add_Click({ param($s, $e)
+            $d = $s.Tag
+            if (-not $d.czas -or ((Get-Date) - $d.czas).TotalSeconds -gt 4) {   # pierwsze kliknięcie pyta (4 s na potwierdzenie)
+                $d.czas = Get-Date; $s.Content = (Tr 'Na pewno? Kliknij jeszcze raz')
+                $tq = New-Object System.Windows.Threading.DispatcherTimer; $tq.Interval = [TimeSpan]::FromSeconds(4); $tq.Tag = $s
+                $tq.add_Tick({ param($t0, $e0) $t0.Stop(); try { $b0 = $t0.Tag; if ($b0.Tag.czas -and ((Get-Date) - $b0.Tag.czas).TotalSeconds -ge 3.9) { $b0.Tag.czas = $null; $b0.Content = (Tr ([string]$b0.Tag.t)) } } catch {} }); $tq.Start()
+                return
+            }
+            $d.czas = $null; $s.Content = (Tr ([string]$d.t))
+            $wyn = $(if ($s.Name -eq 'WzZapisz') { Invoke-NaprawWzorzec -Zapisz } else { Invoke-NaprawWzorzec })
+            if ($wyn -eq 'gra działa' -or $wyn -eq 'Błąd') { $script:wzWynik = $(if ($wyn -eq 'Błąd') { 'Nie udało się uruchomić Kontroli ustawień' } else { 'Gra działa – zapis i przywracanie po zamknięciu gry' }) }
+            elseif ($s.Name -eq 'WzPrzywroc') { $script:wzWynik = 'Przywracam ustawienia gry z wzorca – lista zmian w dzienniku ikony' }
+            Update-UstWzorzec $script:uiUst
+        })
+    }
     # v9: aktualizacje (O programie)
     $ui.FindName('AktAuto').IsChecked = ($u.aktualizacjeAuto -ne $false)
     $jz = [string]$u.jezyk; if ($jz -eq 'pl') { $ui.FindName('JezykPl').IsChecked = $true } elseif ($jz -eq 'en') { $ui.FindName('JezykEn').IsChecked = $true } else { $ui.FindName('JezykAuto').IsChecked = $true }   # v11
@@ -1613,6 +1678,15 @@ function Save-UstawieniaZOkna($ui) {
     LogZ ('Ustawienia: zapisane' + $(if ($zm.Count) { ' – ' + ($zm -join ', ') } else { ' (bez zmian)' }))
     return $zm
 }
+function Update-UstWzorzec($ui) {   # v20.2: stan wzorca w oknie Ustawień (co 0,7 s przy otwartym oknie)
+    if (-not $ui) { return }
+    try {
+        $ui.FindName('WzStan').Text = (Tr (Get-WzorzecStan))
+        $ww = $ui.FindName('WzWynik'); if ($script:wzWynik) { $ww.Text = (Tr ([string]$script:wzWynik)); $ww.Visibility = 'Visible' } else { $ww.Visibility = 'Collapsed' }
+        $wolne = -not ($script:naprawProc -or $script:graDziala -or $script:sesja)
+        foreach ($n in 'WzZapisz', 'WzPrzywroc') { $ui.FindName($n).IsEnabled = $wolne }
+    } catch {}
+}
 function Show-Ustawienia {
     try {
         $me = [System.Diagnostics.Process]::GetCurrentProcess(); try { $me.PriorityClass = 'Normal' } catch {}
@@ -1638,7 +1712,11 @@ function Show-Ustawienia {
         $ui.FindName('Anuluj').add_Click({ $win.Close() })
         $script:uiBlad = $null
         $ui.FindName('Zapisz').add_Click({ $zm = Save-UstawieniaZOkna $ui; $win.Close(); if ($script:uiBlad) { Show-Balon 'Ustawienia' $script:uiBlad 'warn' } elseif (@($zm).Count) { Show-Balon 'Ustawienia zapisane' ('Zmienione: ' + ($zm -join ', ') + '. Tryb gry: od następnej sesji.') 'info' } })
+        $script:wzWynik = $null
+        $script:tWzUi = New-Object System.Windows.Threading.DispatcherTimer; $script:tWzUi.Interval = [TimeSpan]::FromMilliseconds(700)   # v20.2: stan wzorca na żywo
+        $script:tWzUi.add_Tick({ try { if ($script:naprawProc -or $script:naprawSpr) { Receive-Naprawa }; [void](Receive-Sprawdzenie); Update-UstWzorzec $script:uiUst } catch {} }); $script:tWzUi.Start()
         [void]$win.ShowDialog()
+        try { if ($script:tWzUi) { $script:tWzUi.Stop(); $script:tWzUi = $null } } catch {}
         try { if ($script:tAktUi) { $script:tAktUi.Stop(); $script:tAktUi = $null } } catch {}   # v9: sprawdzenie dokończy zegar główny
         try { $me.PriorityClass = 'BelowNormal' } catch {}
         # v8.1: po zamknięciu okna zwalniamy całe drzewo Ustawień (odwołania w zmiennych skryptu trzymały je do restartu: ok. +100 MB)
@@ -1791,7 +1869,10 @@ if ($TestPanel) {
     catch { $wyn += 'panel: ' + $_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber }
     try {   # v6: podgląd uwag z przyciskami naprawy (przykładowe uwagi – bez wykonywania akcji)
         $mU = Get-PanelGotowoscModel; $przyk = @('Legion Toolkit nie jest w trybie własnym – ustaw Tryb własny', 'Windows czeka na restart po aktualizacji', 'po zmianie (sterownik NVIDIA 621.40) zrób benchmark w grze przed pierwszym meczem')
-        $mU.uwagi = @($przyk | ForEach-Object { $n = Get-NaprawaUwagi $_; @{ t = $_.Substring(0, 1).ToUpper() + $_.Substring(1); st = 'warn'; b = $n.b; a = $n.a; opis = $n.opis } }) + @(@{ t = 'Ustawienia gry: 2 różnice z wzorcem – Graj poprawi przy starcie'; st = 'info'; b = 'Popraw teraz'; a = {} })
+        $konB = $(if ($script:got) { $script:got.kontrola } else { $null }); $wierszeWz = @()   # v20.2: wiersze wzorca z prawdziwej funkcji (przykładowe 2 różnice)
+        try { if ($script:got) { $script:got.kontrola = @{ razem = 62; roznice = @('Roznica (ustawienia): ShadowQuality@0  High (wzorzec: Medium)', 'Roznica (ustawienia): MaxFpsInGame@0  237 (wzorzec: 220)'); uwagi = @(); brakWzorca = $false }; $wierszeWz = @(Get-UwagiZNaprawa | Where-Object { $_.t -like 'Ustawienia gry*' -or $_.t -like 'Zmieniłeś*' }); $script:got.kontrola = $konB } } catch { if ($script:got) { $script:got.kontrola = $konB } }
+        $wyn += 'gotowość – wiersze wzorca: ' + ((@($wierszeWz) | ForEach-Object { $_.b + $(if ($_.potw) { ' (potw.)' } else { '' }) }) -join ', ') + ' · stan wzorca: ' + (Get-WzorzecStan)
+        $mU.uwagi = @($przyk | ForEach-Object { $n = Get-NaprawaUwagi $_; @{ t = $_.Substring(0, 1).ToUpper() + $_.Substring(1); st = 'warn'; b = $n.b; a = $n.a; opis = $n.opis } }) + @(@($wierszeWz) | ForEach-Object { $x = $_.Clone(); $x.a = {}; $x })
         $mU.stan = 'warn'; $mU.stanTekst = (Get-PowodUwagi $przyk[0]) + ' +2'; $mU.hero = '3 uwagi'; $mU.heroOpis = 'napraw jednym kliknięciem'; $mU.heroOpisStan = 'warn'
         Show-CodPanel -Model $mU -Przyciski (Get-PrzyciskiGotowosci) -RenderTo (Join-Path $TestOut 'panel_gotowosc_uwagi.png'); $wyn += 'panel z uwagami: OK'
     } catch { $wyn += 'panel: ' + $_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber }
