@@ -13,6 +13,9 @@
 #      panelu i powiadomień przez krótki zegar akcji) – mniej CPU w spoczynku; gra wykrywana z migawki systemu (Initialize-Migawka,
 #      bez otwierania procesów), Get-Process tylko gdy gra jest; tryb diagnostyczny (Save-BledyCiche co 5 min); porządek w kopiach
 #      zapasowych raz na uruchomienie (5 najnowszych wersji, starsze do archiwum ZIP); tryby testowe piszą do %TEMP%.
+# v22 (08.12.2026, 1.22.1): okno Ustawień jak Ustawienia Windows 11 – każda opcja to kafelek (ikona, tytuł, opis, przełącznik / lista /
+#      przycisk po prawej), grupy z nagłówkami, przełączniki zamiast pól wyboru, wyszukiwarka nad nawigacją (tytuły, grupy, opcje → klik
+#      przenosi do strony), szersze okno, akcent systemu; Zapisz nie zamyka okna – potwierdzenie u dołu („✓ Zapisano – …”), Anuluj → Zamknij.
 # v21 (08.12.2026, 1.22.0): Ustawienia → „Ustawienia gry” – wzorzec ułożony jak menu grafiki w gry (listy dozwolonych wartości z plików
 #      gry, na żółto inna wartość w grze teraz, zapis z kopią poprzedniego); po sesji ze zmienionymi ustawieniami panel „Zmienione
 #      ustawienia gry” – Zapisz jako wzorzec / Przywróć wzorzec / Później; uwaga o shaderach jako informacja (nie „uwaga”) i tylko przy
@@ -1246,55 +1249,97 @@ function Copy-KopiaUstawien([string]$Plik) {
 function New-UstawieniaUI {
     # v5 (1.9.0): okno z nawigacją po lewej (jak Ustawienia Windows 11); nazwy kontrolek z v1 zostają (zapis programów i dźwięku bez zmian)
     $ft = 'Segoe UI Variable Text, Segoe UI'; $fd = 'Segoe UI Variable Display, Segoe UI'; $fi = 'Segoe Fluent Icons, Segoe MDL2 Assets'
+    $akc = $(if ($script:PanelAkcentSys -and $script:PanelAkcentSys.jasny2) { [string]$script:PanelAkcentSys.jasny2 } else { '#E3B341' })   # v22: akcent systemu (przełączniki, wybór, przycisk Zapisz)
     $xaml = @"
-<Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Background="#202020" Width="820">
+<Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Background="#202020" Width="1000">
   <Border.Resources>
-    <Style x:Key="Karta" TargetType="Border"><Setter Property="Background" Value="#14FFFFFF"/><Setter Property="BorderBrush" Value="#1AFFFFFF"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="6"/><Setter Property="Padding" Value="16,12"/><Setter Property="Margin" Value="0,0,0,10"/></Style>
-    <Style x:Key="Nagl" TargetType="TextBlock"><Setter Property="FontFamily" Value="$ft"/><Setter Property="FontSize" Value="11"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Foreground" Value="#A0FFFFFF"/><Setter Property="Margin" Value="0,0,0,8"/></Style>
-    <Style x:Key="Opis" TargetType="TextBlock"><Setter Property="FontFamily" Value="$ft"/><Setter Property="FontSize" Value="12"/><Setter Property="Foreground" Value="#9AFFFFFF"/><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Margin" Value="26,2,0,4"/></Style>
-    <Style x:Key="Etyk" TargetType="TextBlock"><Setter Property="FontFamily" Value="$ft"/><Setter Property="FontSize" Value="13"/><Setter Property="Foreground" Value="#FFFFFFFF"/><Setter Property="VerticalAlignment" Value="Center"/></Style>
-    <Style x:Key="Tytul" TargetType="TextBlock"><Setter Property="FontFamily" Value="$fd"/><Setter Property="FontSize" Value="22"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Foreground" Value="#FFFFFFFF"/><Setter Property="Margin" Value="0,0,0,14"/></Style>
-    <Style TargetType="CheckBox"><Setter Property="Foreground" Value="#FFFFFFFF"/><Setter Property="FontFamily" Value="$ft"/><Setter Property="FontSize" Value="13"/><Setter Property="Margin" Value="0,3,0,3"/><Setter Property="VerticalContentAlignment" Value="Center"/></Style>
-    <Style TargetType="RadioButton"><Setter Property="Foreground" Value="#FFFFFFFF"/><Setter Property="FontFamily" Value="$ft"/><Setter Property="FontSize" Value="13"/><Setter Property="Margin" Value="0,3,0,3"/><Setter Property="VerticalContentAlignment" Value="Center"/></Style>
-    <Style x:Key="Btn" TargetType="Button">
-      <Setter Property="Foreground" Value="#FFFFFFFF"/><Setter Property="FontFamily" Value="$ft"/><Setter Property="FontSize" Value="13"/><Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="Background" Value="#0FFFFFFF"/><Setter Property="BorderBrush" Value="#17FFFFFF"/><Setter Property="Padding" Value="16,6"/><Setter Property="MinWidth" Value="96"/>
-      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
-        <Border x:Name="B" CornerRadius="4" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
-        <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Opacity" Value="0.85"/></Trigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="B" Property="Opacity" Value="0.7"/></Trigger></ControlTemplate.Triggers>
+    <Style x:Key="Karta" TargetType="Border"><Setter Property="Background" Value="#10FFFFFF"/><Setter Property="BorderBrush" Value="#12FFFFFF"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="6"/><Setter Property="Padding" Value="16,12"/><Setter Property="Margin" Value="0,0,0,4"/></Style>
+    <Style x:Key="Wiersz" TargetType="Border"><Setter Property="Background" Value="#10FFFFFF"/><Setter Property="BorderBrush" Value="#12FFFFFF"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="6"/><Setter Property="Padding" Value="16,11"/><Setter Property="Margin" Value="0,0,0,4"/><Setter Property="MinHeight" Value="64"/></Style>
+    <Style x:Key="Grupa" TargetType="TextBlock"><Setter Property="FontFamily" Value="$ft"/><Setter Property="FontSize" Value="14"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Foreground" Value="#FFFFFFFF"/><Setter Property="Margin" Value="2,18,0,8"/></Style>
+    <Style x:Key="Ik" TargetType="TextBlock"><Setter Property="FontFamily" Value="$fi"/><Setter Property="FontSize" Value="18"/><Setter Property="Foreground" Value="#E6FFFFFF"/><Setter Property="Width" Value="22"/><Setter Property="TextAlignment" Value="Center"/><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Margin" Value="2,0,18,0"/></Style>
+    <Style x:Key="WTytul" TargetType="TextBlock"><Setter Property="FontFamily" Value="$ft"/><Setter Property="FontSize" Value="14"/><Setter Property="Foreground" Value="#FFFFFFFF"/><Setter Property="TextWrapping" Value="Wrap"/></Style>
+    <Style x:Key="WOpis" TargetType="TextBlock"><Setter Property="FontFamily" Value="$ft"/><Setter Property="FontSize" Value="12"/><Setter Property="Foreground" Value="#A8FFFFFF"/><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Margin" Value="0,2,0,0"/></Style>
+    <Style x:Key="Nagl" TargetType="TextBlock"><Setter Property="FontFamily" Value="$ft"/><Setter Property="FontSize" Value="14"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Foreground" Value="#FFFFFFFF"/><Setter Property="Margin" Value="2,18,0,8"/></Style>
+    <Style x:Key="Opis" TargetType="TextBlock"><Setter Property="FontFamily" Value="$ft"/><Setter Property="FontSize" Value="12"/><Setter Property="Foreground" Value="#A8FFFFFF"/><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Margin" Value="0,2,0,0"/></Style>
+    <Style x:Key="Etyk" TargetType="TextBlock"><Setter Property="FontFamily" Value="$ft"/><Setter Property="FontSize" Value="14"/><Setter Property="Foreground" Value="#FFFFFFFF"/><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="TextWrapping" Value="Wrap"/></Style>
+    <Style x:Key="Tytul" TargetType="TextBlock"><Setter Property="FontFamily" Value="$fd"/><Setter Property="FontSize" Value="28"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Foreground" Value="#FFFFFFFF"/><Setter Property="Margin" Value="2,0,0,6"/></Style>
+    <Style TargetType="CheckBox">
+      <Setter Property="Foreground" Value="#FFFFFFFF"/><Setter Property="FontFamily" Value="$ft"/><Setter Property="FontSize" Value="14"/><Setter Property="Cursor" Value="Hand"/><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Focusable" Value="False"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">
+        <Grid Background="Transparent"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+          <ContentPresenter VerticalAlignment="Center" Margin="0,0,14,0"/>
+          <Border x:Name="Tor" Grid.Column="1" Width="40" Height="20" CornerRadius="10" BorderThickness="1" BorderBrush="#C8FFFFFF" Background="#08FFFFFF" VerticalAlignment="Center">
+            <Ellipse x:Name="Kulka" Width="12" Height="12" Fill="#E6FFFFFF" HorizontalAlignment="Left" Margin="4,0,0,0"/></Border>
+        </Grid>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsChecked" Value="True"><Setter TargetName="Tor" Property="Background" Value="$akc"/><Setter TargetName="Tor" Property="BorderBrush" Value="$akc"/><Setter TargetName="Kulka" Property="Fill" Value="#FF000000"/><Setter TargetName="Kulka" Property="HorizontalAlignment" Value="Right"/><Setter TargetName="Kulka" Property="Margin" Value="0,0,4,0"/></Trigger>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Kulka" Property="Width" Value="14"/><Setter TargetName="Kulka" Property="Height" Value="14"/></Trigger>
+          <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger>
+        </ControlTemplate.Triggers>
       </ControlTemplate></Setter.Value></Setter>
     </Style>
-    <Style x:Key="Link" TargetType="Button" BasedOn="{StaticResource Btn}"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderBrush" Value="Transparent"/><Setter Property="Padding" Value="6,2"/><Setter Property="MinWidth" Value="0"/><Setter Property="FontSize" Value="12"/></Style>
-    <Style x:Key="Krok" TargetType="Button" BasedOn="{StaticResource Btn}"><Setter Property="Padding" Value="0"/><Setter Property="MinWidth" Value="30"/><Setter Property="Width" Value="30"/><Setter Property="Height" Value="28"/><Setter Property="FontSize" Value="15"/></Style>
+    <Style TargetType="RadioButton">
+      <Setter Property="Foreground" Value="#FFFFFFFF"/><Setter Property="FontFamily" Value="$ft"/><Setter Property="FontSize" Value="14"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Margin" Value="0,5,0,5"/><Setter Property="Focusable" Value="False"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
+        <StackPanel Orientation="Horizontal" Background="Transparent">
+          <Grid Width="20" Height="20" VerticalAlignment="Center"><Ellipse x:Name="Zew" Stroke="#C8FFFFFF" StrokeThickness="1" Fill="#08FFFFFF"/><Ellipse x:Name="Wew" Width="8" Height="8" Fill="#FF000000" Visibility="Collapsed"/></Grid>
+          <ContentPresenter VerticalAlignment="Center" Margin="12,0,0,0"/>
+        </StackPanel>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsChecked" Value="True"><Setter TargetName="Zew" Property="Fill" Value="$akc"/><Setter TargetName="Zew" Property="Stroke" Value="$akc"/><Setter TargetName="Wew" Property="Visibility" Value="Visible"/></Trigger>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Zew" Property="StrokeThickness" Value="1.6"/></Trigger>
+          <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style x:Key="Btn" TargetType="Button">
+      <Setter Property="Foreground" Value="#FFFFFFFF"/><Setter Property="FontFamily" Value="$ft"/><Setter Property="FontSize" Value="13"/><Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Background" Value="#14FFFFFF"/><Setter Property="BorderBrush" Value="#1AFFFFFF"/><Setter Property="Padding" Value="14,5"/><Setter Property="MinWidth" Value="96"/><Setter Property="MinHeight" Value="32"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+        <Border x:Name="B" CornerRadius="4" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/></Border>
+        <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Opacity" Value="0.85"/></Trigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="B" Property="Opacity" Value="0.7"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter TargetName="B" Property="Opacity" Value="0.4"/></Trigger></ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+    </Style>
+    <Style x:Key="BtnAkcent" TargetType="Button" BasedOn="{StaticResource Btn}"><Setter Property="Background" Value="$akc"/><Setter Property="BorderBrush" Value="$akc"/><Setter Property="Foreground" Value="#FF000000"/></Style>
+    <Style x:Key="Link" TargetType="Button" BasedOn="{StaticResource Btn}"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderBrush" Value="Transparent"/><Setter Property="Padding" Value="6,2"/><Setter Property="MinWidth" Value="0"/><Setter Property="MinHeight" Value="0"/><Setter Property="FontSize" Value="13"/></Style>
+    <Style x:Key="Krok" TargetType="Button" BasedOn="{StaticResource Btn}"><Setter Property="Padding" Value="0"/><Setter Property="MinWidth" Value="32"/><Setter Property="Width" Value="32"/><Setter Property="Height" Value="30"/><Setter Property="MinHeight" Value="0"/><Setter Property="FontSize" Value="15"/></Style>
     <Style x:Key="Lista" TargetType="ComboBox">
-      <Setter Property="Foreground" Value="#FFFFFFFF"/><Setter Property="FontFamily" Value="$ft"/><Setter Property="FontSize" Value="12.5"/><Setter Property="Width" Value="200"/><Setter Property="Height" Value="28"/><Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Foreground" Value="#FFFFFFFF"/><Setter Property="FontFamily" Value="$ft"/><Setter Property="FontSize" Value="13"/><Setter Property="Width" Value="220"/><Setter Property="Height" Value="32"/><Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBox">
         <Grid>
           <ToggleButton Focusable="False" ClickMode="Press" IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
             <ToggleButton.Template><ControlTemplate TargetType="ToggleButton">
-              <Border x:Name="B" CornerRadius="4" Background="#0FFFFFFF" BorderBrush="#24FFFFFF" BorderThickness="1"><TextBlock Text="&#xE70D;" FontFamily="$fi" FontSize="10" Foreground="#C0FFFFFF" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0"/></Border>
-              <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="#1CFFFFFF"/></Trigger></ControlTemplate.Triggers>
+              <Border x:Name="B" CornerRadius="4" Background="#14FFFFFF" BorderBrush="#1AFFFFFF" BorderThickness="1"><TextBlock Text="&#xE70D;" FontFamily="$fi" FontSize="10" Foreground="#C0FFFFFF" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,12,0"/></Border>
+              <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="#1EFFFFFF"/></Trigger></ControlTemplate.Triggers>
             </ControlTemplate></ToggleButton.Template>
           </ToggleButton>
-          <ContentPresenter IsHitTestVisible="False" Content="{TemplateBinding SelectionBoxItem}" Margin="10,0,28,0" VerticalAlignment="Center" HorizontalAlignment="Left"/>
+          <ContentPresenter IsHitTestVisible="False" Content="{TemplateBinding SelectionBoxItem}" Margin="11,0,30,0" VerticalAlignment="Center" HorizontalAlignment="Left"/>
           <Popup IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" AllowsTransparency="True" Focusable="False" PopupAnimation="Fade">
-            <Border Background="#FF2C2C2C" BorderBrush="#33FFFFFF" BorderThickness="1" CornerRadius="4" MinWidth="{TemplateBinding ActualWidth}" MaxHeight="320" Margin="0,2,0,0"><ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel IsItemsHost="True" Margin="3"/></ScrollViewer></Border>
+            <Border Background="#FF2C2C2C" BorderBrush="#33FFFFFF" BorderThickness="1" CornerRadius="6" MinWidth="{TemplateBinding ActualWidth}" MaxHeight="340" Margin="0,2,0,0"><ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel IsItemsHost="True" Margin="4"/></ScrollViewer></Border>
           </Popup>
         </Grid>
       </ControlTemplate></Setter.Value></Setter>
     </Style>
     <Style TargetType="ComboBoxItem">
-      <Setter Property="Foreground" Value="#FFFFFFFF"/><Setter Property="FontFamily" Value="$ft"/><Setter Property="FontSize" Value="12.5"/><Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Foreground" Value="#FFFFFFFF"/><Setter Property="FontFamily" Value="$ft"/><Setter Property="FontSize" Value="13"/><Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBoxItem">
-        <Border x:Name="B" CornerRadius="3" Background="Transparent" Padding="9,5"><ContentPresenter/></Border>
-        <ControlTemplate.Triggers><Trigger Property="IsHighlighted" Value="True"><Setter TargetName="B" Property="Background" Value="#24FFFFFF"/></Trigger><Trigger Property="IsSelected" Value="True"><Setter TargetName="B" Property="Background" Value="#38E3B341"/></Trigger></ControlTemplate.Triggers>
+        <Grid><Border x:Name="B" CornerRadius="4" Background="Transparent" Padding="12,6"><ContentPresenter/></Border><Border x:Name="P" Width="3" Height="16" CornerRadius="1.5" HorizontalAlignment="Left" Background="$akc" Visibility="Collapsed"/></Grid>
+        <ControlTemplate.Triggers><Trigger Property="IsHighlighted" Value="True"><Setter TargetName="B" Property="Background" Value="#1EFFFFFF"/></Trigger><Trigger Property="IsSelected" Value="True"><Setter TargetName="B" Property="Background" Value="#14FFFFFF"/><Setter TargetName="P" Property="Visibility" Value="Visible"/></Trigger></ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style x:Key="SzukajPole" TargetType="TextBox">
+      <Setter Property="Foreground" Value="#FFFFFFFF"/><Setter Property="CaretBrush" Value="#FFFFFFFF"/><Setter Property="FontFamily" Value="$ft"/><Setter Property="FontSize" Value="13"/><Setter Property="Height" Value="34"/><Setter Property="Padding" Value="34,0,10,0"/><Setter Property="VerticalContentAlignment" Value="Center"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TextBox">
+        <Border x:Name="B" CornerRadius="4" Background="#14FFFFFF" BorderBrush="#1AFFFFFF" BorderThickness="1,1,1,1"><ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" VerticalAlignment="Center"/></Border>
+        <ControlTemplate.Triggers><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="B" Property="BorderBrush" Value="$akc"/><Setter TargetName="B" Property="Background" Value="#1C1C1C"/></Trigger></ControlTemplate.Triggers>
       </ControlTemplate></Setter.Value></Setter>
     </Style>
     <Style x:Key="NavItem" TargetType="ListBoxItem">
-      <Setter Property="Foreground" Value="#FFFFFFFF"/><Setter Property="FontFamily" Value="$ft"/><Setter Property="FontSize" Value="13.5"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Margin" Value="0,1"/>
+      <Setter Property="Foreground" Value="#FFFFFFFF"/><Setter Property="FontFamily" Value="$ft"/><Setter Property="FontSize" Value="14"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Margin" Value="0,1"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
-        <Grid><Border x:Name="Bg" CornerRadius="5" Background="Transparent" Padding="12,8"><ContentPresenter/></Border>
-          <Border x:Name="Pas" Width="3" Height="16" CornerRadius="1.5" HorizontalAlignment="Left" Background="#E3B341" Visibility="Collapsed"/></Grid>
+        <Grid><Border x:Name="Bg" CornerRadius="5" Background="Transparent" Padding="12,9"><ContentPresenter/></Border>
+          <Border x:Name="Pas" Width="3" Height="16" CornerRadius="1.5" HorizontalAlignment="Left" Background="$akc" Visibility="Collapsed"/></Grid>
         <ControlTemplate.Triggers>
           <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bg" Property="Background" Value="#14FFFFFF"/></Trigger>
           <Trigger Property="IsSelected" Value="True"><Setter TargetName="Bg" Property="Background" Value="#1FFFFFFF"/><Setter TargetName="Pas" Property="Visibility" Value="Visible"/></Trigger>
@@ -1303,229 +1348,280 @@ function New-UstawieniaUI {
     </Style>
   </Border.Resources>
   <Grid>
-    <Grid.ColumnDefinitions><ColumnDefinition Width="210"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="560"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-    <StackPanel Grid.ColumnSpan="2" Orientation="Horizontal" Margin="22,18,22,10">
-      <Image x:Name="LogoU" Width="34" Height="34" Margin="0,0,12,0"/>
-      <StackPanel><TextBlock Text="Ustawienia" FontFamily="$fd" FontSize="24" FontWeight="SemiBold" Foreground="#FFFFFFFF"/>
-        <TextBlock x:Name="Podtytul" Text="COD Godmode" FontFamily="$ft" FontSize="13" Foreground="#C5FFFFFF"/></StackPanel>
+    <Grid.ColumnDefinitions><ColumnDefinition Width="270"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="640"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+    <StackPanel Grid.ColumnSpan="2" Orientation="Horizontal" Margin="22,16,22,12">
+      <Image x:Name="LogoU" Width="30" Height="30" Margin="0,0,12,0"/>
+      <StackPanel VerticalAlignment="Center"><TextBlock Text="Ustawienia" FontFamily="$fd" FontSize="15" FontWeight="SemiBold" Foreground="#FFFFFFFF"/>
+        <TextBlock x:Name="Podtytul" Text="COD Godmode" FontFamily="$ft" FontSize="12" Foreground="#A8FFFFFF"/></StackPanel>
     </StackPanel>
-    <ListBox x:Name="Nav" Grid.Row="1" Background="Transparent" BorderThickness="0" Margin="14,4,8,0" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-      <ListBoxItem Style="{StaticResource NavItem}" Tag="Ogolne" IsSelected="True"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="$fi" Text="&#xE713;" Margin="0,2,12,0"/><TextBlock Text="Ogólne"/></StackPanel></ListBoxItem>
-      <ListBoxItem Style="{StaticResource NavItem}" Tag="Gra"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="$fi" Text="&#xE7FC;" Margin="0,2,12,0"/><TextBlock Text="Tryb gry"/></StackPanel></ListBoxItem>
-      <ListBoxItem Style="{StaticResource NavItem}" Tag="Wzorzec"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="$fi" Text="&#xE790;" Margin="0,2,12,0"/><TextBlock Text="Ustawienia gry"/></StackPanel></ListBoxItem>
-      <ListBoxItem Style="{StaticResource NavItem}" Tag="System"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="$fi" Text="&#xE7F8;" Margin="0,2,12,0"/><TextBlock Text="System"/></StackPanel></ListBoxItem>
-      <ListBoxItem Style="{StaticResource NavItem}" Tag="Pow"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="$fi" Text="&#xEA8F;" Margin="0,2,12,0"/><TextBlock Text="Powiadomienia"/></StackPanel></ListBoxItem>
-      <ListBoxItem Style="{StaticResource NavItem}" Tag="Prog"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="$fi" Text="&#xE71D;" Margin="0,2,12,0"/><TextBlock Text="Programy w tle"/></StackPanel></ListBoxItem>
-      <ListBoxItem Style="{StaticResource NavItem}" Tag="Dzwiek"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="$fi" Text="&#xE767;" Margin="0,2,12,0"/><TextBlock Text="Dźwięk"/></StackPanel></ListBoxItem>
-      <ListBoxItem Style="{StaticResource NavItem}" Tag="Diag"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="$fi" Text="&#xE9D9;" Margin="0,2,12,0"/><TextBlock Text="Diagnostyka i kopie"/></StackPanel></ListBoxItem>
-      <ListBoxItem Style="{StaticResource NavItem}" Tag="Dodatki"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="$fi" Text="&#xEA86;" Margin="0,2,12,0"/><TextBlock Text="Dodatki"/></StackPanel></ListBoxItem>
-      <ListBoxItem Style="{StaticResource NavItem}" Tag="Info"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="$fi" Text="&#xE946;" Margin="0,2,12,0"/><TextBlock Text="O programie"/></StackPanel></ListBoxItem>
-    </ListBox>
-    <ScrollViewer Grid.Row="1" Grid.Column="1" VerticalScrollBarVisibility="Auto" Margin="8,4,18,0">
-      <Grid Margin="0,0,8,8">
+    <DockPanel Grid.Row="1" Margin="14,0,8,0">
+      <Grid DockPanel.Dock="Top" Margin="0,2,6,12">
+        <TextBox x:Name="Szukaj" Style="{StaticResource SzukajPole}"/>
+        <TextBlock FontFamily="$fi" Text="&#xE721;" FontSize="14" Foreground="#C0FFFFFF" VerticalAlignment="Center" Margin="12,0,0,0" IsHitTestVisible="False"/>
+        <TextBlock x:Name="SzukajPodp" Text="Znajdź ustawienie" FontFamily="$ft" FontSize="13" Foreground="#80FFFFFF" VerticalAlignment="Center" Margin="35,0,0,0" IsHitTestVisible="False"/>
+      </Grid>
+      <ListBox x:Name="Nav" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+        <ListBoxItem Style="{StaticResource NavItem}" Tag="Ogolne" IsSelected="True"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="$fi" Text="&#xE713;" Margin="0,2,14,0"/><TextBlock Text="Ogólne"/></StackPanel></ListBoxItem>
+        <ListBoxItem Style="{StaticResource NavItem}" Tag="Gra"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="$fi" Text="&#xE7FC;" Margin="0,2,14,0"/><TextBlock Text="Tryb gry"/></StackPanel></ListBoxItem>
+        <ListBoxItem Style="{StaticResource NavItem}" Tag="Wzorzec"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="$fi" Text="&#xE790;" Margin="0,2,14,0"/><TextBlock Text="Ustawienia gry"/></StackPanel></ListBoxItem>
+        <ListBoxItem Style="{StaticResource NavItem}" Tag="System"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="$fi" Text="&#xE7F8;" Margin="0,2,14,0"/><TextBlock Text="System"/></StackPanel></ListBoxItem>
+        <ListBoxItem Style="{StaticResource NavItem}" Tag="Pow"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="$fi" Text="&#xEA8F;" Margin="0,2,14,0"/><TextBlock Text="Powiadomienia"/></StackPanel></ListBoxItem>
+        <ListBoxItem Style="{StaticResource NavItem}" Tag="Prog"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="$fi" Text="&#xE71D;" Margin="0,2,14,0"/><TextBlock Text="Programy w tle"/></StackPanel></ListBoxItem>
+        <ListBoxItem Style="{StaticResource NavItem}" Tag="Dzwiek"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="$fi" Text="&#xE767;" Margin="0,2,14,0"/><TextBlock Text="Dźwięk"/></StackPanel></ListBoxItem>
+        <ListBoxItem Style="{StaticResource NavItem}" Tag="Diag"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="$fi" Text="&#xE9D9;" Margin="0,2,14,0"/><TextBlock Text="Diagnostyka i kopie"/></StackPanel></ListBoxItem>
+        <ListBoxItem Style="{StaticResource NavItem}" Tag="Dodatki"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="$fi" Text="&#xEA86;" Margin="0,2,14,0"/><TextBlock Text="Dodatki"/></StackPanel></ListBoxItem>
+        <ListBoxItem Style="{StaticResource NavItem}" Tag="Info"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="$fi" Text="&#xE946;" Margin="0,2,14,0"/><TextBlock Text="O programie"/></StackPanel></ListBoxItem>
+      </ListBox>
+    </DockPanel>
+    <ScrollViewer x:Name="Tresc" Grid.Row="1" Grid.Column="1" VerticalScrollBarVisibility="Auto" Margin="8,0,14,0">
+      <Grid Margin="0,0,12,12">
         <StackPanel x:Name="Str_Ogolne">
           <TextBlock Text="Ogólne" Style="{StaticResource Tytul}"/>
-          <Border Style="{StaticResource Karta}"><StackPanel>
-            <TextBlock Text="START Z WINDOWS" Style="{StaticResource Nagl}"/>
-            <CheckBox x:Name="Autostart" Content="Ikona COD Godmode przy zegarze od startu Windows"/>
-            <TextBlock Style="{StaticResource Opis}" Text="Gotowość do gry, przycisk Graj i tryb gry także wtedy, gdy uruchomisz grę sam – ze Steama, z Battle.net albo z aplikacji Xbox."/>
-            <CheckBox x:Name="StartNatychmiast" Content="Start od razu po zalogowaniu (Harmonogram zadań Windows)"/>
-            <TextBlock Style="{StaticResource Opis}" Text="Bez czekania na programy z Autostartu – ikona pojawia się kilka sekund po zalogowaniu. Zadanie tylko dla Twojego konta, bez uprawnień administratora."/>
-          </StackPanel></Border>
-          <Border Style="{StaticResource Karta}"><StackPanel>
-            <TextBlock Text="PLATFORMA GRY" Style="{StaticResource Nagl}"/>
-            <RadioButton x:Name="PlatAuto" GroupName="plat" Content="Automatycznie – tam, gdzie gra jest zainstalowana"/>
-            <RadioButton x:Name="PlatSteam" GroupName="plat" Content="Steam"/>
-            <RadioButton x:Name="PlatBnet" GroupName="plat" Content="Battle.net"/>
-            <RadioButton x:Name="PlatXbox" GroupName="plat" Content="Aplikacja Xbox (PC Game Pass)"/>
-            <TextBlock x:Name="PlatOpis" Style="{StaticResource Opis}" Text=""/>
-          </StackPanel></Border>
-          <Border Style="{StaticResource Karta}"><StackPanel>
-            <TextBlock Text="TŁO PANELI" Style="{StaticResource Nagl}"/>
-            <RadioButton x:Name="TloDelikatne" GroupName="tlo" Content="Mrożona szyba – rozmyta tapeta (zalecane)"/>
-            <RadioButton x:Name="TloMocne" GroupName="tlo" Content="Mocniej oszronione" Visibility="Collapsed"/>
-            <RadioButton x:Name="TloPrzejrzyste" GroupName="tlo" Content="Przejrzyste – bez rozmycia"/>
-            <RadioButton x:Name="TloAkryl" GroupName="tlo" Content="Akryl systemowy – jak menu Windows"/>
-            <Grid Margin="0,8,0,0"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-              <TextBlock Text="Przezroczystość szyby (więcej = więcej tapety, zawsze rozmytej)" Style="{StaticResource Etyk}"/><StackPanel x:Name="Kr_PanelPrzezr" Grid.Column="1" Orientation="Horizontal"/></Grid>
-            <TextBlock Style="{StaticResource Opis}" Margin="0,4,0,0" Text="Dotyczy paneli, podglądu po najechaniu i tego okna. Przy bardzo jasnej tapecie zmniejsz przezroczystość."/>
-          </StackPanel></Border>
-          <Border Style="{StaticResource Karta}"><StackPanel>
-            <TextBlock Text="JĘZYK · LANGUAGE" Style="{StaticResource Nagl}"/>
-            <RadioButton x:Name="JezykAuto" GroupName="jezyk" Content="Automatycznie – jak w instalatorze albo w Windows"/>
-            <RadioButton x:Name="JezykPl" GroupName="jezyk" Content="Polski"/>
-            <RadioButton x:Name="JezykEn" GroupName="jezyk" Content="English"/>
-            <TextBlock Style="{StaticResource Opis}" Text="Panele, nakładka, powiadomienia, menu i raport. Dziennik sesji zostaje po polsku. Okno Ustawień zmieni język przy następnym otwarciu."/>
-          </StackPanel></Border>
+          <TextBlock Text="Start" Style="{StaticResource Grupa}"/>
+          <Border Style="{StaticResource Wiersz}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <TextBlock Style="{StaticResource Ik}" Text="&#xE7E8;"/>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Style="{StaticResource WTytul}" Text="Ikona COD Godmode przy zegarze od startu Windows"/><TextBlock Style="{StaticResource WOpis}" Text="Gotowość do gry, przycisk Graj i tryb gry także wtedy, gdy uruchomisz grę sam – ze Steama, z Battle.net albo z aplikacji Xbox."/></StackPanel>
+            <CheckBox x:Name="Autostart" Grid.Column="2" Margin="16,0,0,0"/></Grid></Border>
+          <Border Style="{StaticResource Wiersz}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <TextBlock Style="{StaticResource Ik}" Text="&#xE823;"/>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Style="{StaticResource WTytul}" Text="Start od razu po zalogowaniu (Harmonogram zadań Windows)"/><TextBlock Style="{StaticResource WOpis}" Text="Bez czekania na programy z Autostartu – ikona pojawia się kilka sekund po zalogowaniu. Zadanie tylko dla Twojego konta, bez uprawnień administratora."/></StackPanel>
+            <CheckBox x:Name="StartNatychmiast" Grid.Column="2" Margin="16,0,0,0"/></Grid></Border>
+          <TextBlock Text="Gra" Style="{StaticResource Grupa}"/>
+          <Border Style="{StaticResource Wiersz}"><StackPanel><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+            <TextBlock Style="{StaticResource Ik}" Text="&#xE7FC;"/>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Style="{StaticResource WTytul}" Text="Platforma gry"/><TextBlock x:Name="PlatOpis" Style="{StaticResource WOpis}" Text=""/></StackPanel></Grid>
+            <StackPanel Margin="42,10,0,0">
+              <RadioButton x:Name="PlatAuto" GroupName="plat" Content="Automatycznie – tam, gdzie gra jest zainstalowana"/>
+              <RadioButton x:Name="PlatSteam" GroupName="plat" Content="Steam"/>
+              <RadioButton x:Name="PlatBnet" GroupName="plat" Content="Battle.net"/>
+              <RadioButton x:Name="PlatXbox" GroupName="plat" Content="Aplikacja Xbox (PC Game Pass)"/></StackPanel></StackPanel></Border>
+          <TextBlock Text="Wygląd" Style="{StaticResource Grupa}"/>
+          <Border Style="{StaticResource Wiersz}"><StackPanel><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+            <TextBlock Style="{StaticResource Ik}" Text="&#xE771;"/>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Style="{StaticResource WTytul}" Text="Tło paneli"/><TextBlock Style="{StaticResource WOpis}" Text="Dotyczy paneli, podglądu po najechaniu i tego okna."/></StackPanel></Grid>
+            <StackPanel Margin="42,10,0,0">
+              <RadioButton x:Name="TloDelikatne" GroupName="tlo" Content="Mrożona szyba – rozmyta tapeta (zalecane)"/>
+              <RadioButton x:Name="TloMocne" GroupName="tlo" Content="Mocniej oszronione" Visibility="Collapsed"/>
+              <RadioButton x:Name="TloPrzejrzyste" GroupName="tlo" Content="Przejrzyste – bez rozmycia"/>
+              <RadioButton x:Name="TloAkryl" GroupName="tlo" Content="Akryl systemowy – jak menu Windows"/></StackPanel></StackPanel></Border>
+          <Border Style="{StaticResource Wiersz}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <TextBlock Style="{StaticResource Ik}" Text="&#xE790;"/>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Style="{StaticResource WTytul}" Text="Przezroczystość szyby"/><TextBlock Style="{StaticResource WOpis}" Text="Więcej = więcej tapety (zawsze rozmytej). Przy bardzo jasnej tapecie zmniejsz."/></StackPanel>
+            <StackPanel x:Name="Kr_PanelPrzezr" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0"/></Grid></Border>
+          <Border Style="{StaticResource Wiersz}"><StackPanel><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+            <TextBlock Style="{StaticResource Ik}" Text="&#xE774;"/>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Style="{StaticResource WTytul}" Text="Język · Language"/><TextBlock Style="{StaticResource WOpis}" Text="Panele, nakładka, powiadomienia, menu i raport. Dziennik sesji zostaje po polsku. Okno Ustawień zmieni język przy następnym otwarciu."/></StackPanel></Grid>
+            <StackPanel Margin="42,10,0,0">
+              <RadioButton x:Name="JezykAuto" GroupName="jezyk" Content="Automatycznie – jak w instalatorze albo w Windows"/>
+              <RadioButton x:Name="JezykPl" GroupName="jezyk" Content="Polski"/>
+              <RadioButton x:Name="JezykEn" GroupName="jezyk" Content="English"/></StackPanel></StackPanel></Border>
         </StackPanel>
         <StackPanel x:Name="Str_Gra" Visibility="Collapsed">
           <TextBlock Text="Tryb gry" Style="{StaticResource Tytul}"/>
-          <Border Style="{StaticResource Karta}"><StackPanel>
-            <TextBlock Text="NA CZAS GRY" Style="{StaticResource Nagl}"/>
-            <CheckBox x:Name="Wentylatory" Content="Wentylatory na maksimum"/>
-            <TextBlock x:Name="WentylatoryOpis" Style="{StaticResource Opis}" Text="Szybkie akcje Legion Toolkit COD-Wentylatory-MAX / -Auto. Głośno – domyślnie wyłączone."/>
-          </StackPanel></Border>
-          <Border Style="{StaticResource Karta}"><StackPanel>
-            <TextBlock Text="PO SESJI" Style="{StaticResource Nagl}"/>
-            <CheckBox x:Name="RaportAuto" Content="Otwieraj raport sesji w przeglądarce od razu po grze"/>
-            <Grid Margin="0,8,0,0"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-              <TextBlock Text="Panel końcowy widoczny przez" Style="{StaticResource Etyk}"/><StackPanel x:Name="Kr_PanelKoniecSek" Grid.Column="1" Orientation="Horizontal"/></Grid>
-          </StackPanel></Border>
-          <Border Style="{StaticResource Karta}"><StackPanel>
-            <TextBlock Text="PROGI UWAG (IKONA I PODGLĄD)" Style="{StaticResource Nagl}"/>
-            <Grid Margin="0,2,0,6"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-              <TextBlock Text="Ping – żółta ikona od" Style="{StaticResource Etyk}"/><StackPanel x:Name="Kr_ProgPing" Grid.Column="1" Orientation="Horizontal"/></Grid>
-            <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-              <TextBlock Text="Temperatura karty – żółta ikona od" Style="{StaticResource Etyk}"/><StackPanel x:Name="Kr_ProgTemp" Grid.Column="1" Orientation="Horizontal"/></Grid>
-          </StackPanel></Border>
+          <TextBlock Text="Na czas gry" Style="{StaticResource Grupa}"/>
+          <Border Style="{StaticResource Wiersz}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <TextBlock Style="{StaticResource Ik}" Text="&#xE9CA;"/>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Style="{StaticResource WTytul}" Text="Wentylatory na maksimum"/><TextBlock x:Name="WentylatoryOpis" Style="{StaticResource WOpis}" Text="Szybkie akcje Legion Toolkit COD-Wentylatory-MAX / -Auto. Głośno – domyślnie wyłączone."/></StackPanel>
+            <CheckBox x:Name="Wentylatory" Grid.Column="2" Margin="16,0,0,0"/></Grid></Border>
+          <TextBlock Text="Po sesji" Style="{StaticResource Grupa}"/>
+          <Border Style="{StaticResource Wiersz}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <TextBlock Style="{StaticResource Ik}" Text="&#xE8A5;"/>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Style="{StaticResource WTytul}" Text="Otwieraj raport sesji w przeglądarce od razu po grze"/></StackPanel>
+            <CheckBox x:Name="RaportAuto" Grid.Column="2" Margin="16,0,0,0"/></Grid></Border>
+          <Border Style="{StaticResource Wiersz}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <TextBlock Style="{StaticResource Ik}" Text="&#xE7F4;"/>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Style="{StaticResource WTytul}" Text="Panel końcowy widoczny przez"/></StackPanel>
+            <StackPanel x:Name="Kr_PanelKoniecSek" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0"/></Grid></Border>
+          <TextBlock Text="Progi uwag (ikona i podgląd)" Style="{StaticResource Grupa}"/>
+          <Border Style="{StaticResource Wiersz}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <TextBlock Style="{StaticResource Ik}" Text="&#xE839;"/>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Style="{StaticResource WTytul}" Text="Ping – żółta ikona od"/></StackPanel>
+            <StackPanel x:Name="Kr_ProgPing" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0"/></Grid></Border>
+          <Border Style="{StaticResource Wiersz}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <TextBlock Style="{StaticResource Ik}" Text="&#xE7BA;"/>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Style="{StaticResource WTytul}" Text="Temperatura karty – żółta ikona od"/></StackPanel>
+            <StackPanel x:Name="Kr_ProgTemp" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0"/></Grid></Border>
         </StackPanel>
         <StackPanel x:Name="Str_Wzorzec" Visibility="Collapsed">
           <TextBlock Text="Ustawienia gry" Style="{StaticResource Tytul}"/>
-          <Border Style="{StaticResource Karta}"><StackPanel>
-            <TextBlock Text="WZORZEC" Style="{StaticResource Nagl}"/>
-            <TextBlock x:Name="WzStan" Style="{StaticResource Etyk}" TextWrapping="Wrap"/>
-            <TextBlock Style="{StaticResource Opis}" Margin="0,4,0,0" Text="Graj przy każdym starcie przywraca ustawienia gry z wzorca. Zmieniłeś je w grze celowo? Zapisz je jako nowy wzorzec – poprzedni trafia do kopii zapasowych. Po grze, gdy coś zmienisz, COD Godmode sam zapyta: zapisać czy przywrócić."/>
-            <TextBlock x:Name="WzWynik" Style="{StaticResource Opis}" Margin="0,4,0,0" Foreground="#FF6CCB5F" Visibility="Collapsed"/>
-            <StackPanel Orientation="Horizontal" Margin="-6,6,0,0"><Button x:Name="WzZapisz" Style="{StaticResource Link}" Content="Zapisz obecne ustawienia gry jako wzorzec"/><Button x:Name="WzPrzywroc" Style="{StaticResource Link}" Content="Przywróć ustawienia z wzorca"/></StackPanel>
-          </StackPanel></Border>
-          <TextBlock Style="{StaticResource Opis}" Margin="2,0,0,10" Text="Wartości wzorca ułożone jak w menu grafiki gry. Zmiana na liście trafia do wzorca po kliknięciu Zapisz u dołu okna – gra dostanie ją przy następnym Graj (albo od razu: Przywróć ustawienia z wzorca, przy zamkniętej grze). Na żółto: inna wartość w grze teraz."/>
+          <TextBlock Text="Wzorzec" Style="{StaticResource Grupa}"/>
+          <Border Style="{StaticResource Wiersz}"><StackPanel><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+            <TextBlock Style="{StaticResource Ik}" Text="&#xE81C;"/>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock x:Name="WzStan" Style="{StaticResource WTytul}"/><TextBlock Style="{StaticResource WOpis}" Text="Graj przy każdym starcie przywraca ustawienia gry z wzorca. Zmieniłeś je w grze celowo? Zapisz je jako nowy wzorzec – poprzedni trafia do kopii zapasowych. Po grze, gdy coś zmienisz, COD Godmode sam zapyta: zapisać czy przywrócić."/>
+              <TextBlock x:Name="WzWynik" Style="{StaticResource WOpis}" Margin="0,6,0,0" Foreground="#FF6CCB5F" Visibility="Collapsed"/></StackPanel></Grid>
+            <StackPanel Orientation="Horizontal" Margin="42,12,0,0"><Button x:Name="WzZapisz" Style="{StaticResource Btn}" Content="Zapisz obecne ustawienia gry jako wzorzec" Margin="0,0,8,0"/><Button x:Name="WzPrzywroc" Style="{StaticResource Btn}" Content="Przywróć ustawienia z wzorca"/></StackPanel></StackPanel></Border>
+          <TextBlock Style="{StaticResource WOpis}" Margin="2,10,0,0" Text="Wartości wzorca ułożone jak w menu grafiki gry. Zmiana na liście trafia do wzorca po kliknięciu Zapisz u dołu okna – gra dostanie ją przy następnym Graj (albo od razu: Przywróć ustawienia z wzorca, przy zamkniętej grze). Na żółto: inna wartość w grze teraz."/>
           <StackPanel x:Name="WzLista"/>
         </StackPanel>
         <StackPanel x:Name="Str_System" Visibility="Collapsed">
           <TextBlock Text="System" Style="{StaticResource Tytul}"/>
-          <Border Style="{StaticResource Karta}"><StackPanel>
-            <TextBlock Text="POMOCNIK SYSTEMOWY" Style="{StaticResource Nagl}"/>
-            <TextBlock x:Name="SysStan" Style="{StaticResource Etyk}" TextWrapping="Wrap"/>
-            <TextBlock Style="{StaticResource Opis}" Margin="0,4,0,0" Text="Zmiany w Windows wymagają uprawnień administratora. Pomocnik to zadanie w Harmonogramie zadań, które uruchamia tylko COD Godmode (na starcie i końcu gry albo po kliknięciu Zapisz). Jedna zgoda teraz – potem bez okien zgody. Każdą zmianę da się cofnąć."/>
-            <StackPanel Orientation="Horizontal" Margin="-6,6,0,0"><Button x:Name="SysInstaluj" Style="{StaticResource Link}" Content="Włącz pomocnika (zgoda administratora)"/><Button x:Name="SysUsun" Style="{StaticResource Link}" Content="Usuń pomocnika i cofnij zmiany"/><Button x:Name="SysLog" Style="{StaticResource Link}" Content="Dziennik pomocnika"/></StackPanel>
-          </StackPanel></Border>
-          <Border Style="{StaticResource Karta}"><StackPanel>
-            <TextBlock Text="NA CZAS GRY – PO GRZE WRACA" Style="{StaticResource Nagl}"/>
-            <CheckBox x:Name="SysSesja" Content="Sesja bez przeszkód: wstrzymaj Windows Update i indeksowanie"/>
-            <TextBlock Style="{StaticResource Opis}" Text="Pauza aktualizacji (sama wygasa po 12 h), zatrzymane pobieranie w tle i indeksowanie plików. Trwającej instalacji nie przerywa. OneDrive, iCloud i Łącze z telefonem tryb gry zamyka już teraz."/>
-            <CheckBox x:Name="SysWifi" Content="Wyłącz Wi-Fi, gdy gra idzie po kablu"/>
-            <TextBlock Style="{StaticResource Opis}" Text="Karta Wi-Fi w tle co chwilę szuka sieci – to potrafi dawać skoki pingu. Gdy internet idzie po kablu, Wi-Fi jest wyłączone na czas gry."/>
-          </StackPanel></Border>
-          <Border Style="{StaticResource Karta}"><StackPanel>
-            <TextBlock Text="NA STAŁE – Z COFANIEM" Style="{StaticResource Nagl}"/>
-            <CheckBox x:Name="SysSiec" Content="Karta sieciowa bez oszczędzania energii"/>
-            <TextBlock Style="{StaticResource Opis}" Text="Energy-Efficient Ethernet, Green Ethernet i podobne – usypianie łącza między pakietami. Przy zmianie karta rozłączy się na kilka sekund."/>
-            <CheckBox x:Name="SysPriorytet" Content="Wysoki priorytet procesora i dysku dla gry"/>
-            <TextBlock Style="{StaticResource Opis}" Text="Ustawienie Windows dla cod.exe (Image File Execution Options) – bez dotykania procesu gry, bezpieczne dla anti-cheata. Działa od następnego uruchomienia gry."/>
-            <CheckBox x:Name="SysDefender" Content="Wyklucz folder gry i cache shaderów ze skanowania Defendera"/>
-            <TextBlock Style="{StaticResource Opis}" Text="Mniej przycięć przy wczytywaniu map i kompilacji shaderów. Te foldery nie będą skanowane w czasie rzeczywistym – reszta komputera bez zmian."/>
-          </StackPanel></Border>
-          <Border Style="{StaticResource Karta}"><StackPanel>
-            <TextBlock Text="STRAŻNIK W TRAKCIE GRY" Style="{StaticResource Nagl}"/>
-            <TextBlock Style="{StaticResource Opis}" Margin="0,0,0,4" Text="Zawsze włączony: co ok. 20 s zapisuje programy, które w trakcie gry zajmowały procesor lub dysk – w raporcie sesji (PRZESZKODY W TLE) z podpowiedzią, co z nimi zrobić."/>
-            <TextBlock x:Name="SysStraznik" Style="{StaticResource Etyk}" TextWrapping="Wrap" FontSize="12.5"/>
-          </StackPanel></Border>
+          <TextBlock Text="Pomocnik systemowy" Style="{StaticResource Grupa}"/>
+          <Border Style="{StaticResource Wiersz}"><StackPanel><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+            <TextBlock Style="{StaticResource Ik}" Text="&#xEA18;"/>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock x:Name="SysStan" Style="{StaticResource WTytul}"/><TextBlock Style="{StaticResource WOpis}" Text="Zmiany w Windows wymagają uprawnień administratora. Pomocnik to zadanie w Harmonogramie zadań, które uruchamia tylko COD Godmode (na starcie i końcu gry albo po kliknięciu Zapisz). Jedna zgoda teraz – potem bez okien zgody. Każdą zmianę da się cofnąć."/></StackPanel></Grid>
+            <WrapPanel Margin="42,12,0,0"><Button x:Name="SysInstaluj" Style="{StaticResource BtnAkcent}" Content="Włącz pomocnika (zgoda administratora)" Margin="0,0,8,0"/><Button x:Name="SysUsun" Style="{StaticResource Btn}" Content="Usuń pomocnika i cofnij zmiany" Margin="0,0,8,0"/><Button x:Name="SysLog" Style="{StaticResource Link}" Content="Dziennik pomocnika"/></WrapPanel></StackPanel></Border>
+          <TextBlock Text="Na czas gry – po grze wraca" Style="{StaticResource Grupa}"/>
+          <Border Style="{StaticResource Wiersz}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <TextBlock Style="{StaticResource Ik}" Text="&#xE895;"/>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Style="{StaticResource WTytul}" Text="Sesja bez przeszkód: wstrzymaj Windows Update i indeksowanie"/><TextBlock Style="{StaticResource WOpis}" Text="Pauza aktualizacji (sama wygasa po 12 h), zatrzymane pobieranie w tle i indeksowanie plików. Trwającej instalacji nie przerywa. OneDrive, iCloud i Łącze z telefonem tryb gry zamyka już teraz."/></StackPanel>
+            <CheckBox x:Name="SysSesja" Grid.Column="2" Margin="16,0,0,0"/></Grid></Border>
+          <Border Style="{StaticResource Wiersz}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <TextBlock Style="{StaticResource Ik}" Text="&#xE701;"/>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Style="{StaticResource WTytul}" Text="Wyłącz Wi-Fi, gdy gra idzie po kablu"/><TextBlock Style="{StaticResource WOpis}" Text="Karta Wi-Fi w tle co chwilę szuka sieci – to potrafi dawać skoki pingu. Gdy internet idzie po kablu, Wi-Fi jest wyłączone na czas gry."/></StackPanel>
+            <CheckBox x:Name="SysWifi" Grid.Column="2" Margin="16,0,0,0"/></Grid></Border>
+          <TextBlock Text="Na stałe – z cofaniem" Style="{StaticResource Grupa}"/>
+          <Border Style="{StaticResource Wiersz}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <TextBlock Style="{StaticResource Ik}" Text="&#xE839;"/>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Style="{StaticResource WTytul}" Text="Karta sieciowa bez oszczędzania energii"/><TextBlock Style="{StaticResource WOpis}" Text="Energy-Efficient Ethernet, Green Ethernet i podobne – usypianie łącza między pakietami. Przy zmianie karta rozłączy się na kilka sekund."/></StackPanel>
+            <CheckBox x:Name="SysSiec" Grid.Column="2" Margin="16,0,0,0"/></Grid></Border>
+          <Border Style="{StaticResource Wiersz}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <TextBlock Style="{StaticResource Ik}" Text="&#xE945;"/>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Style="{StaticResource WTytul}" Text="Wysoki priorytet procesora i dysku dla gry"/><TextBlock Style="{StaticResource WOpis}" Text="Ustawienie Windows dla cod.exe (Image File Execution Options) – bez dotykania procesu gry, bezpieczne dla anti-cheata. Działa od następnego uruchomienia gry."/></StackPanel>
+            <CheckBox x:Name="SysPriorytet" Grid.Column="2" Margin="16,0,0,0"/></Grid></Border>
+          <Border Style="{StaticResource Wiersz}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <TextBlock Style="{StaticResource Ik}" Text="&#xEA18;"/>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Style="{StaticResource WTytul}" Text="Wyklucz folder gry i cache shaderów ze skanowania Defendera"/><TextBlock Style="{StaticResource WOpis}" Text="Mniej przycięć przy wczytywaniu map i kompilacji shaderów. Te foldery nie będą skanowane w czasie rzeczywistym – reszta komputera bez zmian."/></StackPanel>
+            <CheckBox x:Name="SysDefender" Grid.Column="2" Margin="16,0,0,0"/></Grid></Border>
+          <TextBlock Text="Strażnik w trakcie gry" Style="{StaticResource Grupa}"/>
+          <Border Style="{StaticResource Wiersz}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+            <TextBlock Style="{StaticResource Ik}" Text="&#xE9D9;"/>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock x:Name="SysStraznik" Style="{StaticResource WTytul}"/><TextBlock Style="{StaticResource WOpis}" Text="Zawsze włączony: co ok. 20 s zapisuje programy, które w trakcie gry zajmowały procesor lub dysk – w raporcie sesji (PRZESZKODY W TLE) z podpowiedzią, co z nimi zrobić."/></StackPanel></Grid></Border>
         </StackPanel>
         <StackPanel x:Name="Str_Pow" Visibility="Collapsed">
           <TextBlock Text="Powiadomienia" Style="{StaticResource Tytul}"/>
-          <Border Style="{StaticResource Karta}"><StackPanel>
-            <TextBlock Text="RODZAJE" Style="{StaticResource Nagl}"/>
-            <CheckBox x:Name="Pow_raport" Content="Raport sesji gotowy"/>
-            <CheckBox x:Name="Pow_aktualizacja" Content="Nowy sterownik NVIDIA, aktualizacja gry, zmienione ustawienie sterownika"/>
-            <CheckBox x:Name="Pow_bench" Content="Benchmark po zmianie wersji – przypomnienie i wynik"/>
-            <CheckBox x:Name="Pow_tydzien" Content="Podsumowanie tygodnia (niedziela 21:00)"/>
-            <CheckBox x:Name="Pow_windows" Content="Windows czeka na restart"/>
-            <CheckBox x:Name="Pow_awaria" Content="Sprzątanie po awarii gry"/>
-            <CheckBox x:Name="Pow_tryb" Content="Komunikaty trybu gry (już działa, gra się zamyka, przerwana sesja)"/>
-            <CheckBox x:Name="Pow_program" Content="Nowa wersja COD Godmode (raz na dobę, z przyciskiem Zainstaluj)"/>
-          </StackPanel></Border>
-          <Border Style="{StaticResource Karta}"><StackPanel>
-            <TextBlock Text="CISZA NOCNA" Style="{StaticResource Nagl}"/>
-            <CheckBox x:Name="CiszaNocna" Content="Nie pokazuj powiadomień w nocy (krytyczne zawsze)"/>
-            <StackPanel Orientation="Horizontal" Margin="26,6,0,0"><TextBlock Text="od" Style="{StaticResource Etyk}" Margin="0,0,8,0"/><StackPanel x:Name="Kr_CiszaOd" Orientation="Horizontal"/>
-              <TextBlock Text="do" Style="{StaticResource Etyk}" Margin="16,0,8,0"/><StackPanel x:Name="Kr_CiszaDo" Orientation="Horizontal"/></StackPanel>
-            <TextBlock Style="{StaticResource Opis}" Text="Pominięte w nocy powiadomienia z ikony przy zegarze pojawią się po ciszy nocnej."/>
-            <Button x:Name="TestPow" Style="{StaticResource Link}" Content="Wyślij powiadomienie testowe" HorizontalAlignment="Left" Margin="-6,6,0,0"/>
-          </StackPanel></Border>
+          <TextBlock Text="Rodzaje" Style="{StaticResource Grupa}"/>
+          <Border Style="{StaticResource Wiersz}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Style="{StaticResource Ik}" Text="&#xE8A5;"/>
+            <TextBlock Grid.Column="1" Style="{StaticResource WTytul}" VerticalAlignment="Center" Text="Raport sesji gotowy"/><CheckBox x:Name="Pow_raport" Grid.Column="2" Margin="16,0,0,0"/></Grid></Border>
+          <Border Style="{StaticResource Wiersz}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Style="{StaticResource Ik}" Text="&#xE895;"/>
+            <TextBlock Grid.Column="1" Style="{StaticResource WTytul}" VerticalAlignment="Center" Text="Nowy sterownik NVIDIA, aktualizacja gry, zmienione ustawienie sterownika"/><CheckBox x:Name="Pow_aktualizacja" Grid.Column="2" Margin="16,0,0,0"/></Grid></Border>
+          <Border Style="{StaticResource Wiersz}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Style="{StaticResource Ik}" Text="&#xE9D9;"/>
+            <TextBlock Grid.Column="1" Style="{StaticResource WTytul}" VerticalAlignment="Center" Text="Benchmark po zmianie wersji – przypomnienie i wynik"/><CheckBox x:Name="Pow_bench" Grid.Column="2" Margin="16,0,0,0"/></Grid></Border>
+          <Border Style="{StaticResource Wiersz}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Style="{StaticResource Ik}" Text="&#xE787;"/>
+            <TextBlock Grid.Column="1" Style="{StaticResource WTytul}" VerticalAlignment="Center" Text="Podsumowanie tygodnia (niedziela 21:00)"/><CheckBox x:Name="Pow_tydzien" Grid.Column="2" Margin="16,0,0,0"/></Grid></Border>
+          <Border Style="{StaticResource Wiersz}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Style="{StaticResource Ik}" Text="&#xE777;"/>
+            <TextBlock Grid.Column="1" Style="{StaticResource WTytul}" VerticalAlignment="Center" Text="Windows czeka na restart"/><CheckBox x:Name="Pow_windows" Grid.Column="2" Margin="16,0,0,0"/></Grid></Border>
+          <Border Style="{StaticResource Wiersz}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Style="{StaticResource Ik}" Text="&#xE7BA;"/>
+            <TextBlock Grid.Column="1" Style="{StaticResource WTytul}" VerticalAlignment="Center" Text="Sprzątanie po awarii gry"/><CheckBox x:Name="Pow_awaria" Grid.Column="2" Margin="16,0,0,0"/></Grid></Border>
+          <Border Style="{StaticResource Wiersz}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Style="{StaticResource Ik}" Text="&#xE7FC;"/>
+            <TextBlock Grid.Column="1" Style="{StaticResource WTytul}" VerticalAlignment="Center" Text="Komunikaty trybu gry (już działa, gra się zamyka, przerwana sesja)"/><CheckBox x:Name="Pow_tryb" Grid.Column="2" Margin="16,0,0,0"/></Grid></Border>
+          <Border Style="{StaticResource Wiersz}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Style="{StaticResource Ik}" Text="&#xE896;"/>
+            <TextBlock Grid.Column="1" Style="{StaticResource WTytul}" VerticalAlignment="Center" Text="Nowa wersja COD Godmode (raz na dobę, z przyciskiem Zainstaluj)"/><CheckBox x:Name="Pow_program" Grid.Column="2" Margin="16,0,0,0"/></Grid></Border>
+          <TextBlock Text="Cisza nocna" Style="{StaticResource Grupa}"/>
+          <Border Style="{StaticResource Wiersz}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <TextBlock Style="{StaticResource Ik}" Text="&#xE708;"/>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Style="{StaticResource WTytul}" Text="Nie pokazuj powiadomień w nocy (krytyczne zawsze)"/><TextBlock Style="{StaticResource WOpis}" Text="Pominięte w nocy powiadomienia z ikony przy zegarze pojawią się po ciszy nocnej."/></StackPanel>
+            <CheckBox x:Name="CiszaNocna" Grid.Column="2" Margin="16,0,0,0"/></Grid></Border>
+          <Border Style="{StaticResource Wiersz}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <TextBlock Style="{StaticResource Ik}" Text="&#xE823;"/>
+            <TextBlock Grid.Column="1" Style="{StaticResource WTytul}" VerticalAlignment="Center" Text="Godziny ciszy"/>
+            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center"><TextBlock Text="od" Style="{StaticResource Etyk}" Margin="0,0,8,0"/><StackPanel x:Name="Kr_CiszaOd" Orientation="Horizontal"/>
+              <TextBlock Text="do" Style="{StaticResource Etyk}" Margin="16,0,8,0"/><StackPanel x:Name="Kr_CiszaDo" Orientation="Horizontal"/></StackPanel></Grid></Border>
+          <Border Style="{StaticResource Wiersz}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <TextBlock Style="{StaticResource Ik}" Text="&#xEA8F;"/>
+            <TextBlock Grid.Column="1" Style="{StaticResource WTytul}" VerticalAlignment="Center" Text="Tak wyglądają powiadomienia COD Godmode"/>
+            <Button x:Name="TestPow" Grid.Column="2" Style="{StaticResource Btn}" Content="Wyślij powiadomienie testowe" Margin="16,0,0,0"/></Grid></Border>
         </StackPanel>
         <StackPanel x:Name="Str_Prog" Visibility="Collapsed">
           <TextBlock Text="Programy w tle" Style="{StaticResource Tytul}"/>
-          <Border Style="{StaticResource Karta}"><StackPanel>
-            <TextBlock Text="ZAMYKANE NA CZAS GRY I PRZYWRACANE PO GRZE" Style="{StaticResource Nagl}"/>
-            <StackPanel x:Name="Programy"/>
-            <Button x:Name="Dodaj" Style="{StaticResource Link}" Content="+ Dodaj otwarty program" HorizontalAlignment="Left" Margin="-6,4,0,0" Foreground="#FF60CDFF"/>
-            <StackPanel x:Name="Otwarte" Visibility="Collapsed" Margin="0,4,0,0"/>
-            <TextBlock Style="{StaticResource Opis}" Margin="0,8,0,0" Text="Nie dodawaj tu SteelSeries (słuchawki), Steam ani Claude – nie ma ich na liście. Program dostaje 5 s na zwykłe zamknięcie, dopiero potem zamykany jest siłą."/>
-          </StackPanel></Border>
+          <TextBlock Text="Zamykane na czas gry i przywracane po grze" Style="{StaticResource Grupa}"/>
+          <StackPanel x:Name="Programy"/>
+          <Border Style="{StaticResource Wiersz}"><StackPanel><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <TextBlock Style="{StaticResource Ik}" Text="&#xE710;"/>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Style="{StaticResource WTytul}" Text="Dodaj program"/><TextBlock Style="{StaticResource WOpis}" Text="Nie dodawaj tu SteelSeries (słuchawki), Steam ani Claude – nie ma ich na liście. Program dostaje 5 s na zwykłe zamknięcie, dopiero potem zamykany jest siłą."/></StackPanel>
+            <Button x:Name="Dodaj" Grid.Column="2" Style="{StaticResource Btn}" Content="+ Dodaj otwarty program" Margin="16,0,0,0"/></Grid>
+            <StackPanel x:Name="Otwarte" Visibility="Collapsed" Margin="42,8,0,0"/></StackPanel></Border>
         </StackPanel>
         <StackPanel x:Name="Str_Dzwiek" Visibility="Collapsed">
           <TextBlock Text="Dźwięk" Style="{StaticResource Tytul}"/>
-          <Border Style="{StaticResource Karta}"><StackPanel>
-            <TextBlock Text="DŹWIĘK W GRZE" Style="{StaticResource Nagl}"/>
-            <StackPanel x:Name="Audio"/>
-            <CheckBox x:Name="Mikrofon" Content="Ustaw też domyślny mikrofon Windows (np. dla Discorda)" Margin="0,8,0,3"/>
-          </StackPanel></Border>
+          <TextBlock Text="Dźwięk w grze" Style="{StaticResource Grupa}"/>
+          <Border Style="{StaticResource Wiersz}"><StackPanel><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+            <TextBlock Style="{StaticResource Ik}" Text="&#xE767;"/>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Style="{StaticResource WTytul}" Text="Wyjście dźwięku, czat głosowy i mikrofon w grze"/><TextBlock Style="{StaticResource WOpis}" Text="Graj ustawia w grze wybrane urządzenie przy każdym starcie."/></StackPanel></Grid>
+            <StackPanel x:Name="Audio" Margin="42,10,0,0"/></StackPanel></Border>
+          <Border Style="{StaticResource Wiersz}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <TextBlock Style="{StaticResource Ik}" Text="&#xE720;"/>
+            <TextBlock Grid.Column="1" Style="{StaticResource WTytul}" VerticalAlignment="Center" Text="Ustaw też domyślny mikrofon Windows (np. dla Discorda)"/>
+            <CheckBox x:Name="Mikrofon" Grid.Column="2" Margin="16,0,0,0"/></Grid></Border>
         </StackPanel>
         <StackPanel x:Name="Str_Diag" Visibility="Collapsed">
           <TextBlock Text="Diagnostyka i kopie" Style="{StaticResource Tytul}"/>
-          <Border Style="{StaticResource Karta}"><StackPanel>
-            <TextBlock Text="DIAGNOSTYKA" Style="{StaticResource Nagl}"/>
-            <CheckBox x:Name="Diagnostyka" Content="Zapisuj ciche błędy skryptów (diagnostyka__COD.log)"/>
-            <TextBlock Style="{StaticResource Opis}" Text="Plik, wiersz, liczba wystąpień i komunikat – co 5 minut i na końcu sesji. Pomaga znaleźć błędy, których nie widać."/>
-            <StackPanel Orientation="Horizontal" Margin="20,6,0,0"><Button x:Name="OtworzDiag" Style="{StaticResource Link}" Content="Dziennik diagnostyczny"/><Button x:Name="OtworzLog" Style="{StaticResource Link}" Content="Dziennik trybu gry"/><Button x:Name="OtworzLogZ" Style="{StaticResource Link}" Content="Dziennik ikony"/></StackPanel>
-          </StackPanel></Border>
-          <Border Style="{StaticResource Karta}"><StackPanel>
-            <TextBlock Text="KOPIE ZAPASOWE" Style="{StaticResource Nagl}"/>
-            <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-              <TextBlock Text="Najnowszych kopii każdego pliku" Style="{StaticResource Etyk}"/><StackPanel x:Name="Kr_KopieIle" Grid.Column="1" Orientation="Horizontal"/></Grid>
-            <TextBlock Style="{StaticResource Opis}" Margin="0,6,0,0" Text="Starsze kopie trafiają do _kopie_zapasowe\archiwum_kopii.zip – nic nie ginie."/>
-            <Button x:Name="OtworzKopie" Style="{StaticResource Link}" Content="Otwórz folder kopii" HorizontalAlignment="Left" Margin="-6,4,0,0"/>
-          </StackPanel></Border>
+          <TextBlock Text="Diagnostyka" Style="{StaticResource Grupa}"/>
+          <Border Style="{StaticResource Wiersz}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <TextBlock Style="{StaticResource Ik}" Text="&#xE9D9;"/>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Style="{StaticResource WTytul}" Text="Zapisuj ciche błędy skryptów (diagnostyka__COD.log)"/><TextBlock Style="{StaticResource WOpis}" Text="Plik, wiersz, liczba wystąpień i komunikat – co 5 minut i na końcu sesji. Pomaga znaleźć błędy, których nie widać."/></StackPanel>
+            <CheckBox x:Name="Diagnostyka" Grid.Column="2" Margin="16,0,0,0"/></Grid></Border>
+          <Border Style="{StaticResource Wiersz}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+            <TextBlock Style="{StaticResource Ik}" Text="&#xE8A5;"/>
+            <WrapPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Style="{StaticResource WTytul}" Text="Dzienniki" VerticalAlignment="Center" Margin="0,0,12,0"/><Button x:Name="OtworzDiag" Style="{StaticResource Link}" Content="Dziennik diagnostyczny"/><Button x:Name="OtworzLog" Style="{StaticResource Link}" Content="Dziennik trybu gry"/><Button x:Name="OtworzLogZ" Style="{StaticResource Link}" Content="Dziennik ikony"/></WrapPanel></Grid></Border>
+          <TextBlock Text="Kopie zapasowe" Style="{StaticResource Grupa}"/>
+          <Border Style="{StaticResource Wiersz}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <TextBlock Style="{StaticResource Ik}" Text="&#xE8C8;"/>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Style="{StaticResource WTytul}" Text="Najnowszych kopii każdego pliku"/><TextBlock Style="{StaticResource WOpis}" Text="Starsze kopie trafiają do _kopie_zapasowe\archiwum_kopii.zip – nic nie ginie."/></StackPanel>
+            <StackPanel x:Name="Kr_KopieIle" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0"/></Grid></Border>
+          <Border Style="{StaticResource Wiersz}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <TextBlock Style="{StaticResource Ik}" Text="&#xE8B7;"/>
+            <TextBlock Grid.Column="1" Style="{StaticResource WTytul}" VerticalAlignment="Center" Text="Folder kopii zapasowych"/>
+            <Button x:Name="OtworzKopie" Grid.Column="2" Style="{StaticResource Btn}" Content="Otwórz folder kopii" Margin="16,0,0,0"/></Grid></Border>
         </StackPanel>
         <StackPanel x:Name="Str_Dodatki" Visibility="Collapsed">
           <TextBlock Text="Dodatki" Style="{StaticResource Tytul}"/>
-          <Border Style="{StaticResource Karta}"><StackPanel>
-            <TextBlock Text="PODGLĄD PO NAJECHANIU NA IKONĘ (FUNKCJA DODATKOWA)" Style="{StaticResource Nagl}"/>
-            <CheckBox x:Name="PodgladIkony" Content="Pokazuj podgląd parametrów po najechaniu na ikonę przy zegarze"/>
-            <TextBlock Style="{StaticResource Opis}" Text="Jak w programach producenta laptopa. Działa tylko, gdy kursor jest na ikonie (ok. 3% jednego rdzenia), znika od razu po zjechaniu i nie pokazuje się, gdy gra jest na pierwszym planie. Wyłączony: zwykły dymek z powodem i pingiem."/>
-            <TextBlock Text="Pokazuj w podglądzie" Style="{StaticResource Etyk}" Margin="0,10,0,2"/>
-            <CheckBox x:Name="Pod_gpu" Content="Karta graficzna – obciążenie, temperatura, moc, zegar, pamięć"/>
-            <CheckBox x:Name="Pod_cpu" Content="Procesor – obciążenie i pamięć RAM"/>
-            <CheckBox x:Name="Pod_siec" Content="Sieć – ping (zapytanie co 2 s tylko przy otwartym podglądzie)"/>
-            <CheckBox x:Name="Pod_system" Content="System – zasilanie, sterownik, ostatnia sesja (z Legion Toolkit także tryb Legion)"/>
-          </StackPanel></Border>
+          <TextBlock Text="Podgląd po najechaniu na ikonę" Style="{StaticResource Grupa}"/>
+          <Border Style="{StaticResource Wiersz}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <TextBlock Style="{StaticResource Ik}" Text="&#xE7B3;"/>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Style="{StaticResource WTytul}" Text="Pokazuj podgląd parametrów po najechaniu na ikonę przy zegarze"/><TextBlock Style="{StaticResource WOpis}" Text="Jak w programach producenta laptopa. Działa tylko, gdy kursor jest na ikonie (ok. 3% jednego rdzenia), znika od razu po zjechaniu i nie pokazuje się, gdy gra jest na pierwszym planie. Wyłączony: zwykły dymek z powodem i pingiem."/></StackPanel>
+            <CheckBox x:Name="PodgladIkony" Grid.Column="2" Margin="16,0,0,0"/></Grid></Border>
+          <TextBlock Text="Pokazuj w podglądzie" Style="{StaticResource Grupa}"/>
+          <Border Style="{StaticResource Wiersz}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Style="{StaticResource Ik}" Text="&#xE7F4;"/>
+            <TextBlock Grid.Column="1" Style="{StaticResource WTytul}" VerticalAlignment="Center" Text="Karta graficzna – obciążenie, temperatura, moc, zegar, pamięć"/><CheckBox x:Name="Pod_gpu" Grid.Column="2" Margin="16,0,0,0"/></Grid></Border>
+          <Border Style="{StaticResource Wiersz}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Style="{StaticResource Ik}" Text="&#xE7F8;"/>
+            <TextBlock Grid.Column="1" Style="{StaticResource WTytul}" VerticalAlignment="Center" Text="Procesor – obciążenie i pamięć RAM"/><CheckBox x:Name="Pod_cpu" Grid.Column="2" Margin="16,0,0,0"/></Grid></Border>
+          <Border Style="{StaticResource Wiersz}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Style="{StaticResource Ik}" Text="&#xE701;"/>
+            <TextBlock Grid.Column="1" Style="{StaticResource WTytul}" VerticalAlignment="Center" Text="Sieć – ping (zapytanie co 2 s tylko przy otwartym podglądzie)"/><CheckBox x:Name="Pod_siec" Grid.Column="2" Margin="16,0,0,0"/></Grid></Border>
+          <Border Style="{StaticResource Wiersz}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Style="{StaticResource Ik}" Text="&#xE83F;"/>
+            <TextBlock Grid.Column="1" Style="{StaticResource WTytul}" VerticalAlignment="Center" Text="System – zasilanie, sterownik, ostatnia sesja (z Legion Toolkit także tryb Legion)"/><CheckBox x:Name="Pod_system" Grid.Column="2" Margin="16,0,0,0"/></Grid></Border>
         </StackPanel>
         <StackPanel x:Name="Str_Info" Visibility="Collapsed">
           <TextBlock Text="O programie" Style="{StaticResource Tytul}"/>
-          <Border Style="{StaticResource Karta}"><StackPanel>
-            <StackPanel Orientation="Horizontal"><Image x:Name="LogoInfo" Width="56" Height="56" Margin="0,0,14,0"/>
+          <Border Style="{StaticResource Wiersz}" Margin="0,14,0,4"><StackPanel>
+            <StackPanel Orientation="Horizontal"><Image x:Name="LogoInfo" Width="56" Height="56" Margin="0,0,16,0"/>
               <StackPanel VerticalAlignment="Center"><TextBlock Text="COD Godmode" FontFamily="$fd" FontSize="20" FontWeight="SemiBold" Foreground="#FFFFFFFF"/>
                 <TextBlock x:Name="Wersja" FontFamily="$ft" FontSize="13" Foreground="#C5FFFFFF"/></StackPanel></StackPanel>
-            <TextBlock x:Name="InfoTekst" Style="{StaticResource Opis}" Margin="0,12,0,0"/>
-            <StackPanel Orientation="Horizontal" Margin="-6,8,0,0"><Button x:Name="OtworzFolder" Style="{StaticResource Link}" Content="Folder programu"/><Button x:Name="OtworzRaport" Style="{StaticResource Link}" Content="Raport sesji"/><Button x:Name="OtworzRepo" Style="{StaticResource Link}" Content="Repozytorium na GitHubie"/><Button x:Name="ZglosProblem" Style="{StaticResource Link}" Content="Zgłoś problem"/></StackPanel>
-            <TextBlock Style="{StaticResource Opis}" TextWrapping="Wrap" Margin="0,2,0,0" Text="Zgłoś problem otwiera formularz na GitHubie z diagnostyką: wersje, Windows, karta, platforma gry i ostatnie zdarzenia gry – bez nazwy użytkownika, ścieżek i nazw sieci. Sprawdzasz i wysyłasz go sam (potrzebne konto GitHub); diagnostyka trafia też do schowka."/>
-          </StackPanel></Border>
-          <Border Style="{StaticResource Karta}"><StackPanel>
-            <TextBlock Text="AKTUALIZACJE" Style="{StaticResource Nagl}"/>
-            <TextBlock x:Name="AktStan" Style="{StaticResource Etyk}" TextWrapping="Wrap"/>
-            <TextBlock x:Name="AktOpis" Style="{StaticResource Opis}" Margin="0,4,0,0" TextWrapping="Wrap" Visibility="Collapsed"/>
-            <StackPanel Orientation="Horizontal" Margin="-6,6,0,4"><Button x:Name="AktZainstaluj" Style="{StaticResource Link}" Content="Zainstaluj" Visibility="Collapsed"/><Button x:Name="AktSprawdz" Style="{StaticResource Link}" Content="Sprawdź teraz"/><Button x:Name="AktCoNowego" Style="{StaticResource Link}" Content="Co nowego" Visibility="Collapsed"/></StackPanel>
-            <CheckBox x:Name="AktAuto" Content="Sprawdzaj nowe wersje przy starcie i raz dziennie"/>
-            <TextBlock Style="{StaticResource Opis}" TextWrapping="Wrap" Text="Z publicznych wydań na GitHubie (github.com/kuchar511-commits/cod-godmode). Instalacja tylko po kliknięciu Zainstaluj i nigdy w trakcie gry; plik sprawdzany sumą SHA-256 z GitHuba, ikona przy zegarze wraca sama."/>
-          </StackPanel></Border>
+            <TextBlock x:Name="InfoTekst" Style="{StaticResource WOpis}" Margin="0,12,0,0"/></StackPanel></Border>
+          <TextBlock Text="Linki" Style="{StaticResource Grupa}"/>
+          <Border Style="{StaticResource Wiersz}"><StackPanel>
+            <WrapPanel Margin="-6,0,0,0"><Button x:Name="OtworzFolder" Style="{StaticResource Link}" Content="Folder programu"/><Button x:Name="OtworzRaport" Style="{StaticResource Link}" Content="Raport sesji"/><Button x:Name="OtworzRepo" Style="{StaticResource Link}" Content="Repozytorium na GitHubie"/><Button x:Name="ZglosProblem" Style="{StaticResource Link}" Content="Zgłoś problem"/></WrapPanel>
+            <TextBlock Style="{StaticResource WOpis}" Margin="0,6,0,0" Text="Zgłoś problem otwiera formularz na GitHubie z diagnostyką: wersje, Windows, karta, platforma gry i ostatnie zdarzenia gry – bez nazwy użytkownika, ścieżek i nazw sieci. Sprawdzasz i wysyłasz go sam (potrzebne konto GitHub); diagnostyka trafia też do schowka."/></StackPanel></Border>
+          <TextBlock Text="Aktualizacje" Style="{StaticResource Grupa}"/>
+          <Border Style="{StaticResource Wiersz}"><StackPanel><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+            <TextBlock Style="{StaticResource Ik}" Text="&#xE895;"/>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock x:Name="AktStan" Style="{StaticResource WTytul}"/><TextBlock x:Name="AktOpis" Style="{StaticResource WOpis}" Visibility="Collapsed"/></StackPanel></Grid>
+            <WrapPanel Margin="42,12,0,0"><Button x:Name="AktZainstaluj" Style="{StaticResource BtnAkcent}" Content="Zainstaluj" Visibility="Collapsed" Margin="0,0,8,0"/><Button x:Name="AktSprawdz" Style="{StaticResource Btn}" Content="Sprawdź teraz" Margin="0,0,8,0"/><Button x:Name="AktCoNowego" Style="{StaticResource Link}" Content="Co nowego" Visibility="Collapsed"/></WrapPanel></StackPanel></Border>
+          <Border Style="{StaticResource Wiersz}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <TextBlock Style="{StaticResource Ik}" Text="&#xE823;"/>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Style="{StaticResource WTytul}" Text="Sprawdzaj nowe wersje przy starcie i raz dziennie"/><TextBlock Style="{StaticResource WOpis}" Text="Z publicznych wydań na GitHubie (github.com/kuchar511-commits/cod-godmode). Instalacja tylko po kliknięciu Zainstaluj i nigdy w trakcie gry; plik sprawdzany sumą SHA-256 z GitHuba, ikona przy zegarze wraca sama."/></StackPanel>
+            <CheckBox x:Name="AktAuto" Grid.Column="2" Margin="16,0,0,0"/></Grid></Border>
+        </StackPanel>
+        <StackPanel x:Name="Str_Szukaj" Visibility="Collapsed">
+          <TextBlock Text="Wyniki wyszukiwania" Style="{StaticResource Tytul}"/>
+          <StackPanel x:Name="SzukajWyniki" Margin="0,14,0,0"/>
         </StackPanel>
       </Grid>
     </ScrollViewer>
-    <Grid Grid.Row="2" Grid.ColumnSpan="2" Margin="22,10,22,16"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-      <TextBlock x:Name="Info" FontFamily="$ft" FontSize="12" Foreground="#9AFFFFFF" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,16,0"/>
+    <Border Grid.Row="2" Grid.ColumnSpan="2" BorderBrush="#12FFFFFF" BorderThickness="0,1,0,0" Margin="0,10,0,0" Padding="22,12,22,14"><Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+      <TextBlock x:Name="Info" FontFamily="$ft" FontSize="12.5" Foreground="#9AFFFFFF" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,16,0"/>
       <StackPanel Grid.Column="1" Orientation="Horizontal">
-        <Button x:Name="Anuluj" Style="{StaticResource Btn}" Content="Anuluj" Margin="0,0,8,0"/>
-        <Button x:Name="Zapisz" Style="{StaticResource Btn}" Content="Zapisz"/>
+        <Button x:Name="Anuluj" Style="{StaticResource Btn}" Content="Zamknij" Margin="0,0,8,0"/>
+        <Button x:Name="Zapisz" Style="{StaticResource BtnAkcent}" Content="Zapisz" MinWidth="110"/>
       </StackPanel>
-    </Grid>
+    </Grid></Border>
   </Grid>
 </Border>
 "@
     $ui = [System.Windows.Markup.XamlReader]::Parse($xaml)
     $ak = if ($script:PanelAkcentSys) { $script:PanelAkcentSys } else { @{ jasny2 = '#60CDFF'; jasny1 = '#4CC2FF' } }
     $zp = $ui.FindName('Zapisz'); $zp.Background = (New-Object System.Windows.Media.BrushConverter).ConvertFrom($ak.jasny2); $zp.BorderBrush = (New-Object System.Windows.Media.BrushConverter).ConvertFrom($ak.jasny1); $zp.Foreground = [System.Windows.Media.Brushes]::Black
-    foreach ($n in 'Dodaj', 'TestPow', 'OtworzDiag', 'OtworzLog', 'OtworzLogZ', 'OtworzKopie', 'OtworzFolder', 'OtworzRaport', 'OtworzRepo', 'ZglosProblem', 'AktZainstaluj', 'AktSprawdz', 'AktCoNowego', 'WzZapisz', 'WzPrzywroc', 'SysInstaluj', 'SysUsun', 'SysLog') { $b = $ui.FindName($n); if ($b) { $b.Foreground = (New-Object System.Windows.Media.BrushConverter).ConvertFrom($ak.jasny2) } }   # v5: wszystkie linki w kolorze akcentu
+    foreach ($n in 'Dodaj', 'TestPow', 'OtworzDiag', 'OtworzLog', 'OtworzLogZ', 'OtworzKopie', 'OtworzFolder', 'OtworzRaport', 'OtworzRepo', 'ZglosProblem', 'AktZainstaluj', 'AktSprawdz', 'AktCoNowego', 'WzZapisz', 'WzPrzywroc', 'SysInstaluj', 'SysUsun', 'SysLog') { $b = $ui.FindName($n); if ($b -and $b.Style -eq $ui.FindResource('Link')) { $b.Foreground = (New-Object System.Windows.Media.BrushConverter).ConvertFrom($ak.jasny2) } }   # v5: wszystkie linki w kolorze akcentu
 
     # stan obecny
     $ui.FindName('Autostart').IsChecked = (Test-Path $startupLnk)
@@ -1550,15 +1646,19 @@ function New-UstawieniaUI {
     $script:uiUst = $ui
     $script:odswiezProg = {
         $pp = $script:uiUst.FindName('Programy'); $pp.Children.Clear()
-        foreach ($p in $script:uiProg) {
-            $g = New-Object System.Windows.Controls.Grid
-            [void]$g.ColumnDefinitions.Add((New-Object System.Windows.Controls.ColumnDefinition)); $c2 = New-Object System.Windows.Controls.ColumnDefinition; $c2.Width = 'Auto'; [void]$g.ColumnDefinitions.Add($c2)
-            $cb = New-Object System.Windows.Controls.CheckBox; $cb.Content = $p.nazwa; $cb.IsChecked = $p.zamykaj; $cb.Tag = $p
+        foreach ($p in $script:uiProg) {   # v22: kafelek jak w Windows 11 – ikona, nazwa i proces, przełącznik, Usuń
+            $kr = New-Object System.Windows.Controls.Border; $kr.Style = $script:uiUst.FindResource('Wiersz'); $kr.MinHeight = 56
+            $g = New-Object System.Windows.Controls.Grid; $kr.Child = $g
+            foreach ($cw in 'Auto', '*', 'Auto', 'Auto') { $cd = New-Object System.Windows.Controls.ColumnDefinition; $cd.Width = $cw; [void]$g.ColumnDefinitions.Add($cd) }
+            $ik = New-Object System.Windows.Controls.TextBlock; $ik.Style = $script:uiUst.FindResource('Ik'); $ik.Text = [string][char]0xE71D; [void]$g.Children.Add($ik)
+            $tp = New-Object System.Windows.Controls.StackPanel; $tp.VerticalAlignment = 'Center'; [System.Windows.Controls.Grid]::SetColumn($tp, 1)
+            $t1 = New-Object System.Windows.Controls.TextBlock; $t1.Style = $script:uiUst.FindResource('WTytul'); $t1.Text = [string]$p.nazwa; [void]$tp.Children.Add($t1)
+            $t2 = New-Object System.Windows.Controls.TextBlock; $t2.Style = $script:uiUst.FindResource('WOpis'); $t2.Text = [string]$p.proces + '.exe'; [void]$tp.Children.Add($t2)
+            $cb = New-Object System.Windows.Controls.CheckBox; $cb.IsChecked = $p.zamykaj; $cb.Tag = $p; $cb.Margin = '16,0,0,0'; $cb.ToolTip = (Tr 'Zamykaj na czas gry'); [System.Windows.Controls.Grid]::SetColumn($cb, 2)
             $cb.add_Click({ param($s, $e) $s.Tag.zamykaj = [bool]$s.IsChecked })
-            $usun = New-Object System.Windows.Controls.Button; $usun.Style = $script:uiUst.FindResource('Link'); $usun.Content = (Tr 'Usuń'); $usun.Tag = $p; [System.Windows.Controls.Grid]::SetColumn($usun, 1)
-            $usun.Foreground = (New-Object System.Windows.Media.BrushConverter).ConvertFrom('#C5FFFFFF')
+            $usun = New-Object System.Windows.Controls.Button; $usun.Style = $script:uiUst.FindResource('Btn'); $usun.MinWidth = 0; $usun.Content = (Tr 'Usuń'); $usun.Tag = $p; $usun.Margin = '12,0,0,0'; $usun.VerticalAlignment = 'Center'; [System.Windows.Controls.Grid]::SetColumn($usun, 3)
             $usun.add_Click({ param($s, $e) $script:uiProg.Remove($s.Tag); & $script:odswiezProg })
-            [void]$g.Children.Add($cb); [void]$g.Children.Add($usun); [void]$pp.Children.Add($g)
+            [void]$g.Children.Add($tp); [void]$g.Children.Add($cb); [void]$g.Children.Add($usun); [void]$pp.Children.Add($kr)
         }
     }
     & $script:odswiezProg
@@ -1639,9 +1739,12 @@ function Initialize-UstawieniaV5($ui) {
     New-Krok $ui 'PanelPrzezr' 0 90 5 ([int]$u.panelPrzezr) '%'   # v7: przezroczystość szyby
     # nawigacja
     $ui.FindName('Nav').add_SelectionChanged({ param($s, $e)
+        if (-not $s.SelectedItem) { return }   # v22: wyniki wyszukiwania (bez zaznaczonej strony)
         $wyb = [string]$s.SelectedItem.Tag
         foreach ($n in 'Ogolne', 'Gra', 'Wzorzec', 'System', 'Pow', 'Prog', 'Dzwiek', 'Diag', 'Dodatki', 'Info') { $pg = $script:uiUst.FindName('Str_' + $n); if ($pg) { $pg.Visibility = $(if ($n -eq $wyb) { 'Visible' } else { 'Collapsed' }) } }
+        try { $script:uiUst.FindName('Str_Szukaj').Visibility = 'Collapsed'; $script:uiUst.FindName('Tresc').ScrollToTop() } catch {}
     })
+    $ui.FindName('Szukaj').add_TextChanged({ try { Update-UstSzukaj $script:uiUst } catch {} })   # v22: wyszukiwarka ustawień
     $otw = { param($p) try { if (Test-Path $p) { Start-Process $p } } catch {} }
     $ui.FindName('OtworzDiag').add_Click({ $p = Join-Path $PSScriptRoot 'diagnostyka_COD.log'; if (-not (Test-Path $p)) { [IO.File]::WriteAllText($p, '', (New-Object System.Text.UTF8Encoding($true))) }; Start-Process notepad.exe -ArgumentList ('"' + $p + '"') })
     $ui.FindName('OtworzLog').add_Click({ Start-Process notepad.exe -ArgumentList ('"' + (Join-Path $PSScriptRoot 'Graj_COD.log') + '"') })
@@ -1791,6 +1894,49 @@ function Save-UstawieniaZOkna($ui) {
     LogZ ('Ustawienia: zapisane' + $(if ($zm.Count) { ' – ' + ($zm -join ', ') } else { ' (bez zmian)' }))
     return $zm
 }
+# v22 (1.22.1): wyszukiwarka ustawień (jak w Ustawieniach Windows 11) – tytuły kafelków, nagłówki grup, opcje wyboru
+$script:UstStrony = [ordered]@{ Ogolne = 'Ogólne'; Gra = 'Tryb gry'; Wzorzec = 'Ustawienia gry'; System = 'System'; Pow = 'Powiadomienia'; Prog = 'Programy w tle'; Dzwiek = 'Dźwięk'; Diag = 'Diagnostyka i kopie'; Dodatki = 'Dodatki'; Info = 'O programie' }
+function Find-UstTeksty($O, $Lista, [string]$Strona) {
+    foreach ($c in [System.Windows.LogicalTreeHelper]::GetChildren($O)) {
+        if ($c -is [System.Windows.Controls.TextBlock]) {
+            if ($c.Text -and ($c.Style -eq $script:uiUst.TryFindResource('WTytul') -or $c.Style -eq $script:uiUst.TryFindResource('Grupa') -or $c.Style -eq $script:uiUst.TryFindResource('Etyk'))) { [void]$Lista.Add(@{ t = [string]$c.Text; el = $c; s = $Strona }) }
+        } elseif (($c -is [System.Windows.Controls.RadioButton]) -and ($c.Content -is [string]) -and $c.Visibility -eq 'Visible') { [void]$Lista.Add(@{ t = [string]$c.Content; el = $c; s = $Strona }) }
+        if ($c -is [System.Windows.DependencyObject]) { Find-UstTeksty $c $Lista $Strona }
+    }
+}
+function Update-UstSzukaj($ui) {
+    if (-not $ui) { return }
+    $q = ([string]$ui.FindName('Szukaj').Text).Trim()
+    $ui.FindName('SzukajPodp').Visibility = $(if ($q) { 'Collapsed' } else { 'Visible' })
+    $str = $ui.FindName('Str_Szukaj'); $nav = $ui.FindName('Nav')
+    if ($q.Length -lt 2) {
+        if ($str.Visibility -eq 'Visible') { $str.Visibility = 'Collapsed'; $i = $(if ($script:uiNavOst -ge 0) { $script:uiNavOst } else { 0 }); $nav.SelectedIndex = -1; $nav.SelectedIndex = $i }
+        return
+    }
+    if ($nav.SelectedIndex -ge 0) { $script:uiNavOst = $nav.SelectedIndex }
+    $l = New-Object System.Collections.ArrayList
+    foreach ($k in $script:UstStrony.Keys) { $pg = $ui.FindName('Str_' + $k); if ($pg) { Find-UstTeksty $pg $l $k } }
+    $tr = @($l | Where-Object { $_.t.IndexOf($q, [StringComparison]::CurrentCultureIgnoreCase) -ge 0 } | Select-Object -First 40)
+    $wy = $ui.FindName('SzukajWyniki'); $wy.Children.Clear()
+    $bc = New-Object System.Windows.Media.BrushConverter
+    foreach ($x in $tr) {
+        $b = New-Object System.Windows.Controls.Button; $b.Style = $ui.FindResource('Btn'); $b.HorizontalContentAlignment = 'Stretch'; $b.Padding = '16,10'; $b.Margin = '0,0,0,4'; $b.Background = $bc.ConvertFrom('#10FFFFFF'); $b.Tag = $x
+        $sp = New-Object System.Windows.Controls.StackPanel
+        $t1 = New-Object System.Windows.Controls.TextBlock; $t1.Text = $x.t; $t1.FontSize = 14; $t1.TextWrapping = 'Wrap'; $t1.Foreground = [System.Windows.Media.Brushes]::White
+        $t2 = New-Object System.Windows.Controls.TextBlock; $t2.Text = (Tr ([string]$script:UstStrony[$x.s])); $t2.FontSize = 12; $t2.Foreground = $bc.ConvertFrom('#A8FFFFFF'); $t2.Margin = '0,2,0,0'
+        [void]$sp.Children.Add($t1); [void]$sp.Children.Add($t2); $b.Content = $sp
+        $b.add_Click({ param($s, $e)
+            $x = $s.Tag; $n = $script:uiUst.FindName('Nav')
+            foreach ($it in $n.Items) { if ([string]$it.Tag -eq [string]$x.s) { $n.SelectedItem = $it } }
+            $el = $x.el; [void]$script:uiUst.Dispatcher.BeginInvoke([Action]{ try { $el.BringIntoView() } catch {} }, [System.Windows.Threading.DispatcherPriority]::Loaded)
+        })
+        [void]$wy.Children.Add($b)
+    }
+    if (-not $tr.Count) { $t = New-Object System.Windows.Controls.TextBlock; $t.Text = (Tr 'Brak wyników – spróbuj innego słowa'); $t.FontSize = 13; $t.Foreground = $bc.ConvertFrom('#A8FFFFFF'); [void]$wy.Children.Add($t) }
+    foreach ($k in $script:UstStrony.Keys) { $pg = $ui.FindName('Str_' + $k); if ($pg) { $pg.Visibility = 'Collapsed' } }
+    $str.Visibility = 'Visible'; $nav.SelectedIndex = -1; try { $ui.FindName('Tresc').ScrollToTop() } catch {}
+}
+$script:uiNavOst = 0
 # v21 (1.22.0): wzorzec jak menu grafiki w grze (Ustawienia → Ustawienia gry) – listy wartości z plików gry, zapis z kopią poprzedniego
 $script:uiWz = $null; $script:wzListaOdswiez = $false
 function New-WzorzecLista($ui) {
@@ -1810,15 +1956,14 @@ function New-WzorzecLista($ui) {
             $wiersze += @{ e = $e; s = $s; v = [string]$sek.($e.k) }
         }
         if (-not $wiersze.Count) { continue }
-        $karta = New-Object System.Windows.Controls.Border; $karta.Style = $ui.TryFindResource('Karta')
-        $st = New-Object System.Windows.Controls.StackPanel; $karta.Child = $st
-        $h = New-Object System.Windows.Controls.TextBlock; $h.Text = (Tr ([string]$kat.n)).ToUpper(); $h.Style = $ui.TryFindResource('Nagl'); [void]$st.Children.Add($h)
+        $h = New-Object System.Windows.Controls.TextBlock; $h.Text = (Tr ([string]$kat.n)); $h.Style = $ui.TryFindResource('Grupa'); [void]$sp.Children.Add($h)   # v22: grupa jak w Windows 11
         foreach ($w in $wiersze) {
             $o = $op[$w.s + '|' + $w.e.k]
-            $g = New-Object System.Windows.Controls.Grid; $g.Margin = '0,3,0,3'
+            $karta = New-Object System.Windows.Controls.Border; $karta.Style = $ui.TryFindResource('Wiersz'); $karta.MinHeight = 56
+            $g = New-Object System.Windows.Controls.Grid; $karta.Child = $g
             foreach ($cw in '*', 'Auto') { $cd = New-Object System.Windows.Controls.ColumnDefinition; $cd.Width = $cw; [void]$g.ColumnDefinitions.Add($cd) }
             $lp = New-Object System.Windows.Controls.StackPanel; $lp.VerticalAlignment = 'Center'; $lp.Margin = '0,0,12,0'
-            $l = New-Object System.Windows.Controls.TextBlock; $l.Text = (Tr ([string]$w.e.n)); $l.Style = $ui.TryFindResource('Etyk'); $l.ToolTip = [string]$w.e.k; $l.TextWrapping = 'Wrap'
+            $l = New-Object System.Windows.Controls.TextBlock; $l.Text = (Tr ([string]$w.e.n)); $l.Style = $ui.TryFindResource('WTytul'); $l.ToolTip = [string]$w.e.k
             [void]$lp.Children.Add($l)
             if ($o -and [string]$o.v -ne $w.v) {   # inna wartość w grze teraz
                 $d = New-Object System.Windows.Controls.TextBlock; $d.Text = (Tr 'w grze teraz') + ': ' + (Tr (Format-WartoscGry ([string]$o.v))); $d.FontSize = 11.5; $d.FontFamily = $l.FontFamily; $d.Foreground = $bc.ConvertFrom('#FFFCE100'); [void]$lp.Children.Add($d)
@@ -1827,10 +1972,9 @@ function New-WzorzecLista($ui) {
             $cb = New-Object System.Windows.Controls.ComboBox; if ($sty) { $cb.Style = $sty }; $cb.VerticalAlignment = 'Center'
             foreach ($x in (Get-OpcjeKluczaWzorca $w.e $o $w.v)) { $it = New-Object System.Windows.Controls.ComboBoxItem; $it.Content = (Tr (Format-WartoscGry $x)); $it.Tag = [string]$x; [void]$cb.Items.Add($it); if ([string]$x -eq $w.v) { $cb.SelectedItem = $it } }
             [System.Windows.Controls.Grid]::SetColumn($cb, 1); [void]$g.Children.Add($cb)
-            [void]$st.Children.Add($g)
+            [void]$sp.Children.Add($karta)
             [void]$script:uiWz.Add(@{ s = $w.s; k = [string]$w.e.k; cb = $cb; v = $w.v })
         }
-        [void]$sp.Children.Add($karta)
     }
 }
 function Save-WzorzecZListy {   # zmiany z listy → wzorzec (kopia poprzedniego w _kopie_zapasowe); zwraca liczbę zmian
@@ -1953,7 +2097,12 @@ function Show-Ustawienia {
         })
         $ui.FindName('Anuluj').add_Click({ $win.Close() })
         $script:uiBlad = $null
-        $ui.FindName('Zapisz').add_Click({ $zm = Save-UstawieniaZOkna $ui; $win.Close(); if ($script:uiBlad) { Show-Balon 'Ustawienia' $script:uiBlad 'warn' } elseif (@($zm).Count) { Show-Balon 'Ustawienia zapisane' ('Zmienione: ' + ($zm -join ', ') + '. Tryb gry: od następnej sesji.') 'info' } })
+        $ui.FindName('Zapisz').add_Click({   # v22: zapis bez zamykania okna – potwierdzenie u dołu
+            $script:uiBlad = $null; $zm = @(Save-UstawieniaZOkna $ui); $inf = $ui.FindName('Info'); $bc = New-Object System.Windows.Media.BrushConverter
+            if ($script:uiBlad) { $inf.Text = (Tr $script:uiBlad); $inf.Foreground = $bc.ConvertFrom('#FFFCE100') }
+            else { $inf.Text = '✓ ' + $(if ($zm.Count) { (Tr 'Zapisano') + ' – ' + ((@($zm) | ForEach-Object { Tr ([string]$_) }) -join ', ') + ' · ' + (Tr 'tryb gry: od następnej sesji') } else { Tr 'Bez zmian – wszystko zapisane' }); $inf.Foreground = $bc.ConvertFrom('#FF6CCB5F') }
+            $script:wzListaOdswiez = $true
+        })
         $script:wzWynik = $null
         $script:tWzUi = New-Object System.Windows.Threading.DispatcherTimer; $script:tWzUi.Interval = [TimeSpan]::FromMilliseconds(700)   # v20.2: stan wzorca na żywo
         $script:tWzUi.add_Tick({ try { if ($script:naprawProc -or $script:naprawSpr) { Receive-Naprawa }; [void](Receive-Sprawdzenie); Update-UstWzorzec $script:uiUst; Update-UstSystem $script:uiUst } catch {} }); $script:tWzUi.Start()

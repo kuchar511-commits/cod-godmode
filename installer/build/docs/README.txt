@@ -1,4 +1,4 @@
-﻿COD Godmode v1.22.0 (08.12.2026)   (do wersji 1.6.7: COD_goodmode)
+﻿COD Godmode v1.22.1 (08.12.2026)   (do wersji 1.6.7: COD_goodmode)
 Nakładka i tracker trybu gry dla Call of Duty (Call of Duty HQ – MW4 / Warzone: Steam, Battle.net albo aplikacja Xbox / PC Game Pass)
 Autor: Marcin · skrypty: claude-opus-5-5
 

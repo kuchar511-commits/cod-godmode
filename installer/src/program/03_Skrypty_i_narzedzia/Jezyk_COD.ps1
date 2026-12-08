@@ -3198,6 +3198,158 @@ $script:TrDaneEN = @'
 [
 "indeksowanie Windows – Ustawienia → System: sesja bez przeszkód",
 "Windows indexing – Settings → System: uninterrupted session"
+],
+[
+"Start",
+"Startup"
+],
+[
+"Wygląd",
+"Appearance"
+],
+[
+"Tło paneli",
+"Panel background"
+],
+[
+"Dotyczy paneli, podglądu po najechaniu i tego okna.",
+"Applies to panels, the hover preview and this window."
+],
+[
+"Przezroczystość szyby",
+"Glass transparency"
+],
+[
+"Więcej = więcej tapety (zawsze rozmytej). Przy bardzo jasnej tapecie zmniejsz.",
+"More = more wallpaper (always blurred). Lower it with a very bright wallpaper."
+],
+[
+"Język · Language",
+"Language · Język"
+],
+[
+"Na czas gry",
+"During the game"
+],
+[
+"Po sesji",
+"After the session"
+],
+[
+"Progi uwag (ikona i podgląd)",
+"Alert thresholds (icon and preview)"
+],
+[
+"Wzorzec",
+"Template"
+],
+[
+"Pomocnik systemowy",
+"System helper"
+],
+[
+"Na czas gry – po grze wraca",
+"During the game – restored afterwards"
+],
+[
+"Na stałe – z cofaniem",
+"Permanent – with undo"
+],
+[
+"Strażnik w trakcie gry",
+"In-game watchdog"
+],
+[
+"Rodzaje",
+"Types"
+],
+[
+"Cisza nocna",
+"Quiet hours"
+],
+[
+"Godziny ciszy",
+"Quiet hours"
+],
+[
+"Tak wyglądają powiadomienia COD Godmode",
+"This is what COD Godmode notifications look like"
+],
+[
+"Zamykane na czas gry i przywracane po grze",
+"Closed for the game and restored afterwards"
+],
+[
+"Dodaj program",
+"Add a program"
+],
+[
+"Dźwięk w grze",
+"In-game audio"
+],
+[
+"Wyjście dźwięku, czat głosowy i mikrofon w grze",
+"Sound output, voice chat and microphone in the game"
+],
+[
+"Graj ustawia w grze wybrane urządzenie przy każdym starcie.",
+"Play sets the chosen device in the game at every start."
+],
+[
+"Diagnostyka",
+"Diagnostics"
+],
+[
+"Dzienniki",
+"Logs"
+],
+[
+"Kopie zapasowe",
+"Backups"
+],
+[
+"Folder kopii zapasowych",
+"Backup folder"
+],
+[
+"Podgląd po najechaniu na ikonę",
+"Hover preview on the icon"
+],
+[
+"Linki",
+"Links"
+],
+[
+"Aktualizacje",
+"Updates"
+],
+[
+"Wyniki wyszukiwania",
+"Search results"
+],
+[
+"Znajdź ustawienie",
+"Find a setting"
+],
+[
+"Brak wyników – spróbuj innego słowa",
+"No results – try another word"
+],
+[
+"Zapisano",
+"Saved"
+],
+[
+"tryb gry: od następnej sesji",
+"game mode: from the next session"
+],
+[
+"Bez zmian – wszystko zapisane",
+"No changes – everything is saved"
+],
+[
+"Zamykaj na czas gry",
+"Close for the game"
 ]
 ],
 "wz": [
