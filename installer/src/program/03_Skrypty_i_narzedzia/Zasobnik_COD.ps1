@@ -13,6 +13,14 @@
 #      panelu i powiadomień przez krótki zegar akcji) – mniej CPU w spoczynku; gra wykrywana z migawki systemu (Initialize-Migawka,
 #      bez otwierania procesów), Get-Process tylko gdy gra jest; tryb diagnostyczny (Save-BledyCiche co 5 min); porządek w kopiach
 #      zapasowych raz na uruchomienie (5 najnowszych wersji, starsze do archiwum ZIP); tryby testowe piszą do %TEMP%.
+# v21 (08.12.2026, 1.22.0): Ustawienia → „Ustawienia gry” – wzorzec ułożony jak menu grafiki w gry (listy dozwolonych wartości z plików
+#      gry, na żółto inna wartość w grze teraz, zapis z kopią poprzedniego); po sesji ze zmienionymi ustawieniami panel „Zmienione
+#      ustawienia gry” – Zapisz jako wzorzec / Przywróć wzorzec / Później; uwaga o shaderach jako informacja (nie „uwaga”) i tylko przy
+#      zmianach jakości; potwierdzenie zapisu i przywrócenia powiadomieniem; gotowość świeża przy otwarciu panelu (starsza niż 45 s),
+#      a przy uwagach przejściowych (Windows Update, Steam, ping) sprawdzenie co 2 min; strona „System” – pomocnik systemowy
+#      (Pomocnik_COD.ps1: sesja bez przeszkód, Wi-Fi przy kablu, karta sieciowa bez oszczędzania energii, priorytet gry, wykluczenia
+#      Defendera; jedna zgoda administratora, wszystko z cofaniem) i strażnik w trakcie gry (przeszkody w tle z ostatniej sesji);
+#      po przerwanej sesji pomocnik przywraca zmiany na czas gry.
 # v20.2 (08.12.2026, 1.21.3): widżet rozjechany po aktualizacji do skórki v3 – przy przenoszeniu rozmiaru drugie -match nadpisywało
 #      $matches i skórka dostała pustą „Skala=” (błędy formuł w Rainmeterze); naprawione, skórka v4 (ta sama, poprawia też pustą Skalę).
 #      Zapis wzorca ustawień gry w programie – Ustawienia → Tryb gry → „Ustawienia gry – wzorzec” (stan wzorca,
@@ -240,7 +248,7 @@ function Get-UwagiGotowosci {
     $g = $script:got; $u = New-Object System.Collections.Generic.List[string]
     if (-not $g) { return @() }
     if ($g.kps) { foreach ($x in @($g.kps.uwagi)) { if ($x) { $u.Add([string]$x) } } }
-    if ($g.kps -and $g.kps.aktualizacja) { $u.Add(([string]$g.kps.aktualizacja -replace ' – pierwsze uruchomienie.*$', ' – przed pierwszym meczem poczekaj ok. 2 min w menu')) }
+    if ($g.kps -and $g.kps.aktualizacja) { foreach ($cz in @(([string]$g.kps.aktualizacja) -split '; (?=zmienione ustawienia grafiki)')) { if ($cz -and $cz -notlike 'zmienione ustawienia grafiki*') { $u.Add(($cz -replace ' – pierwsze uruchomienie.*$', ' – przed pierwszym meczem poczekaj ok. 2 min w menu')) } } }   # v21: zmiana grafiki = informacja (Get-InfoGotowosci)
     if ($g.kontrola) {
         foreach ($x in @($g.kontrola.uwagi)) { if ($x -match 'NVIDIA') { $u.Add(([string]$x -replace '^UWAGA: ', '' -replace ' - zmienione w sterowniku.*$', ' – zmienione w sterowniku NVIDIA')) } elseif ($x -match 'dzwiek') { $u.Add('słuchawki niepodłączone – dźwięk w grze bez zmian') } }
         if ($g.kontrola.brakWzorca) { $u.Add('brak wzorca ustawień gry – menu Start → „Zapisz moje ustawienia gry jako wzorzec”') }
@@ -598,7 +606,12 @@ function Update-PoSprawdzeniu {
     $g = $script:got; if (-not $g) { return }
     $n = @(Get-UwagiGotowosci).Count
     LogZ ('Gotowość: ' + $(if ($n) { "$n " + (Get-Odmiana $n 'uwaga' 'uwagi' 'uwag') + ' – ' + ((Get-UwagiGotowosci) -join '; ') } else { 'gotowy do gry' }))
-    if ($g.kps -and $g.kps.aktualizacja) { Send-Raz ('akt:' + $g.kps.sterownik + ':' + $g.gra) 'Nowa wersja przed grą' ([string]$g.kps.aktualizacja -replace ' – pierwsze uruchomienie potrwa', '. Pierwsze uruchomienie potrwa') 'info' }
+    $aktBezGraf = $(if ($g.kps -and $g.kps.aktualizacja) { (@(([string]$g.kps.aktualizacja) -split '; (?=zmienione ustawienia grafiki)') | Where-Object { $_ -and $_ -notlike 'zmienione ustawienia grafiki*' }) -join '; ' } else { '' })   # v21
+    if ($aktBezGraf) { Send-Raz ('akt:' + $g.kps.sterownik + ':' + $g.gra) 'Nowa wersja przed grą' ($aktBezGraf -replace ' – pierwsze uruchomienie potrwa', '. Pierwsze uruchomienie potrwa') 'info' }
+    if ($script:pytajWzorzec -and $g.kontrola -and $g.czas -and [datetime]$g.czas -gt $script:pytajWzorzec) {   # v21: pierwsze sprawdzenie po sesji – zmienione ustawienia gry → pytanie
+        $script:pytajWzorzec = $null
+        if (-not $script:sesja -and -not $script:graDziala -and @(Get-ZmianyUstawienLista).Count) { Set-Akcja 'wzorzec-pytaj' }
+    }
     if ($g.kps -and @($g.kps.uwagi | Where-Object { $_ -like 'gra czeka na aktualizację*' }).Count) { Send-Raz ('steam:' + $g.gra + ':' + (Get-Date).ToString('yyyyMMdd')) 'Call of Duty czeka na aktualizację' 'Zaktualizuj grę w Steam przed meczem – inaczej Steam zrobi to przy starcie.' 'warn' }
     if ($g.kps -and @($g.kps.uwagi | Where-Object { $_ -like 'Windows czeka na restart*' }).Count) { Send-Raz ('restart:' + (Get-Date).ToString('yyyyMMdd')) 'Windows czeka na restart' 'Zrób restart przed grą – aktualizacja Windows nie wejdzie w trakcie meczu.' 'warn' }
     if ($g.bench -and -not $g.bench.po -and $g.bench.dni -le 14) { Send-Raz ('bench:' + $g.bench.klucz) 'Zrób benchmark po zmianie' ('Po zmianie (' + (Get-OpisZmiany $g.bench.zmiana) + ') uruchom benchmark w grze przed pierwszym meczem – porównam go z poprzednią wersją (ta sama mapa i render).') 'info' }
@@ -1016,6 +1029,7 @@ function Get-UwagiZNaprawa {
         $w += @{ t = "Ustawienia gry: $nr " + (Get-Odmiana $nr 'różnica' 'różnice' 'różnic') + ' z wzorcem – Graj poprawi przy starcie'; st = 'info'; b = 'Popraw teraz'; opis = 'Przywraca ustawienia gry z wzorca (tylko przy zamkniętej grze)'; a = { Invoke-NaprawWzorzec } }
         $w += @{ t = 'Zmieniłeś je celowo? Obecne ustawienia gry mogą zostać nowym wzorcem'; st = 'info'; b = 'Zapisz jako wzorzec'; potw = 'Na pewno?'; opis = 'Obecne ustawienia gry (i sterownika NVIDIA) stają się wzorcem – Graj przestanie je cofać. Poprzedni wzorzec trafia do kopii zapasowych.'; a = { Invoke-NaprawWzorzec -Zapisz } }   # v20.2
     }
+    foreach ($x in @(Get-InfoGotowosci)) { $w += @{ t = $x; st = 'info' } }   # v21
     return $w
 }
 function Invoke-NaprawLegion {
@@ -1071,7 +1085,11 @@ function Receive-Naprawa {   # z odświeżania panelu: koniec Kontroli → dzien
             if ($zap) {   # v20.2
                 $ok = [bool]@($o | Where-Object { $_ -like 'Wzorzec zapisany*' }).Count; $nz = @($o | Where-Object { $_ -like 'Zmiana*' -or $_ -like 'Nowy klucz*' }).Count
                 $script:wzWynik = $(if (-not $ok) { 'Nie zapisano – ' + $(if (@($o | Where-Object { $_ -like 'POMINIETO*' }).Count) { 'gra działa' } else { 'szczegóły w dzienniku ikony' }) } elseif ($nz) { "Zapisano nowy wzorzec · $nz " + (Get-Odmiana $nz 'zmiana' 'zmiany' 'zmian') + ' · poprzedni w kopiach zapasowych' } else { 'Zapisano – wzorzec był już zgodny z grą' })
-                if ($ok) { try { Test-TestABPoZapisie } catch {} }
+                if ($ok) { try { Test-TestABPoZapisie } catch {}; $script:wzListaOdswiez = $true; Show-Balon 'Wzorzec ustawień gry' $script:wzWynik 'info' 'ustawienia' }   # v21: potwierdzenie
+            } else {   # v21: przywrócenie – potwierdzenie i świeża lista w Ustawieniach
+                $nk = @($o | Where-Object { $_ -like 'Korekta*' }).Count; $script:wzListaOdswiez = $true
+                if (@($o | Where-Object { $_ -like 'POMINIETO*' }).Count) { Show-Balon 'Ustawienia gry' 'Gra działa – przywrócę wzorzec przy zamkniętej grze (Graj robi to przy starcie)' 'warn' }
+                elseif ($nk) { Show-Balon 'Ustawienia gry przywrócone' ("$nk " + (Get-Odmiana $nk 'ustawienie wróciło' 'ustawienia wróciły' 'ustawień wróciło') + ' do wartości z wzorca') 'info' }
             }
         } catch {}
         $script:naprawSpr = Get-Date
@@ -1174,7 +1192,7 @@ function Show-Gotowosc {
     if (-not $script:panelOk) { Show-Balon 'COD Godmode' 'Panel niedostępny – szczegóły w Zasobnik_COD.log' 'warn'; return }
     try { if (Update-BenchGotowosci) { if (-not $script:sesja -and -not $script:graDziala) { Update-PoSprawdzeniu } else { Update-Ikona } } } catch {}   # v13
     $poSesji = $false; try { $poSesji = [bool]($script:got -and $script:koniecSesji -and [datetime]$script:got.czas -lt $script:koniecSesji) } catch {}   # v13: gotowość sprzed sesji – od nowa
-    if (-not $script:bg -and (-not $script:got -or $poSesji -or ((Get-Date) - [datetime]$script:got.czas).TotalMinutes -ge 5) -and -not $script:graDziala) { Start-Sprawdzenie }
+    if (-not $script:bg -and (-not $script:got -or $poSesji -or ((Get-Date) - [datetime]$script:got.czas).TotalSeconds -ge 45) -and -not $script:graDziala) { Start-Sprawdzenie }   # v21: 45 s zamiast 5 min
     $me = [System.Diagnostics.Process]::GetCurrentProcess()
     try { $me.PriorityClass = 'Normal' } catch {}
     try { Show-CodPanel -Model (Get-PanelGotowoscModel) -Seconds 20 -Przyciski (Get-PrzyciskiGotowosci) -Odswiez { try { Receive-Naprawa } catch {}; [void](Receive-Sprawdzenie); Get-PanelGotowoscModel } }   # v6: naprawa
@@ -1248,6 +1266,30 @@ function New-UstawieniaUI {
     </Style>
     <Style x:Key="Link" TargetType="Button" BasedOn="{StaticResource Btn}"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderBrush" Value="Transparent"/><Setter Property="Padding" Value="6,2"/><Setter Property="MinWidth" Value="0"/><Setter Property="FontSize" Value="12"/></Style>
     <Style x:Key="Krok" TargetType="Button" BasedOn="{StaticResource Btn}"><Setter Property="Padding" Value="0"/><Setter Property="MinWidth" Value="30"/><Setter Property="Width" Value="30"/><Setter Property="Height" Value="28"/><Setter Property="FontSize" Value="15"/></Style>
+    <Style x:Key="Lista" TargetType="ComboBox">
+      <Setter Property="Foreground" Value="#FFFFFFFF"/><Setter Property="FontFamily" Value="$ft"/><Setter Property="FontSize" Value="12.5"/><Setter Property="Width" Value="200"/><Setter Property="Height" Value="28"/><Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBox">
+        <Grid>
+          <ToggleButton Focusable="False" ClickMode="Press" IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+            <ToggleButton.Template><ControlTemplate TargetType="ToggleButton">
+              <Border x:Name="B" CornerRadius="4" Background="#0FFFFFFF" BorderBrush="#24FFFFFF" BorderThickness="1"><TextBlock Text="&#xE70D;" FontFamily="$fi" FontSize="10" Foreground="#C0FFFFFF" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0"/></Border>
+              <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="#1CFFFFFF"/></Trigger></ControlTemplate.Triggers>
+            </ControlTemplate></ToggleButton.Template>
+          </ToggleButton>
+          <ContentPresenter IsHitTestVisible="False" Content="{TemplateBinding SelectionBoxItem}" Margin="10,0,28,0" VerticalAlignment="Center" HorizontalAlignment="Left"/>
+          <Popup IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" AllowsTransparency="True" Focusable="False" PopupAnimation="Fade">
+            <Border Background="#FF2C2C2C" BorderBrush="#33FFFFFF" BorderThickness="1" CornerRadius="4" MinWidth="{TemplateBinding ActualWidth}" MaxHeight="320" Margin="0,2,0,0"><ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel IsItemsHost="True" Margin="3"/></ScrollViewer></Border>
+          </Popup>
+        </Grid>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style TargetType="ComboBoxItem">
+      <Setter Property="Foreground" Value="#FFFFFFFF"/><Setter Property="FontFamily" Value="$ft"/><Setter Property="FontSize" Value="12.5"/><Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBoxItem">
+        <Border x:Name="B" CornerRadius="3" Background="Transparent" Padding="9,5"><ContentPresenter/></Border>
+        <ControlTemplate.Triggers><Trigger Property="IsHighlighted" Value="True"><Setter TargetName="B" Property="Background" Value="#24FFFFFF"/></Trigger><Trigger Property="IsSelected" Value="True"><Setter TargetName="B" Property="Background" Value="#38E3B341"/></Trigger></ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
     <Style x:Key="NavItem" TargetType="ListBoxItem">
       <Setter Property="Foreground" Value="#FFFFFFFF"/><Setter Property="FontFamily" Value="$ft"/><Setter Property="FontSize" Value="13.5"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Margin" Value="0,1"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
@@ -1271,6 +1313,8 @@ function New-UstawieniaUI {
     <ListBox x:Name="Nav" Grid.Row="1" Background="Transparent" BorderThickness="0" Margin="14,4,8,0" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
       <ListBoxItem Style="{StaticResource NavItem}" Tag="Ogolne" IsSelected="True"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="$fi" Text="&#xE713;" Margin="0,2,12,0"/><TextBlock Text="Ogólne"/></StackPanel></ListBoxItem>
       <ListBoxItem Style="{StaticResource NavItem}" Tag="Gra"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="$fi" Text="&#xE7FC;" Margin="0,2,12,0"/><TextBlock Text="Tryb gry"/></StackPanel></ListBoxItem>
+      <ListBoxItem Style="{StaticResource NavItem}" Tag="Wzorzec"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="$fi" Text="&#xE790;" Margin="0,2,12,0"/><TextBlock Text="Ustawienia gry"/></StackPanel></ListBoxItem>
+      <ListBoxItem Style="{StaticResource NavItem}" Tag="System"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="$fi" Text="&#xE7F8;" Margin="0,2,12,0"/><TextBlock Text="System"/></StackPanel></ListBoxItem>
       <ListBoxItem Style="{StaticResource NavItem}" Tag="Pow"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="$fi" Text="&#xEA8F;" Margin="0,2,12,0"/><TextBlock Text="Powiadomienia"/></StackPanel></ListBoxItem>
       <ListBoxItem Style="{StaticResource NavItem}" Tag="Prog"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="$fi" Text="&#xE71D;" Margin="0,2,12,0"/><TextBlock Text="Programy w tle"/></StackPanel></ListBoxItem>
       <ListBoxItem Style="{StaticResource NavItem}" Tag="Dzwiek"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="$fi" Text="&#xE767;" Margin="0,2,12,0"/><TextBlock Text="Dźwięk"/></StackPanel></ListBoxItem>
@@ -1318,13 +1362,6 @@ function New-UstawieniaUI {
         <StackPanel x:Name="Str_Gra" Visibility="Collapsed">
           <TextBlock Text="Tryb gry" Style="{StaticResource Tytul}"/>
           <Border Style="{StaticResource Karta}"><StackPanel>
-            <TextBlock Text="USTAWIENIA GRY – WZORZEC" Style="{StaticResource Nagl}"/>
-            <TextBlock x:Name="WzStan" Style="{StaticResource Etyk}" TextWrapping="Wrap"/>
-            <TextBlock Style="{StaticResource Opis}" Margin="0,4,0,0" Text="Graj przy każdym starcie przywraca ustawienia gry z wzorca. Zmieniłeś je w grze celowo? Zapisz je jako nowy wzorzec – poprzedni trafia do kopii zapasowych."/>
-            <TextBlock x:Name="WzWynik" Style="{StaticResource Opis}" Margin="0,4,0,0" Foreground="#FF6CCB5F" Visibility="Collapsed"/>
-            <StackPanel Orientation="Horizontal" Margin="-6,6,0,0"><Button x:Name="WzZapisz" Style="{StaticResource Link}" Content="Zapisz obecne ustawienia gry jako wzorzec"/><Button x:Name="WzPrzywroc" Style="{StaticResource Link}" Content="Przywróć ustawienia z wzorca"/></StackPanel>
-          </StackPanel></Border>
-          <Border Style="{StaticResource Karta}"><StackPanel>
             <TextBlock Text="NA CZAS GRY" Style="{StaticResource Nagl}"/>
             <CheckBox x:Name="Wentylatory" Content="Wentylatory na maksimum"/>
             <TextBlock x:Name="WentylatoryOpis" Style="{StaticResource Opis}" Text="Szybkie akcje Legion Toolkit COD-Wentylatory-MAX / -Auto. Głośno – domyślnie wyłączone."/>
@@ -1341,6 +1378,48 @@ function New-UstawieniaUI {
               <TextBlock Text="Ping – żółta ikona od" Style="{StaticResource Etyk}"/><StackPanel x:Name="Kr_ProgPing" Grid.Column="1" Orientation="Horizontal"/></Grid>
             <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
               <TextBlock Text="Temperatura karty – żółta ikona od" Style="{StaticResource Etyk}"/><StackPanel x:Name="Kr_ProgTemp" Grid.Column="1" Orientation="Horizontal"/></Grid>
+          </StackPanel></Border>
+        </StackPanel>
+        <StackPanel x:Name="Str_Wzorzec" Visibility="Collapsed">
+          <TextBlock Text="Ustawienia gry" Style="{StaticResource Tytul}"/>
+          <Border Style="{StaticResource Karta}"><StackPanel>
+            <TextBlock Text="WZORZEC" Style="{StaticResource Nagl}"/>
+            <TextBlock x:Name="WzStan" Style="{StaticResource Etyk}" TextWrapping="Wrap"/>
+            <TextBlock Style="{StaticResource Opis}" Margin="0,4,0,0" Text="Graj przy każdym starcie przywraca ustawienia gry z wzorca. Zmieniłeś je w grze celowo? Zapisz je jako nowy wzorzec – poprzedni trafia do kopii zapasowych. Po grze, gdy coś zmienisz, COD Godmode sam zapyta: zapisać czy przywrócić."/>
+            <TextBlock x:Name="WzWynik" Style="{StaticResource Opis}" Margin="0,4,0,0" Foreground="#FF6CCB5F" Visibility="Collapsed"/>
+            <StackPanel Orientation="Horizontal" Margin="-6,6,0,0"><Button x:Name="WzZapisz" Style="{StaticResource Link}" Content="Zapisz obecne ustawienia gry jako wzorzec"/><Button x:Name="WzPrzywroc" Style="{StaticResource Link}" Content="Przywróć ustawienia z wzorca"/></StackPanel>
+          </StackPanel></Border>
+          <TextBlock Style="{StaticResource Opis}" Margin="2,0,0,10" Text="Wartości wzorca ułożone jak w menu grafiki gry. Zmiana na liście trafia do wzorca po kliknięciu Zapisz u dołu okna – gra dostanie ją przy następnym Graj (albo od razu: Przywróć ustawienia z wzorca, przy zamkniętej grze). Na żółto: inna wartość w grze teraz."/>
+          <StackPanel x:Name="WzLista"/>
+        </StackPanel>
+        <StackPanel x:Name="Str_System" Visibility="Collapsed">
+          <TextBlock Text="System" Style="{StaticResource Tytul}"/>
+          <Border Style="{StaticResource Karta}"><StackPanel>
+            <TextBlock Text="POMOCNIK SYSTEMOWY" Style="{StaticResource Nagl}"/>
+            <TextBlock x:Name="SysStan" Style="{StaticResource Etyk}" TextWrapping="Wrap"/>
+            <TextBlock Style="{StaticResource Opis}" Margin="0,4,0,0" Text="Zmiany w Windows wymagają uprawnień administratora. Pomocnik to zadanie w Harmonogramie zadań, które uruchamia tylko COD Godmode (na starcie i końcu gry albo po kliknięciu Zapisz). Jedna zgoda teraz – potem bez okien zgody. Każdą zmianę da się cofnąć."/>
+            <StackPanel Orientation="Horizontal" Margin="-6,6,0,0"><Button x:Name="SysInstaluj" Style="{StaticResource Link}" Content="Włącz pomocnika (zgoda administratora)"/><Button x:Name="SysUsun" Style="{StaticResource Link}" Content="Usuń pomocnika i cofnij zmiany"/><Button x:Name="SysLog" Style="{StaticResource Link}" Content="Dziennik pomocnika"/></StackPanel>
+          </StackPanel></Border>
+          <Border Style="{StaticResource Karta}"><StackPanel>
+            <TextBlock Text="NA CZAS GRY – PO GRZE WRACA" Style="{StaticResource Nagl}"/>
+            <CheckBox x:Name="SysSesja" Content="Sesja bez przeszkód: wstrzymaj Windows Update i indeksowanie"/>
+            <TextBlock Style="{StaticResource Opis}" Text="Pauza aktualizacji (sama wygasa po 12 h), zatrzymane pobieranie w tle i indeksowanie plików. Trwającej instalacji nie przerywa. OneDrive, iCloud i Łącze z telefonem tryb gry zamyka już teraz."/>
+            <CheckBox x:Name="SysWifi" Content="Wyłącz Wi-Fi, gdy gra idzie po kablu"/>
+            <TextBlock Style="{StaticResource Opis}" Text="Karta Wi-Fi w tle co chwilę szuka sieci – to potrafi dawać skoki pingu. Gdy internet idzie po kablu, Wi-Fi jest wyłączone na czas gry."/>
+          </StackPanel></Border>
+          <Border Style="{StaticResource Karta}"><StackPanel>
+            <TextBlock Text="NA STAŁE – Z COFANIEM" Style="{StaticResource Nagl}"/>
+            <CheckBox x:Name="SysSiec" Content="Karta sieciowa bez oszczędzania energii"/>
+            <TextBlock Style="{StaticResource Opis}" Text="Energy-Efficient Ethernet, Green Ethernet i podobne – usypianie łącza między pakietami. Przy zmianie karta rozłączy się na kilka sekund."/>
+            <CheckBox x:Name="SysPriorytet" Content="Wysoki priorytet procesora i dysku dla gry"/>
+            <TextBlock Style="{StaticResource Opis}" Text="Ustawienie Windows dla cod.exe (Image File Execution Options) – bez dotykania procesu gry, bezpieczne dla anti-cheata. Działa od następnego uruchomienia gry."/>
+            <CheckBox x:Name="SysDefender" Content="Wyklucz folder gry i cache shaderów ze skanowania Defendera"/>
+            <TextBlock Style="{StaticResource Opis}" Text="Mniej przycięć przy wczytywaniu map i kompilacji shaderów. Te foldery nie będą skanowane w czasie rzeczywistym – reszta komputera bez zmian."/>
+          </StackPanel></Border>
+          <Border Style="{StaticResource Karta}"><StackPanel>
+            <TextBlock Text="STRAŻNIK W TRAKCIE GRY" Style="{StaticResource Nagl}"/>
+            <TextBlock Style="{StaticResource Opis}" Margin="0,0,0,4" Text="Zawsze włączony: co ok. 20 s zapisuje programy, które w trakcie gry zajmowały procesor lub dysk – w raporcie sesji (PRZESZKODY W TLE) z podpowiedzią, co z nimi zrobić."/>
+            <TextBlock x:Name="SysStraznik" Style="{StaticResource Etyk}" TextWrapping="Wrap" FontSize="12.5"/>
           </StackPanel></Border>
         </StackPanel>
         <StackPanel x:Name="Str_Pow" Visibility="Collapsed">
@@ -1446,7 +1525,7 @@ function New-UstawieniaUI {
     $ui = [System.Windows.Markup.XamlReader]::Parse($xaml)
     $ak = if ($script:PanelAkcentSys) { $script:PanelAkcentSys } else { @{ jasny2 = '#60CDFF'; jasny1 = '#4CC2FF' } }
     $zp = $ui.FindName('Zapisz'); $zp.Background = (New-Object System.Windows.Media.BrushConverter).ConvertFrom($ak.jasny2); $zp.BorderBrush = (New-Object System.Windows.Media.BrushConverter).ConvertFrom($ak.jasny1); $zp.Foreground = [System.Windows.Media.Brushes]::Black
-    foreach ($n in 'Dodaj', 'TestPow', 'OtworzDiag', 'OtworzLog', 'OtworzLogZ', 'OtworzKopie', 'OtworzFolder', 'OtworzRaport', 'OtworzRepo', 'ZglosProblem', 'AktZainstaluj', 'AktSprawdz', 'AktCoNowego', 'WzZapisz', 'WzPrzywroc') { $b = $ui.FindName($n); if ($b) { $b.Foreground = (New-Object System.Windows.Media.BrushConverter).ConvertFrom($ak.jasny2) } }   # v5: wszystkie linki w kolorze akcentu
+    foreach ($n in 'Dodaj', 'TestPow', 'OtworzDiag', 'OtworzLog', 'OtworzLogZ', 'OtworzKopie', 'OtworzFolder', 'OtworzRaport', 'OtworzRepo', 'ZglosProblem', 'AktZainstaluj', 'AktSprawdz', 'AktCoNowego', 'WzZapisz', 'WzPrzywroc', 'SysInstaluj', 'SysUsun', 'SysLog') { $b = $ui.FindName($n); if ($b) { $b.Foreground = (New-Object System.Windows.Media.BrushConverter).ConvertFrom($ak.jasny2) } }   # v5: wszystkie linki w kolorze akcentu
 
     # stan obecny
     $ui.FindName('Autostart').IsChecked = (Test-Path $startupLnk)
@@ -1561,7 +1640,7 @@ function Initialize-UstawieniaV5($ui) {
     # nawigacja
     $ui.FindName('Nav').add_SelectionChanged({ param($s, $e)
         $wyb = [string]$s.SelectedItem.Tag
-        foreach ($n in 'Ogolne', 'Gra', 'Pow', 'Prog', 'Dzwiek', 'Diag', 'Dodatki', 'Info') { $pg = $script:uiUst.FindName('Str_' + $n); if ($pg) { $pg.Visibility = $(if ($n -eq $wyb) { 'Visible' } else { 'Collapsed' }) } }
+        foreach ($n in 'Ogolne', 'Gra', 'Wzorzec', 'System', 'Pow', 'Prog', 'Dzwiek', 'Diag', 'Dodatki', 'Info') { $pg = $script:uiUst.FindName('Str_' + $n); if ($pg) { $pg.Visibility = $(if ($n -eq $wyb) { 'Visible' } else { 'Collapsed' }) } }
     })
     $otw = { param($p) try { if (Test-Path $p) { Start-Process $p } } catch {} }
     $ui.FindName('OtworzDiag').add_Click({ $p = Join-Path $PSScriptRoot 'diagnostyka_COD.log'; if (-not (Test-Path $p)) { [IO.File]::WriteAllText($p, '', (New-Object System.Text.UTF8Encoding($true))) }; Start-Process notepad.exe -ArgumentList ('"' + $p + '"') })
@@ -1573,7 +1652,36 @@ function Initialize-UstawieniaV5($ui) {
     $ui.FindName('OtworzRepo').add_Click({ Start-Process 'https://github.com/kuchar511-commits/cod-godmode' })
     $ui.FindName('ZglosProblem').add_Click({ Open-ZgloszenieProblemu })   # v13
     $ui.FindName('TestPow').add_Click({ Show-Balon 'COD Godmode – test' 'Tak wyglądają powiadomienia COD Godmode – z przyciskami i przypomnieniem.' 'info' '' 'test' })
-    Update-UstWzorzec $ui   # v20.2: wzorzec ustawień gry (Tryb gry)
+    Update-UstWzorzec $ui   # v20.2: wzorzec ustawień gry
+    try { New-WzorzecLista $ui } catch { LogZ ('Ustawienia gry (lista): ' + $_.Exception.Message) }   # v21: wzorzec jak w grze
+    # v21: strona System – pomocnik systemowy
+    foreach ($n in 'SysSesja', 'SysWifi', 'SysSiec', 'SysPriorytet', 'SysDefender') { $ui.FindName($n).IsChecked = [bool]$u[$n.Substring(0, 1).ToLower() + $n.Substring(1)] }
+    try { $ui.FindName('SysStraznik').Text = (Tr (Get-StraznikTekst)) } catch {}
+    Update-UstSystem $ui
+    $ui.FindName('SysLog').add_Click({ $p = Join-Path $script:PomocnikKatalog 'pomocnik.log'; if (Test-Path $p) { Start-Process notepad.exe -ArgumentList ('"' + $p + '"') } })
+    $ui.FindName('SysInstaluj').add_Click({
+        $src = Join-Path $PSScriptRoot 'Pomocnik_COD.ps1'
+        if (-not (Test-Path $src)) { $script:sysInfo = 'brak pliku Pomocnik_COD.ps1 – zainstaluj COD Godmode ponownie'; Update-UstSystem $script:uiUst; return }
+        try {
+            $kto = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+            Start-Process powershell.exe -Verb RunAs -WindowStyle Hidden -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $src + '"'), '-Instaluj', '-Uzytkownik', ('"' + $kto + '"'), '-Wymiana', ('"' + $script:PomocnikWymiana + '"'))
+            $script:sysInfo = 'czekam na zgodę administratora…'; LogZ 'Pomocnik: instalacja – okno zgody administratora'
+        } catch { $script:sysInfo = 'zgoda administratora nie została udzielona'; LogZ ('Pomocnik: instalacja anulowana – ' + $_.Exception.Message) }
+        Update-UstSystem $script:uiUst
+    })
+    $ui.FindName('SysUsun').Tag = @{ t = [string]$ui.FindName('SysUsun').Content; czas = $null }
+    $ui.FindName('SysUsun').add_Click({ param($s, $e)
+        $d = $s.Tag
+        if (-not $d.czas -or ((Get-Date) - $d.czas).TotalSeconds -gt 4) { $d.czas = Get-Date; $s.Content = (Tr 'Na pewno? Kliknij jeszcze raz'); return }
+        $d.czas = $null; $s.Content = (Tr ([string]$d.t))
+        if (Invoke-Pomocnik 'usun' @{}) {
+            $script:sysInfo = 'usuwam i cofam zmiany…'; LogZ 'Pomocnik: usuwanie (Ustawienia → System)'
+            try { $uu = Get-UstawieniaTrybu; foreach ($k in 'sysSesja', 'sysWifi', 'sysSiec', 'sysPriorytet', 'sysDefender') { $uu[$k] = $false }; Save-UstawieniaTrybu $uu } catch {}
+            foreach ($n in 'SysSesja', 'SysWifi', 'SysSiec', 'SysPriorytet', 'SysDefender') { $script:uiUst.FindName($n).IsChecked = $false }
+        } else { $script:sysInfo = 'pomocnik nie odpowiada' }
+        Update-UstSystem $script:uiUst
+    })
+
     foreach ($n in 'WzZapisz', 'WzPrzywroc') {
         $ui.FindName($n).Tag = @{ t = [string]$ui.FindName($n).Content; czas = $null }
         $ui.FindName($n).add_Click({ param($s, $e)
@@ -1635,6 +1743,10 @@ function Save-UstawieniaZOkna($ui) {
         $u.jezyk = $(if ($ui.FindName('JezykPl').IsChecked) { 'pl' } elseif ($ui.FindName('JezykEn').IsChecked) { 'en' } else { 'auto' })   # v11
         $plN = $(if ($ui.FindName('PlatSteam').IsChecked) { 'steam' } elseif ($ui.FindName('PlatBnet').IsChecked) { 'battlenet' } elseif ($ui.FindName('PlatXbox').IsChecked) { 'xbox' } else { 'auto' })   # v12
         if ($plN -ne [string]$u.platforma) { $u.platforma = $plN; $script:platZm = $true }
+        $sysPrzed = @{ siec = [bool]$u.sysSiec; priorytet = [bool]$u.sysPriorytet; defender = [bool]$u.sysDefender }   # v21: strona System
+        foreach ($n in 'SysSesja', 'SysWifi', 'SysSiec', 'SysPriorytet', 'SysDefender') { $cb = $ui.FindName($n); if ($cb -and $cb.IsEnabled) { $u[$n.Substring(0, 1).ToLower() + $n.Substring(1)] = [bool]$cb.IsChecked } }
+        $sysPo = @{ siec = [bool]$u.sysSiec; priorytet = [bool]$u.sysPriorytet; defender = [bool]$u.sysDefender }
+        if (($sysPo.siec -ne $sysPrzed.siec) -or ($sysPo.priorytet -ne $sysPrzed.priorytet) -or ($sysPo.defender -ne $sysPrzed.defender)) { if (Invoke-Pomocnik 'konfiguruj' $sysPo) { $zm += 'funkcje systemowe'; LogZ ('Pomocnik: konfiguracja – karta sieciowa ' + $sysPo.siec + ', priorytet gry ' + $sysPo.priorytet + ', Defender ' + $sysPo.defender) } }
         foreach ($k in 'PanelKoniecSek', 'ProgPing', 'ProgTemp', 'CiszaOd', 'CiszaDo', 'KopieIle', 'PanelPrzezr') { if ($script:uiKroki[$k]) { $u[$k.Substring(0, 1).ToLower() + $k.Substring(1)] = [int]$script:uiKroki[$k].v } }
         if (($u | ConvertTo-Json -Depth 4 -Compress) -ne $przed) {
             if (Test-Path $ustawieniaPath) { Copy-KopiaUstawien $ustawieniaPath }
@@ -1675,11 +1787,141 @@ function Save-UstawieniaZOkna($ui) {
             }
         }
     } catch { LogZ ('Ustawienia (dźwięk): ' + $_.Exception.Message) }
+    try { $nw = Save-WzorzecZListy; if ($nw) { $zm += ('wzorzec ustawień gry (' + $nw + ')') } } catch { LogZ ('Ustawienia (wzorzec gry): ' + $_.Exception.Message) }   # v21
     LogZ ('Ustawienia: zapisane' + $(if ($zm.Count) { ' – ' + ($zm -join ', ') } else { ' (bez zmian)' }))
     return $zm
 }
+# v21 (1.22.0): wzorzec jak menu grafiki w grze (Ustawienia → Ustawienia gry) – listy wartości z plików gry, zapis z kopią poprzedniego
+$script:uiWz = $null; $script:wzListaOdswiez = $false
+function New-WzorzecLista($ui) {
+    $sp = $ui.FindName('WzLista'); if (-not $sp) { return }
+    $sp.Children.Clear(); $script:uiWz = New-Object System.Collections.ArrayList
+    if (-not $script:statOk) { return }
+    $bc = New-Object System.Windows.Media.BrushConverter
+    $wz = $null; try { $wz = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'COD_wzorzec.json')) | ConvertFrom-Json } catch {}
+    if (-not $wz) { $tb = New-Object System.Windows.Controls.TextBlock; $tb.Text = (Tr 'Brak wzorca – Graj nie pilnuje ustawień gry'); $tb.Style = $ui.TryFindResource('Etyk'); [void]$sp.Children.Add($tb); return }
+    $op = @{}; try { $op = Get-OpisyKluczyGry } catch {}
+    $sty = $ui.TryFindResource('Lista')
+    foreach ($kat in $script:WzorzecKategorie) {
+        $wiersze = @()
+        foreach ($e in $kat.k) {
+            $s = $(if ($e.s) { [string]$e.s } else { 'ustawienia' })
+            $sek = $wz.$s; if (-not $sek -or -not $sek.PSObject.Properties[$e.k]) { continue }
+            $wiersze += @{ e = $e; s = $s; v = [string]$sek.($e.k) }
+        }
+        if (-not $wiersze.Count) { continue }
+        $karta = New-Object System.Windows.Controls.Border; $karta.Style = $ui.TryFindResource('Karta')
+        $st = New-Object System.Windows.Controls.StackPanel; $karta.Child = $st
+        $h = New-Object System.Windows.Controls.TextBlock; $h.Text = (Tr ([string]$kat.n)).ToUpper(); $h.Style = $ui.TryFindResource('Nagl'); [void]$st.Children.Add($h)
+        foreach ($w in $wiersze) {
+            $o = $op[$w.s + '|' + $w.e.k]
+            $g = New-Object System.Windows.Controls.Grid; $g.Margin = '0,3,0,3'
+            foreach ($cw in '*', 'Auto') { $cd = New-Object System.Windows.Controls.ColumnDefinition; $cd.Width = $cw; [void]$g.ColumnDefinitions.Add($cd) }
+            $lp = New-Object System.Windows.Controls.StackPanel; $lp.VerticalAlignment = 'Center'; $lp.Margin = '0,0,12,0'
+            $l = New-Object System.Windows.Controls.TextBlock; $l.Text = (Tr ([string]$w.e.n)); $l.Style = $ui.TryFindResource('Etyk'); $l.ToolTip = [string]$w.e.k; $l.TextWrapping = 'Wrap'
+            [void]$lp.Children.Add($l)
+            if ($o -and [string]$o.v -ne $w.v) {   # inna wartość w grze teraz
+                $d = New-Object System.Windows.Controls.TextBlock; $d.Text = (Tr 'w grze teraz') + ': ' + (Tr (Format-WartoscGry ([string]$o.v))); $d.FontSize = 11.5; $d.FontFamily = $l.FontFamily; $d.Foreground = $bc.ConvertFrom('#FFFCE100'); [void]$lp.Children.Add($d)
+            }
+            [void]$g.Children.Add($lp)
+            $cb = New-Object System.Windows.Controls.ComboBox; if ($sty) { $cb.Style = $sty }; $cb.VerticalAlignment = 'Center'
+            foreach ($x in (Get-OpcjeKluczaWzorca $w.e $o $w.v)) { $it = New-Object System.Windows.Controls.ComboBoxItem; $it.Content = (Tr (Format-WartoscGry $x)); $it.Tag = [string]$x; [void]$cb.Items.Add($it); if ([string]$x -eq $w.v) { $cb.SelectedItem = $it } }
+            [System.Windows.Controls.Grid]::SetColumn($cb, 1); [void]$g.Children.Add($cb)
+            [void]$st.Children.Add($g)
+            [void]$script:uiWz.Add(@{ s = $w.s; k = [string]$w.e.k; cb = $cb; v = $w.v })
+        }
+        [void]$sp.Children.Add($karta)
+    }
+}
+function Save-WzorzecZListy {   # zmiany z listy → wzorzec (kopia poprzedniego w _kopie_zapasowe); zwraca liczbę zmian
+    if (-not $script:uiWz -or -not $script:uiWz.Count) { return 0 }
+    $zm = @(); foreach ($x in $script:uiWz) { $sel = $x.cb.SelectedItem; if (-not $sel) { continue }; $nv = [string]$sel.Tag; if ($nv -ne $x.v) { $zm += @{ s = $x.s; k = $x.k; a = $x.v; b = $nv } } }
+    if (-not $zm.Count) { return 0 }
+    $wzP = Join-Path $PSScriptRoot 'COD_wzorzec.json'
+    try { $kd = Join-Path $PSScriptRoot '_kopie_zapasowe'; New-Item -ItemType Directory -Force -Path $kd | Out-Null; Copy-Item $wzP (Join-Path $kd ('COD_wzorzec.json.backup_' + (Get-Date).ToString('yyyyMMdd_HHmmss') + '_edycja')) -Force } catch {}
+    $wz = [IO.File]::ReadAllText($wzP) | ConvertFrom-Json
+    foreach ($z in $zm) { $wz.($z.s).($z.k) = [string]$z.b; LogZ ('Wzorzec (edycja w Ustawieniach): ' + $z.k + '  ' + $z.a + ' -> ' + $z.b) }
+    [IO.File]::WriteAllText($wzP, ($wz | ConvertTo-Json -Depth 4), (New-Object System.Text.UTF8Encoding($false)))
+    try { Test-TestABPoZapisie } catch {}
+    return $zm.Count
+}
+# v21: po sesji, gdy ustawienia gry różnią się od wzorca – pytanie: zapisać jako wzorzec czy przywrócić
+$script:pytajWzorzec = $null
+function Get-ZmianyUstawienLista {
+    $kon = $(if ($script:got) { $script:got.kontrola } else { $null }); $l = @()
+    foreach ($r in @(if ($kon) { $kon.roznice })) {
+        if ([string]$r -match '^Roznica \((ustawienia|profil|profilWZ)\): (\S+)\s+(.*?) \(wzorzec: (.*)\)$') {
+            $l += @{ k = $matches[2]; t = (Get-NazwaKluczaWzorca $matches[2]) + ': ' + (Format-WartoscGry $matches[4].Trim()) + ' → ' + (Format-WartoscGry $matches[3].Trim()) }
+        }
+    }
+    return $l
+}
+function Get-PanelZmianyModel {
+    $z = @(Get-ZmianyUstawienLista)
+    $m = @{ tytul = 'Zmienione ustawienia gry'; podtytul = 'w grze inaczej niż we wzorcu'; stan = 'info'; stanTekst = 'Po grze'; hero = "$($z.Count) " + (Get-Odmiana $z.Count 'zmiana' 'zmiany' 'zmian')
+            heroOpis = 'wzorzec → teraz w grze'; heroOpisStan = 'info'; prawo1 = ''; prawo2 = ''; kafle = @(); mecze = $null; stopka = ''; uwagi = @() }
+    if (-not $z.Count) { $m.hero = 'Zgodne'; $m.heroOpis = 'gra ma ustawienia z wzorca'; $m.stan = 'ok'; $m.heroOpisStan = 'ok' }
+    $m.uwagi = @($z | Select-Object -First 9 | ForEach-Object { @{ t = $_.t; st = 'info' } })
+    if ($z.Count -gt 9) { $m.uwagi += @{ t = 'i ' + ($z.Count - 9) + ' innych'; st = 'off' } }
+    $m.rada = 'Zapisz – te ustawienia zostają jako nowy wzorzec, Graj przestanie je cofać. Przywróć – gra wraca do wzorca (przy następnym Graj i tak by wróciła).'; $m.radaStan = 'info'
+    return $m
+}
+function Show-ZmianyUstawien {
+    if (-not $script:panelOk -or -not $script:statOk) { return }
+    $z = @(Get-ZmianyUstawienLista); if (-not $z.Count) { return }
+    LogZ ('Po sesji: zmienione ustawienia gry (' + $z.Count + ') – pytam: zapisać jako wzorzec czy przywrócić')
+    $me = [System.Diagnostics.Process]::GetCurrentProcess(); try { $me.PriorityClass = 'Normal' } catch {}
+    try { Show-CodPanel -Model (Get-PanelZmianyModel) -Seconds 90 -Przyciski @(@{ t = 'Zapisz'; potw = 'Na pewno?'; opis = 'Obecne ustawienia gry stają się wzorcem – poprzedni trafia do kopii zapasowych'; a = { [void](Invoke-NaprawWzorzec -Zapisz) } }, @{ t = 'Przywróć'; opis = 'Gra wraca do ustawień z wzorca (tylko przy zamkniętej grze)'; a = { [void](Invoke-NaprawWzorzec) } }, @{ t = 'Później'; a = { LogZ 'Po sesji: decyzja o ustawieniach gry odłożona (Graj przywróci wzorzec przy starcie)' } }) }
+    catch { LogZ ('Panel zmian ustawień: ' + $_.Exception.Message) }
+    try { $me.PriorityClass = 'BelowNormal' } catch {}
+    Clear-Pamiec
+}
+function Get-InfoGotowosci {   # v21: informacje bez wpływu na stan ikony (np. zmienione ustawienia jakości – shadery)
+    $g = $script:got; $l = @()
+    if ($g -and $g.kps -and $g.kps.aktualizacja) { foreach ($cz in @(([string]$g.kps.aktualizacja) -split '; (?=zmienione ustawienia grafiki)')) { if ($cz -like 'zmienione ustawienia grafiki*') { $l += ($cz.Substring(0, 1).ToUpper() + $cz.Substring(1)) } } }
+    return $l
+}
+function Test-UwagiPrzejsciowe {   # v21: uwagi, które same mijają – sprawdzenie co 2 min zamiast co 20
+    return [bool]@(Get-UwagiGotowosci | Where-Object { $_ -match 'Windows Update instaluje|Steam pobiera|czeka na aktualizację w Steam|utrata pakietów|wahania pingu' }).Count
+}
+# v21: pomocnik systemowy w Ustawieniach (strona System) i odpowiedzi pomocnika
+$script:sysInfo = $null; $script:pomSpr = $false
+function Update-UstSystem($ui) {
+    if (-not $ui -or -not $script:statOk) { return }
+    try {
+        $ps = Get-PomocnikStan; $wzr = Get-PomocnikWersjaZrodla
+        if ($ps -and $script:sysInfo -like 'czekam*') { $script:sysInfo = $null; LogZ ('Pomocnik: włączony (wersja ' + $ps.wersja + ')') }
+        $tx = $(if (-not $ps) { 'Pomocnik nie jest włączony – funkcje poniżej wymagają jednej zgody administratora' }
+                elseif ([int]$ps.wersja -lt $wzr) { 'Pomocnik włączony – jest nowsza wersja: kliknij Zaktualizuj pomocnika' }
+                else { 'Pomocnik włączony · bez okien zgody przy grze' + $(if ($ps.sesja -and $ps.sesja.aktywna) { ' · teraz aktywne zmiany na czas gry' } else { '' }) })
+        $ui.FindName('SysStan').Text = (Tr $tx) + $(if ($script:sysInfo) { ' · ' + (Tr $script:sysInfo) } else { '' })
+        $b = $ui.FindName('SysInstaluj'); $b.Content = (Tr $(if (-not $ps) { 'Włącz pomocnika (zgoda administratora)' } else { 'Zaktualizuj pomocnika (zgoda administratora)' }))
+        $b.Visibility = $(if (-not $ps -or [int]$ps.wersja -lt $wzr) { 'Visible' } else { 'Collapsed' })
+        $ui.FindName('SysUsun').Visibility = $(if ($ps) { 'Visible' } else { 'Collapsed' }); $ui.FindName('SysLog').Visibility = $(if ($ps) { 'Visible' } else { 'Collapsed' })
+        foreach ($n in 'SysSesja', 'SysWifi', 'SysSiec', 'SysPriorytet', 'SysDefender') { $ui.FindName($n).IsEnabled = [bool]$ps }
+    } catch {}
+}
+function Get-StraznikTekst {   # ostatnia sesja – przeszkody w tle
+    try {
+        $h = @(Read-HistoriaSesji | Where-Object { (ConvertTo-Liczba $_.minuty) -ge 10 }) | Select-Object -Last 1
+        if (-not $h -or -not $h.PSObject.Properties['tlo_skoki']) { return 'Dane pojawią się po najbliższej sesji.' }
+        $d = [string]$h.data; try { $d = ([datetime]::ParseExact([string]$h.data, 'yyyy-MM-dd', $null)).ToString('dd.MM') } catch {}
+        if (-not [string]$h.tlo_skoki) { return ('Ostatnia sesja (' + $d + ' ' + $h.start + '): bez skoków w tle.') }
+        return ('Ostatnia sesja (' + $d + ' ' + $h.start + '): ' + [string]$h.tlo_skoki)
+    } catch { return '' }
+}
+function Receive-PomocnikWyniki {
+    foreach ($w in @(Get-PomocnikWyniki)) {
+        if (-not $w) { continue }
+        $tx = (@($w.wynik) | Where-Object { $_ }) -join '; '
+        LogZ ('Pomocnik (' + [string]$w.akcja + '): ' + $tx)
+        if (@('konfiguruj', 'usun') -contains [string]$w.akcja) { Show-Balon $(if ($w.akcja -eq 'usun') { 'Pomocnik systemowy usunięty' } else { 'Funkcje systemowe' }) $tx $(if ($w.ok) { 'info' } else { 'warn' }) 'ustawienia' }
+        if ([string]$w.akcja -eq 'usun') { $script:sysInfo = $null }
+    }
+}
 function Update-UstWzorzec($ui) {   # v20.2: stan wzorca w oknie Ustawień (co 0,7 s przy otwartym oknie)
     if (-not $ui) { return }
+    if ($script:wzListaOdswiez -and -not $script:naprawProc) { $script:wzListaOdswiez = $false; try { New-WzorzecLista $ui } catch { LogZ ('Ustawienia gry (lista): ' + $_.Exception.Message) } }   # v21
     try {
         $ui.FindName('WzStan').Text = (Tr (Get-WzorzecStan))
         $ww = $ui.FindName('WzWynik'); if ($script:wzWynik) { $ww.Text = (Tr ([string]$script:wzWynik)); $ww.Visibility = 'Visible' } else { $ww.Visibility = 'Collapsed' }
@@ -1714,7 +1956,7 @@ function Show-Ustawienia {
         $ui.FindName('Zapisz').add_Click({ $zm = Save-UstawieniaZOkna $ui; $win.Close(); if ($script:uiBlad) { Show-Balon 'Ustawienia' $script:uiBlad 'warn' } elseif (@($zm).Count) { Show-Balon 'Ustawienia zapisane' ('Zmienione: ' + ($zm -join ', ') + '. Tryb gry: od następnej sesji.') 'info' } })
         $script:wzWynik = $null
         $script:tWzUi = New-Object System.Windows.Threading.DispatcherTimer; $script:tWzUi.Interval = [TimeSpan]::FromMilliseconds(700)   # v20.2: stan wzorca na żywo
-        $script:tWzUi.add_Tick({ try { if ($script:naprawProc -or $script:naprawSpr) { Receive-Naprawa }; [void](Receive-Sprawdzenie); Update-UstWzorzec $script:uiUst } catch {} }); $script:tWzUi.Start()
+        $script:tWzUi.add_Tick({ try { if ($script:naprawProc -or $script:naprawSpr) { Receive-Naprawa }; [void](Receive-Sprawdzenie); Update-UstWzorzec $script:uiUst; Update-UstSystem $script:uiUst } catch {} }); $script:tWzUi.Start()
         [void]$win.ShowDialog()
         try { if ($script:tWzUi) { $script:tWzUi.Stop(); $script:tWzUi = $null } } catch {}
         try { if ($script:tAktUi) { $script:tAktUi.Stop(); $script:tAktUi = $null } } catch {}   # v9: sprawdzenie dokończy zegar główny
@@ -1791,7 +2033,8 @@ function Update-StanGry {
     } elseif (-not $sesjaTeraz -and $script:sesja) {
         $script:sesja = $false; $script:koniecSesji = Get-Date; if (-not (Test-IkonaTrybuGry)) { Set-IkonaProgramu $true }   # v17: inaczej wróci po schowaniu ikony trybu gry (zegar co 1 s)
         try { [System.Diagnostics.Process]::GetCurrentProcess().PriorityClass = 'BelowNormal' } catch {}
-        $script:ostSpr = (Get-Date).AddMinutes(-18)   # świeża gotowość ok. 2 min po sesji (ostatni wynik)
+        $script:ostSpr = (Get-Date).AddMinutes(-20).AddSeconds(25)   # v21: świeża gotowość ok. 25 s po sesji (pytanie o zmienione ustawienia)
+        $script:pytajWzorzec = Get-Date
         LogZ 'Sesja zakończona – ikona COD Godmode wraca'
     }
 }
@@ -1846,6 +2089,7 @@ function Invoke-Akcja([string]$A) {
         'dziennik' { try { Start-Process notepad.exe -ArgumentList ('"' + (Join-Path $PSScriptRoot 'Graj_COD.log') + '"') } catch {} }
         'ustawienia' { Show-Ustawienia }
         'testab' { Show-TestAB }   # v18
+        'wzorzec-pytaj' { Show-ZmianyUstawien }   # v21
         'widzet' { Install-Widzet }   # v19
         'aktualizacje' { $script:akt.reczne = $true; if (-not (Start-AktZadanie 'sprawdz')) { $script:akt.reczne = $false; Show-Balon 'Aktualizacje COD Godmode' ('Nie mogę sprawdzić: ' + $script:akt.blad) 'warn' '' 'programblad' } }   # v9
         'aktualizuj' { Start-AktInstalacja }
@@ -1872,6 +2116,12 @@ if ($TestPanel) {
         $konB = $(if ($script:got) { $script:got.kontrola } else { $null }); $wierszeWz = @()   # v20.2: wiersze wzorca z prawdziwej funkcji (przykładowe 2 różnice)
         try { if ($script:got) { $script:got.kontrola = @{ razem = 62; roznice = @('Roznica (ustawienia): ShadowQuality@0  High (wzorzec: Medium)', 'Roznica (ustawienia): MaxFpsInGame@0  237 (wzorzec: 220)'); uwagi = @(); brakWzorca = $false }; $wierszeWz = @(Get-UwagiZNaprawa | Where-Object { $_.t -like 'Ustawienia gry*' -or $_.t -like 'Zmieniłeś*' }); $script:got.kontrola = $konB } } catch { if ($script:got) { $script:got.kontrola = $konB } }
         $wyn += 'gotowość – wiersze wzorca: ' + ((@($wierszeWz) | ForEach-Object { $_.b + $(if ($_.potw) { ' (potw.)' } else { '' }) }) -join ', ') + ' · stan wzorca: ' + (Get-WzorzecStan)
+        try {   # v21: panel po sesji ze zmienionymi ustawieniami (przykładowe różnice)
+            if ($script:got) { $script:got.kontrola = @{ razem = 62; roznice = @('Roznica (ustawienia): ShadowQuality@0  High (wzorzec: Medium)', 'Roznica (ustawienia): MaxFpsInGame@0  237 (wzorzec: 240)', 'Roznica (profil): Fov@1  105.000000 (wzorzec: 110.000000)'); uwagi = @(); brakWzorca = $false }
+                $wyn += 'po sesji – zmiany: ' + ((@(Get-ZmianyUstawienLista) | ForEach-Object { $_.t }) -join ' | ')
+                Show-CodPanel -Model (Get-PanelZmianyModel) -Przyciski @(@{ t = 'Zapisz'; potw = 'Na pewno?'; a = {} }, @{ t = 'Przywróć'; a = {} }, @{ t = 'Później'; a = {} }) -RenderTo (Join-Path $TestOut 'panel_zmiany.png'); $wyn += 'panel zmian po sesji: OK'
+                $script:got.kontrola = $konB }
+        } catch { $wyn += 'panel zmian po sesji: ' + $_.Exception.Message; if ($script:got) { $script:got.kontrola = $konB } }
         $mU.uwagi = @($przyk | ForEach-Object { $n = Get-NaprawaUwagi $_; @{ t = $_.Substring(0, 1).ToUpper() + $_.Substring(1); st = 'warn'; b = $n.b; a = $n.a; opis = $n.opis } }) + @(@($wierszeWz) | ForEach-Object { $x = $_.Clone(); $x.a = {}; $x })
         $mU.stan = 'warn'; $mU.stanTekst = (Get-PowodUwagi $przyk[0]) + ' +2'; $mU.hero = '3 uwagi'; $mU.heroOpis = 'napraw jednym kliknięciem'; $mU.heroOpisStan = 'warn'
         Show-CodPanel -Model $mU -Przyciski (Get-PrzyciskiGotowosci) -RenderTo (Join-Path $TestOut 'panel_gotowosc_uwagi.png'); $wyn += 'panel z uwagami: OK'
@@ -1926,15 +2176,16 @@ if ($TestPanel) {
     } catch { $wyn += 'benchmark: ' + $_.Exception.Message }
     try {   # v5: każda strona Ustawień do osobnego PNG
         $ui = New-UstawieniaUI
-        foreach ($str in 'Ogolne', 'Gra', 'Pow', 'Prog', 'Dzwiek', 'Diag', 'Dodatki', 'Info') {
-            foreach ($n in 'Ogolne', 'Gra', 'Pow', 'Prog', 'Dzwiek', 'Diag', 'Dodatki', 'Info') { $ui.FindName('Str_' + $n).Visibility = $(if ($n -eq $str) { 'Visible' } else { 'Collapsed' }) }
+        foreach ($str in 'Ogolne', 'Gra', 'Wzorzec', 'System', 'Pow', 'Prog', 'Dzwiek', 'Diag', 'Dodatki', 'Info') {
+            foreach ($n in 'Ogolne', 'Gra', 'Wzorzec', 'System', 'Pow', 'Prog', 'Dzwiek', 'Diag', 'Dodatki', 'Info') { $ui.FindName('Str_' + $n).Visibility = $(if ($n -eq $str) { 'Visible' } else { 'Collapsed' }) }
             foreach ($it in $ui.FindName('Nav').Items) { $it.IsSelected = ([string]$it.Tag -eq $str) }
             $ui.Measure([System.Windows.Size]::new([double]::PositiveInfinity, [double]::PositiveInfinity)); $ui.Arrange([System.Windows.Rect]::new($ui.DesiredSize)); $ui.UpdateLayout()
             $rtb = New-Object System.Windows.Media.Imaging.RenderTargetBitmap([int]($ui.ActualWidth * 2), [int]($ui.ActualHeight * 2), 192, 192, [System.Windows.Media.PixelFormats]::Pbgra32); $rtb.Render($ui)
             $enc = New-Object System.Windows.Media.Imaging.PngBitmapEncoder; $enc.Frames.Add([System.Windows.Media.Imaging.BitmapFrame]::Create($rtb))
             $fs = [IO.File]::Create((Join-Path $TestOut ('ustawienia_' + $str + '.png'))); $enc.Save($fs); $fs.Close()
         }
-        $wyn += 'ustawienia: OK (8 stron)'
+        $wyn += 'ustawienia: OK (10 stron)'
+        try { $wyn += ('ustawienia gry: ' + $(if ($script:uiWz) { $script:uiWz.Count } else { 0 }) + ' wierszy · jedna wartość do wyboru: ' + ((@($script:uiWz | Where-Object { $_.cb.Items.Count -lt 2 }) | ForEach-Object { $_.k }) -join ', ') + ' · system: ' + $ui.FindName('SysStan').Text + ' · strażnik: ' + $ui.FindName('SysStraznik').Text) } catch { $wyn += 'ustawienia gry: ' + $_.Exception.Message }   # v21
         $mA = [System.Diagnostics.Process]::GetCurrentProcess().PrivateMemorySize64   # v8.1: pamięć zwolniona po zamknięciu Ustawień
         $script:uiUst = $null; $script:uiKroki = @{}; $script:uiProg = $null; $ui = $null; try { [System.Runtime.GCSettings]::LargeObjectHeapCompactionMode = 'CompactOnce' } catch {}; Clear-Pamiec
         $wyn += ('ustawienia: pamięć po zamknięciu {0:N0} → {1:N0} MB' -f ($mA / 1MB), ([System.Diagnostics.Process]::GetCurrentProcess().PrivateMemorySize64 / 1MB))
@@ -1975,6 +2226,11 @@ function Invoke-TickGlowny {
         $script:tPow = $teraz; Show-PowiadomieniaZKolejki; Test-RaportGotowy
         if ($script:toasty.Count) { Receive-KlikniecieToast }   # v3
         if ($script:naprawSpr -or $script:naprawProc) { try { Receive-Naprawa } catch {} }   # v6: naprawa skończona po zamknięciu panelu
+        if ($script:statOk) { try { Receive-PomocnikWyniki } catch {} }   # v21: odpowiedzi pomocnika systemowego
+        if ($script:statOk -and -not $script:pomSpr -and ($teraz - $script:startZ).TotalSeconds -ge 60 -and -not $script:sesja -and -not $script:graDziala) {   # v21: przerwana sesja zostawiła zmiany na czas gry
+            $script:pomSpr = $true
+            try { $psS = Get-PomocnikStan; if ($psS -and $psS.sesja -and $psS.sesja.aktywna -and -not (Test-Path (Join-Path $PSScriptRoot 'Graj_COD.stan.json'))) { LogZ 'Pomocnik: zmiany na czas gry zostały po przerwanej sesji – przywracam'; [void](Stop-PomocnikSesja) } } catch {}
+        }
         if ($script:akt.bg) { [void](Receive-AktZadanie) }   # v9: aktualizacje
         Receive-AktFlaga
         if ($script:widzetWl) { Receive-WidzetAkcja; if (($teraz - $script:tWidzet).TotalSeconds -ge 5) { $script:tWidzet = $teraz; Save-Widzet } }   # v19
@@ -1994,7 +2250,7 @@ function Invoke-TickGlowny {
             if ($nK) { LogZ ("Kopie zapasowe: $nK starszych wersji przeniesionych do _kopie_zapasowe\archiwum_kopii.zip (zostaje $ileK najnowszych każdego pliku)") }
         }
     }
-    if (-not $script:bg -and -not $script:sesja -and -not $script:graDziala -and ($teraz - $script:startZ).TotalSeconds -ge 45 -and ($teraz - $script:ostSpr).TotalMinutes -ge 20) { Start-Sprawdzenie }
+    if (-not $script:bg -and -not $script:sesja -and -not $script:graDziala -and ($teraz - $script:startZ).TotalSeconds -ge 45 -and ($teraz - $script:ostSpr).TotalMinutes -ge $(if (Test-UwagiPrzejsciowe) { 2 } else { 20 })) { Start-Sprawdzenie }   # v21: uwagi przejściowe – co 2 min
     if ($script:aktAuto -and -not $script:akt.bg -and -not $script:bg -and -not $script:sesja -and -not $script:graDziala -and ($teraz - $script:startZ).TotalSeconds -ge 120 -and ($teraz - $script:akt.ost).TotalHours -ge 24) { [void](Start-AktZadanie 'sprawdz') }   # v9: przy starcie (po 2 min) i co 24 h
     if ($script:akt.nowa -and -not $script:akt.bg -and ($teraz - $script:tTydz).TotalSeconds -lt 2) { Show-AktPowiadomienie }   # v9: przypomnienie raz na dobę (co 5 min sprawdzane razem z tygodniem)
     if ($script:statOk -and ($teraz - $script:tDiag).TotalMinutes -ge 5) { $script:tDiag = $teraz; try { Save-BledyCiche 'ikona przy zegarze' } catch {} }   # v4

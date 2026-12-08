@@ -12,6 +12,8 @@
 #      czas na 240 Hz, kształt = lekki / ciężki, najlepszy ▲ i najsłabszy ▼, klik → raport na tym meczu); przyciski z potwierdzeniem
 #      (.potw) i opisem (.opis), dwa rzędy przy długich etykietach. Podgląd po najechaniu znika od razu po zjechaniu z ikony.
 #      Kliknięcie poza panelem (Gotowość, na żywo, koniec) zamyka go.
+# v23 (08.12.2026, 1.22.0): podgląd po najechaniu chowany prawym kliknięciem i zablokowany, dopóki menu ikony jest otwarte (+1,5 s po
+#      zamknięciu) – wcześniej ruch myszy nad ikoną pokazywał go znowu nad menu.
 # v22 (08.12.2026, 1.21.3): przycisk w wierszu uwagi z potwierdzeniem (.potw – pierwsze kliknięcie pyta, drugie w ciągu 4 s wykonuje),
 #      np. „Zapisz jako wzorzec” w Gotowości do gry.
 # v21 (05.12.2026, 1.20.0): karta wyniku (model .karta) – w obrazku bez paska czasu, sam podpis ze stroną projektu.
@@ -942,11 +944,19 @@ function Initialize-PodgladNat {
 }
 $script:CodPodglad = $null; $script:CodPodgladModel = $null; $script:CodPodgladTray = $null; $script:CodPodgladWl = $true
 $script:CodPodgladBudowa = $false; $script:CodPodgladOkna = New-Object System.Collections.ArrayList   # v15: blokada ponownego wejścia + wszystkie okienka
+$script:CodPodgladBlokDo = [datetime]::MinValue   # v23: blokada podglądu (prawy klik, otwarte menu)
+function Set-CodPodgladBlokada([double]$Sek) { $script:CodPodgladBlokDo = (Get-Date).AddSeconds($Sek); if ($Sek -gt 0) { try { Hide-CodPodglad } catch {} } }
+function Test-CodPodgladBlokada { return ((Get-Date) -lt $script:CodPodgladBlokDo) }
 function Register-CodPodglad($Tray, [scriptblock]$Model) {
     $script:CodPodgladTray = $Tray; $script:CodPodgladModel = $Model
     try { if (Get-Command Get-UstawieniaTrybu -ErrorAction SilentlyContinue) { $u = Get-UstawieniaTrybu; if ($null -ne $u.podgladIkony) { $script:CodPodgladWl = [bool]$u.podgladIkony } } } catch {}
     if ($script:CodPodgladWl) { try { $Tray.Text = '' } catch {} }   # natywny dymek nie zasłania podglądu
-    $Tray.add_MouseMove({ if ($script:CodPodgladWl) { try { Show-CodPodglad } catch {} } })
+    $Tray.add_MouseMove({ if ($script:CodPodgladWl -and -not (Test-CodPodgladBlokada)) { try { Show-CodPodglad } catch {} } })
+    $Tray.add_MouseDown({ param($s, $e) if ($e.Button -eq [System.Windows.Forms.MouseButtons]::Right) { Set-CodPodgladBlokada 3 } })   # v23
+    if ($Tray.ContextMenuStrip) {   # v23: menu otwarte – bez podglądu; po zamknięciu chwila przerwy (kursor zwykle jest jeszcze nad ikoną)
+        $Tray.ContextMenuStrip.add_Opening({ Set-CodPodgladBlokada 86400 })
+        $Tray.ContextMenuStrip.add_Closed({ $script:CodPodgladBlokDo = (Get-Date).AddSeconds(1.5) })
+    }
 }
 function Get-CodTrayRect {
     try {
@@ -1016,6 +1026,7 @@ function Hide-CodPodglad {
 }
 function Show-CodPodglad([string]$RenderTo) {
     if (-not $RenderTo) {
+        if (Test-CodPodgladBlokada) { return }   # v23: prawy klik / otwarte menu
         if ($script:CodPodglad) { $script:CodPodglad.ruch = Get-Date; return }
         if ($script:CodPodgladBudowa) { return }   # v15: okienko właśnie powstaje (ruch myszy w trakcie budowy)
         if ($script:CodPanelZamknij -or -not $script:CodPodgladModel) { return }   # otwarty panel – bez podglądu

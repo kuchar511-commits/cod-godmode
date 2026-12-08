@@ -1,8 +1,15 @@
-﻿COD Godmode v1.21.3 (08.12.2026)   (do wersji 1.6.7: COD_goodmode)
+﻿COD Godmode v1.22.0 (08.12.2026)   (do wersji 1.6.7: COD_goodmode)
 Nakładka i tracker trybu gry dla Call of Duty (Call of Duty HQ – MW4 / Warzone: Steam, Battle.net albo aplikacja Xbox / PC Game Pass)
 Autor: Marcin · skrypty: claude-opus-5-5
 
 CO ROBI
+• Nowe w 1.22.0: Ustawienia → „Ustawienia gry” – wzorzec ułożony jak menu grafiki w grze (listy dozwolonych wartości
+  z plików gry, na żółto inna wartość w grze teraz, zmiana i zapis z kopią poprzedniego). Po grze, gdy zmienisz coś
+  w ustawieniach gry, COD Godmode pyta: zapisać jako wzorzec czy przywrócić. Ustawienia → „System” – pomocnik systemowy
+  (jedna zgoda administratora, wszystko z cofaniem): sesja bez przeszkód (pauza Windows Update i indeksowania na czas gry),
+  Wi-Fi wyłączane przy grze po kablu, karta sieciowa bez oszczędzania energii, wysoki priorytet procesora i dysku dla gry
+  (ustawienie Windows, bez dotykania procesu gry), wykluczenia Defendera (folder gry, cache shaderów). Strażnik w trakcie gry:
+  programy, które w meczu zajmowały procesor lub dysk – w raporcie (PRZESZKODY W TLE) z radą.
 • Ikona COD Godmode przy zegarze – działa od startu Windows. Klik: panel „Gotowość do gry” (ustawienia gry
   zgodne z wzorcem, sterownik NVIDIA, ping, Windows, aktualizacja gry, tryb Legion, wynik ostatniej sesji)
   z przyciskami Graj, Raport, Dziennik, Ustawienia (drugie kliknięcie zamyka panel). Uwagi mają przycisk naprawy

@@ -15,6 +15,11 @@
 # v25 (29.11.2026, 1.10.0): Get-RaportSkok – raport otwarty od razu na meczu / sekcji (plik przejściowy z przekierowaniem,
 #      bo Windows gubi #kotwicę przy otwieraniu pliku); Start-Raport -Kotwica. 1.10.1: VRAM w statystykach GPU (vMax, vTot, v95Pct),
 #      „brak zdarzeń w dzienniku” jako szum diagnostyki.
+# v35 (08.12.2026, 1.22.0): wzorzec jak menu grafiki w grze ($script:WzorzecKategorie, Get-OpisyKluczyGry – dozwolone wartości z komentarzy
+#      w plikach gry, Format-WartoscGry); uwaga o shaderach tylko przy zmianach jakości (bez limitu klatek, generowania klatek, Reflex,
+#      FOV…); „Windows Update instaluje” tylko, gdy TiWorker naprawdę pracuje (migawka czasu procesora, bez otwierania procesów);
+#      strażnik w trakcie gry – skoki procesora i dysku procesów w tle (historia: tlo_skoki, rada co zrobić); pomocnik systemowy
+#      (Invoke-Pomocnik, Start-/Stop-PomocnikSesja – Pomocnik_COD.ps1 z uprawnieniami administratora, z cofaniem zmian).
 # v34 (05.12.2026, 1.21.0): test A/B ustawień – propozycje z danych (limit klatek, DLSS, cienie), zmiana we wzorcu, porównanie meczów
 #      przed / po (historia_meczow.csv), wynik zostaw / cofnij, historia_testow.csv (sekcja na końcu pliku).
 # v33.3 (05.12.2026, 1.20.3): szybszy start trybu gry – seria 10 pingów przed grą (ok. 1,8 s) może iść w tle od początku trybu gry
@@ -1111,6 +1116,98 @@ function Get-SkrotGrafiki($G) {
     $md5 = [Security.Cryptography.MD5]::Create()
     try { return (-join @($md5.ComputeHash([Text.Encoding]::UTF8.GetBytes($t)) | Select-Object -First 4 | ForEach-Object { $_.ToString('x2') })) } finally { $md5.Dispose() }
 }
+# v35 (1.22.0): wzorzec ustawień gry jak menu grafiki w grze – kategorie, nazwy, dozwolone wartości z komentarzy w plikach gry
+$script:WzorzecKategorie = @(
+    @{ n = 'Wyświetlanie'; k = @(
+        @{ k = 'DisplayMode@0'; n = 'Tryb wyświetlania' }, @{ k = 'PreferredDisplayMode@0'; n = 'Preferowany tryb wyświetlania' },
+        @{ k = 'CapFps@0'; n = 'Własny limit klatek' }, @{ k = 'MaxFpsInGame@0'; n = 'Limit klatek w grze'; p = @('120', '144', '165', '180', '200', '220', '230', '237', '240', '250', '300') },
+        @{ k = 'VSync@0'; n = 'Synchronizacja pionowa (V-Sync)' }, @{ k = 'NvidiaReflex@0'; n = 'NVIDIA Reflex Low Latency' }, @{ k = 'HDR@0'; n = 'HDR' }) },
+    @{ n = 'Skalowanie i generowanie klatek'; k = @(
+        @{ k = 'DynamicSceneResolution@0'; n = 'Dynamiczna rozdzielczość' }, @{ k = 'ResolutionMultiplier@0'; n = 'Rozdzielczość renderowania (%)'; p = @('50', '66', '75', '80', '90', '100', '110', '125', '150') },
+        @{ k = 'DLSSPerfModeMP@0'; n = 'DLSS Super Resolution – tryb' }, @{ k = 'DLSSModelUI@0'; n = 'DLSS – model' },
+        @{ k = 'DLSSSharpnessMP@0'; n = 'Wyostrzanie DLSS'; p = @('0.000000', '0.100000', '0.200000', '0.300000', '0.400000', '0.500000', '0.600000', '0.700000', '0.800000', '1.000000') },
+        @{ k = 'DLSSFrameGeneration@0'; n = 'Generowanie klatek DLSS' }, @{ k = 'DLSSFrameGenerationmultiType@0'; n = 'Generowanie klatek – tryb' },
+        @{ k = 'DLSSFrameGenerationmulti@0'; n = 'Generowanie klatek – mnożnik' }, @{ k = 'DLSSFrameGenerationmulti@1'; n = 'Generowanie klatek – mnożnik (2)' },
+        @{ k = 'DLSSFrameGenerationDynamicMulti@1'; n = 'Generowanie dynamiczne – cel kl/s'; p = @('120.000000', '144.000000', '165.000000', '180.000000', '200.000000', '220.000000', '237.000000', '240.000000', '300.000000', '360.000000', '480.000000') },
+        @{ k = 'VRS@0'; n = 'Cieniowanie o zmiennej szybkości (VRS)' },
+        @{ k = 'VideoMemoryScaleMP@0'; n = 'Docelowe użycie pamięci karty (VRAM)'; p = @('0.600000', '0.700000', '0.750000', '0.800000', '0.850000', '0.900000', '0.950000', '1.000000') }) },
+    @{ n = 'Szczegóły i tekstury'; k = @(
+        @{ k = 'TextureQuality@0'; n = 'Rozdzielczość tekstur (0 = najwyższa)' }, @{ k = 'TextureFilter@0'; n = 'Filtrowanie tekstur' },
+        @{ k = 'ModelQuality@0'; n = 'Jakość modeli' }, @{ k = 'ParticleQuality@0'; n = 'Jakość cząsteczek' }, @{ k = 'DeferredPhysics@0'; n = 'Jakość fizyki' },
+        @{ k = 'TerrainQuality@0'; n = 'Jakość terenu' }, @{ k = 'Tessellation@0'; n = 'Teselacja' }, @{ k = 'SubdivisionLevel@0'; n = 'Poziom podziału siatki' },
+        @{ k = 'STLodSkip@0'; n = 'Pomijanie poziomów szczegółów (STLodSkip)' }, @{ k = 'ShaderQuality@0'; n = 'Jakość shaderów' }, @{ k = 'ShadingQuality@0'; n = 'Jakość cieniowania' },
+        @{ k = 'RendererWorkerCount@0'; n = 'Wątki renderowania'; p = @('4', '6', '8', '10', '12', '16') }) },
+    @{ n = 'Cienie i oświetlenie'; k = @(
+        @{ k = 'ShadowQuality@0'; n = 'Jakość cieni' }, @{ k = 'ShadowFilteringQuality@0'; n = 'Filtrowanie cieni' }, @{ k = 'ScreenSpaceShadowQuality@0'; n = 'Cienie w przestrzeni ekranu' },
+        @{ k = 'StaticSunshadowClipmapResolution@0'; n = 'Rozdzielczość statycznych cieni słońca'; p = @('512', '1024', '2048', '4096') },
+        @{ k = 'AmbientLightingQuality@0'; n = 'Oświetlenie otoczenia (AO)' }, @{ k = 'VolumetricQuality@0'; n = 'Efekty wolumetryczne' }, @{ k = 'VolumetricQuality@1'; n = 'Efekty wolumetryczne (2)' },
+        @{ k = 'WeatherGridVolumesQuality@0'; n = 'Pogoda wolumetryczna' }, @{ k = 'SSRQuality@0'; n = 'Odbicia w przestrzeni ekranu (SSR)' }, @{ k = 'SSRQuality@1'; n = 'Odbicia SSR (2)' },
+        @{ k = 'ReflectionProbeHalfResolution@0'; n = 'Sondy odbić w połowie rozdzielczości' }, @{ k = 'WaterCausticsMode@0'; n = 'Kaustyka wody' },
+        @{ k = 'DxrMode@0'; n = 'Ray tracing' }, @{ k = 'DxrMode@1'; n = 'Ray tracing (2)' }) },
+    @{ n = 'Efekty i widok'; k = @(
+        @{ s = 'profil'; k = 'Fov@1'; n = 'Pole widzenia (FOV)'; p = @('80.000000', '90.000000', '95.000000', '100.000000', '105.000000', '110.000000', '115.000000', '120.000000') },
+        @{ s = 'profil'; k = 'ADSFovScaling@0'; n = 'Skalowanie FOV przy celowaniu' },
+        @{ k = 'DepthOfFieldQuality@0'; n = 'Jakość głębi ostrości' }, @{ k = 'DofEnable@0'; n = 'Głębia ostrości' }, @{ k = 'MotionBlur@0'; n = 'Rozmycie ruchu' },
+        @{ k = 'WeaponMotionBlur@0'; n = 'Rozmycie ruchu broni' }, @{ k = 'EnableVelocityBasedBlur@0'; n = 'Rozmycie zależne od prędkości' },
+        @{ k = 'ShowBrass@0'; n = 'Łuski' }, @{ k = 'BloodLimit@0'; n = 'Ograniczenie krwi' }, @{ k = 'CorpseLimit@0'; n = 'Limit ciał'; p = @('0', '2', '4', '8', '16') },
+        @{ k = 'MarksEntsPlayerOnly@0'; n = 'Ślady tylko od graczy' }) }
+)
+function Get-NazwaKluczaWzorca([string]$Klucz) {   # „ShadowQuality@0” → „Jakość cieni”
+    foreach ($c in $script:WzorzecKategorie) { foreach ($e in $c.k) { if ($e.k -eq $Klucz) { return [string]$e.n } } }
+    return ($Klucz -replace '@\d+$', '')
+}
+function Format-WartoscGry([string]$V) {   # wartości z pliku gry po ludzku (zapis zostaje surowy)
+    switch -Regex ($V) {
+        '^true$' { return 'Wł.' } '^false$' { return 'Wył.' }
+        '^QUALITY_(.+)$' { $x = $matches[1] -replace 'VERYHIGH', 'Very High' -replace 'VERYLOW', 'Very Low'; return ($x.Substring(0, 1) + $x.Substring(1).ToLower()) -replace 'Very high', 'Very High' -replace 'Very low', 'Very Low' }
+        '^\d_(.+)$' { return ($matches[1] -replace '_', ' ') }
+        '^-?\d+\.\d{6}$' { return ([double]::Parse($V, [Globalization.CultureInfo]::InvariantCulture)).ToString('0.##', [Globalization.CultureInfo]::InvariantCulture) }
+    }
+    return ($V -replace '_', ' ')
+}
+function Get-PlikiGry {   # te same pliki co Kontrola_COD.ps1 (tylko odczyt)
+    $pl = Join-Path $env:LOCALAPPDATA 'Activision\Call of Duty\players'
+    $pd = Get-ChildItem $pl -Directory -ErrorAction SilentlyContinue | Where-Object Name -match '^\d{10,}$' | Select-Object -First 1
+    return [ordered]@{ ustawienia = (Join-Path $pl 's.1.0.cod26.txt'); profil = $(if ($pd) { Join-Path $pd.FullName 'g.cod26.1.0.l.txt' } else { $null }); profilWZ = $(if ($pd) { Join-Path $pd.FullName 'g.cod26.pm.1.0.l.txt' } else { $null }) }
+}
+function Get-OpisyKluczyGry {   # „sekcja|klucz” → wartość w grze i dozwolone wartości (komentarz „// one of …” albo „// od to do”)
+    $w = @{}
+    $pl = Get-PlikiGry
+    foreach ($s in @($pl.Keys)) {
+        $p = $pl[$s]; if (-not $p -or -not (Test-Path $p)) { continue }
+        $tx = ''; try { $fs = New-Object IO.FileStream($p, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]'ReadWrite, Delete'); $sr = New-Object IO.StreamReader($fs); $tx = $sr.ReadToEnd(); $sr.Close() } catch { continue }
+        foreach ($m in [regex]::Matches($tx, '(?m)^(?<k>[^;=\r\n/]+);[^=\r\n]*=[ \t]*(?<v>[^\r\n]*?)(?:[ \t]*//[ \t]*(?<c>[^\r\n]*?))?[ \t]*\r?$')) {
+            $o = @{ v = $m.Groups['v'].Value.Trim(); opcje = $null; min = $null; max = $null }
+            $c = $m.Groups['c'].Value
+            if ($c -match '^one of (.+)$') { $o.opcje = @($matches[1] -split ',\s*' | ForEach-Object { $_.Trim() } | Where-Object { $_ }) }
+            elseif ($c -match '^(-?[\d.]+) to (-?[\d.]+)$') { $o.min = [double]::Parse($matches[1], [Globalization.CultureInfo]::InvariantCulture); $o.max = [double]::Parse($matches[2], [Globalization.CultureInfo]::InvariantCulture) }
+            elseif ($o.v -match '^(true|false)$') { $o.opcje = @('true', 'false') }
+            $w[$s + '|' + $m.Groups['k'].Value.Trim()] = $o
+        }
+    }
+    return $w
+}
+function Get-OpcjeKluczaWzorca($Wpis, $Opis, [string]$Wartosc) {   # lista wartości do wyboru (surowe, jak w pliku gry)
+    $l = New-Object System.Collections.Generic.List[string]
+    if ($Opis -and $Opis.opcje) { foreach ($x in $Opis.opcje) { $l.Add([string]$x) } }
+    elseif ($Opis -and $null -ne $Opis.min) {
+        $dz = ([string]$Opis.v -match '\.\d{6}$') -or ($Wartosc -match '\.\d{6}$')
+        if (-not $dz -and ($Opis.max - $Opis.min) -le 16) { for ($i = [int]$Opis.min; $i -le [int]$Opis.max; $i++) { $l.Add([string]$i) } }
+        elseif ($Wpis.p) { foreach ($x in $Wpis.p) { $d = [double]::Parse($x, [Globalization.CultureInfo]::InvariantCulture); if ($d -ge $Opis.min -and $d -le $Opis.max) { $l.Add($(if ($dz) { $d.ToString('F6', [Globalization.CultureInfo]::InvariantCulture) } else { [string][int]$d })) } } }
+    } elseif ($Wpis.p) { foreach ($x in $Wpis.p) { $l.Add([string]$x) } }
+    if ($Wartosc -and -not $l.Contains($Wartosc)) { $l.Insert(0, $Wartosc) }
+    if ($Opis -and $Opis.v -and -not $l.Contains([string]$Opis.v)) { $l.Add([string]$Opis.v) }
+    return ,$l.ToArray()
+}
+# v35: uwaga o shaderach tylko dla zmian, które mogą przebudować shadery (bez limitu klatek, generowania klatek, Reflex, V-Sync, FOV, wyostrzania, VRAM)
+$script:GrafikaBezShaderow = '^(MaxFpsInGame|CapFps|VSync|NvidiaReflex|DLSSFrameGeneration|DLSSSharpness|DisplayMode|PreferredDisplayMode|DynamicSceneResolution|Fov|ADSFovScaling|ShowBrass|BloodLimit|CorpseLimit|MarksEntsPlayerOnly|MotionBlur|WeaponMotionBlur|EnableVelocityBasedBlur|DofEnable|HDR|RendererWorkerCount|VideoMemoryScale)'
+function Get-ZmianyShaderowe {   # opis zmian grafiki od ostatniej sesji, które mogą przebudować shadery ('' = brak)
+    $st = $null; if (Test-Path $grafikaPath) { try { $st = [IO.File]::ReadAllText($grafikaPath) | ConvertFrom-Json } catch {} }
+    $n = Get-GrafikaWzorca; if (-not $st -or -not $n.Count) { return '' }
+    $z = @(); foreach ($k in @($n.Keys)) { if ($k -match $script:GrafikaBezShaderow) { continue }; $a = [string]$st.$k; if ($a -ne [string]$n[$k]) { $z += ('{0}: {1} → {2}' -f (Get-NazwaKluczaWzorca $k), $(if ($a) { Format-WartoscGry $a } else { '—' }), (Format-WartoscGry ([string]$n[$k]))) } }
+    if ($z.Count -gt 3) { return ((@($z | Select-Object -First 3)) -join ', ') + " i $($z.Count - 3) innych" }
+    return ($z -join ', ')
+}
 function Get-WersjeTeraz([string]$Sterownik) {
     $w = [ordered]@{ sterownik = $null; gra = $null; windows = $null; grafika = $null }
     try {   # sterownik: wersja jak w nvidia-smi (621.40), od = utworzenie pakietu w DriverStore (instalacja)
@@ -1321,7 +1418,13 @@ function Invoke-KontrolaPrzedStartem([switch]$TylkoOdczyt, $SeriaPingow) {   # v
         }
     } catch {}
     try { if (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired') { $uw.Add('Windows czeka na restart po aktualizacji') } } catch {}
-    try { if (Get-Process -Name 'TiWorker' -ErrorAction SilentlyContinue) { $uw.Add('Windows Update instaluje aktualizacje w tle') } } catch {}
+    try {   # v35: TiWorker zostaje kilka minut po instalacji – uwaga tylko, gdy pracuje (migawka czasu procesora, bez otwierania procesów)
+        if (Get-Process -Name 'TiWorker' -ErrorAction SilentlyContinue) {
+            $wuAkt = $true
+            try { if (Initialize-Migawka) { $c0 = 0L; foreach ($x in [CodGm.Procesy]::Lista([string[]]@('TiWorker'))) { $c0 += $x.Cpu }; Start-Sleep -Milliseconds 800; $c1 = 0L; foreach ($x in [CodGm.Procesy]::Lista([string[]]@('TiWorker'))) { $c1 += $x.Cpu }; if (($c1 - $c0) -lt 80000) { $wuAkt = $false } } } catch {}
+            if ($wuAkt) { $uw.Add('Windows Update instaluje aktualizacje w tle') }
+        }
+    } catch {}
     try { $gb = (Get-PSDrive C).Free / 1GB; $wyn.dyskGB = [int]$gb; if ($gb -lt 30) { $uw.Add(('mało miejsca na dysku C: ({0:N0} GB)' -f $gb)) } } catch {}
     try { $wolne = (Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1MB; if ($wolne -lt 8) { $uw.Add(('mało wolnej pamięci RAM ({0:N1} GB)' -f $wolne)) } } catch {}
     if (-not $env:COD_TEST_KARTA) { try { $v = (& nvidia-smi --query-gpu=driver_version --format=csv,noheader 2>$null | Select-Object -First 1); if ($v) { $wyn.sterownik = "$v".Trim() } } catch {} }   # test: COD_TEST_KARTA – bez nvidia-smi
@@ -1366,10 +1469,12 @@ function Invoke-KontrolaPrzedStartem([switch]$TylkoOdczyt, $SeriaPingow) {   # v
     } catch {}
     # v19: historia wersji (sterownik, gra, Windows, grafika) + podpowiedź po zmianie ustawień grafiki od ostatniej sesji
     try {
+        $opSh = $null; try { $opSh = Get-ZmianyShaderowe } catch {}   # v35: przed zapisem stanu grafiki (Graj zapisuje go w Update-HistoriaWersji)
         $zmW = @(Update-HistoriaWersji (Get-WersjeTeraz $wyn.sterownik) -BezZapisu:$TylkoOdczyt)
         $zg = @($zmW | Where-Object { $_.skladnik -eq 'grafika' }) | Select-Object -First 1
-        if ($zg) {
-            $tg = 'zmienione ustawienia grafiki od ostatniej sesji' + $(if ($zg.opis) { " ($($zg.opis))" } else { '' }) + ' – gra może doczytywać shadery w pierwszych minutach: przed pierwszym meczem poczekaj ok. 2 min w menu'
+        if ($zg -and $null -eq $opSh) { $opSh = [string]$zg.opis }
+        if ($zg -and $opSh) {   # v35: tylko zmiany jakości – limit klatek, generowanie klatek, Reflex, FOV itp. nie przebudowują shaderów
+            $tg = 'zmienione ustawienia grafiki od ostatniej sesji (' + $opSh + ') – gra może doczytywać shadery w pierwszych minutach: przed pierwszym meczem poczekaj ok. 2 min w menu'
             $wyn.aktualizacja = $(if ($wyn.aktualizacja) { $wyn.aktualizacja + '; ' + $tg } else { $tg }); $inf.Add($tg)
         }
     } catch {}
@@ -1451,6 +1556,11 @@ $script:UstawieniaDomyslne = [ordered]@{
     jezyk          = 'auto'                 # v30 (1.16.0): auto | pl | en (auto: wybór z instalatora, bez niego język Windows)
     platforma      = 'auto'                 # v31 (1.17.0): auto | steam | battlenet | xbox (auto: jedyna wykryta albo ostatnio aktualizowana)
     aktualizacjeAuto = $true                # v29 (1.14.0): sprawdzanie nowych wersji na GitHubie przy starcie ikony i co 24 h
+    sysSesja       = $false                 # v35 (1.22.0): na czas gry wstrzymanie Windows Update i indeksowania (pomocnik systemowy)
+    sysWifi        = $false                 # v35: Wi-Fi wyłączone na czas gry, gdy działa kabel
+    sysSiec        = $false                 # v35: karta sieciowa bez oszczędzania energii (na stałe, z cofaniem)
+    sysPriorytet   = $false                 # v35: wysoki priorytet procesora i dysku dla gry (IFEO, na stałe, z cofaniem)
+    sysDefender    = $false                 # v35: wykluczenia Defendera – folder gry i cache shaderów (na stałe, z cofaniem)
 }
 function Get-UstawieniaTrybu {
     $u = [ordered]@{}; foreach ($k in $script:UstawieniaDomyslne.Keys) { $u[$k] = $script:UstawieniaDomyslne[$k] }
@@ -1857,7 +1967,7 @@ function Stop-Klatki {
 }
 
 # Procesor w tle: co ~60 s licznik „Process” (dane wydajności Windows – bez otwierania procesów, także gry)
-$script:tlo = @{ kat = $null; prev = $null; prevT = [long]0; suma = @{}; n = 0 }
+$script:tlo = @{ kat = $null; prev = $null; prevT = [long]0; suma = @{}; n = 0; prevIo = $null; prevCzas = $null; skoki = @{} }   # v35: skoki (strażnik w trakcie gry)
 $tloPomin = @('_Total', 'Idle') + $codProcNames   # v22: jedna lista procesów gry ($codProcNames)
 # Procesy systemowe / pomiarowe – liczone, ale Doradca nie każe ich zamykać
 $tloSystem = @('System', 'Registry', 'dwm', 'csrss', 'svchost', 'audiodg', 'MsMpEng', 'explorer', 'lsass', 'services', 'wininit', 'winlogon', 'smss', 'fontdrvhost',
@@ -1865,8 +1975,10 @@ $tloSystem = @('System', 'Registry', 'dwm', 'csrss', 'svchost', 'audiodg', 'MsMp
 function Add-TloSample([bool]$WGrze) {
     try {
         if (-not $script:tlo.kat) { $script:tlo.kat = New-Object System.Diagnostics.PerformanceCounterCategory('Process') }
-        $dane = $script:tlo.kat.ReadCategory()['% Processor Time']
+        $kc = $script:tlo.kat.ReadCategory(); $dane = $kc['% Processor Time']
         $teraz = @{}; $t = [long]0
+        $ioT = @{}; try { foreach ($i in $kc['IO Data Bytes/sec'].Values) { $nm = $i.InstanceName -replace '#\d+$', ''; if ($tloPomin -contains $nm) { continue }; $ioT[$nm] = [double]$ioT[$nm] + [double]$i.RawValue } } catch {}
+        $czasT = Get-Date
         foreach ($i in $dane.Values) {
             $nm = $i.InstanceName -replace '#\d+$', ''
             if ($tloPomin -contains $nm) { continue }
@@ -1881,10 +1993,19 @@ function Add-TloSample([bool]$WGrze) {
                 if ($dv -le 0) { continue }
                 $pr = 100.0 * $dv / $dt / $ncpu
                 if ($pr -le 100) { $script:tlo.suma[$k] = [double]$script:tlo.suma[$k] + $pr }
+                if ($pr -ge 3 -and $pr -le 100 -and $k -notlike 'PresentMon*' -and $k -ne 'powershell' -and $k -ne 'conhost') {   # v35: skok procesora w tle
+                    if (-not $script:tlo.skoki.ContainsKey($k)) { $script:tlo.skoki[$k] = @{ cpu = 0.0; nCpu = 0; io = 0.0; nIo = 0 } }
+                    $s0 = $script:tlo.skoki[$k]; $s0.nCpu++; if ($pr -gt $s0.cpu) { $s0.cpu = $pr }
+                }
+            }
+            if ($script:tlo.prevIo -and $script:tlo.prevCzas) {   # v35: skoki dysku (≥ 15 MB/s)
+                $dS = ($czasT - $script:tlo.prevCzas).TotalSeconds
+                if ($dS -gt 1) { foreach ($k in @($ioT.Keys)) { if (-not $script:tlo.prevIo.ContainsKey($k) -or $k -like 'PresentMon*' -or $k -eq 'powershell') { continue }; $mb = ($ioT[$k] - $script:tlo.prevIo[$k]) / $dS / 1MB
+                    if ($mb -ge 15 -and $mb -lt 20000) { if (-not $script:tlo.skoki.ContainsKey($k)) { $script:tlo.skoki[$k] = @{ cpu = 0.0; nCpu = 0; io = 0.0; nIo = 0 } }; $s0 = $script:tlo.skoki[$k]; $s0.nIo++; if ($mb -gt $s0.io) { $s0.io = $mb } } } }
             }
             $script:tlo.n++
         }
-        $script:tlo.prev = $teraz; $script:tlo.prevT = $t
+        $script:tlo.prev = $teraz; $script:tlo.prevT = $t; $script:tlo.prevIo = $ioT; $script:tlo.prevCzas = $czasT
     } catch {}
 }
 # Najwięcej CPU w tle: średni % całego procesora (24 wątki = 100%) w trakcie meczu
@@ -1896,6 +2017,71 @@ function Get-TloTop([int]$Ile = 3, [switch]$BezSystemowych) {
     }
     return ,@($l | Sort-Object proc -Descending | Select-Object -First $Ile)
 }
+# v35 (1.22.0): strażnik w trakcie gry – skoki procesora i dysku procesów w tle (próbka co ok. 20 s, licznik „Process” – bez otwierania procesów)
+function Get-RadaPrzeszkody([string]$N) {
+    switch -Regex ($N) {
+        '^(MsMpEng|MpDefenderCoreService|NisSrv|MpCmdRun)$' { return 'skanowanie Microsoft Defender – Ustawienia → System: wykluczenia Defendera' }
+        '^(TiWorker|TrustedInstaller|MoUsoCoreWorker|wuauclt|usocoreworker|UsoClient|WaaSMedicAgent|SIHClient)$' { return 'Windows Update – Ustawienia → System: sesja bez przeszkód' }
+        '^(SearchIndexer|SearchProtocolHost|SearchFilterHost)$' { return 'indeksowanie Windows – Ustawienia → System: sesja bez przeszkód' }
+        '^(CompatTelRunner|DeviceCensus|DiagTrack)$' { return 'telemetria Windows (zadanie zgodności) – zwykle raz na kilka dni' }
+        '^(OneDrive|OneDrive\.Sync\.Service|FileCoAuth)$' { return 'OneDrive – tryb gry go zamyka; wrócił w trakcie gry' }
+        '^(steam|steamwebhelper|steamservice)$' { return 'Steam – pobieranie lub aktualizacja w tle' }
+        '^(svchost|System|Registry|dwm|csrss|audiodg|Memory Compression|explorer|lsass|services)$' { return 'proces systemu Windows' }
+    }
+    return 'można dodać do Programów w tle (zamykane na czas gry)'
+}
+function Get-TloSkoki([int]$Ile = 4) {   # procesy w tle, które w trakcie gry miały skoki (≥ 3% całego procesora albo ≥ 15 MB/s dysku)
+    if (-not $script:tlo.skoki -or -not $script:tlo.skoki.Count) { return @() }
+    $l = foreach ($k in $script:tlo.skoki.Keys) { $x = $script:tlo.skoki[$k]; [pscustomobject]@{ nazwa = [string]$k; cpu = [Math]::Round($x.cpu, 1); nCpu = [int]$x.nCpu; io = [Math]::Round($x.io, 0); nIo = [int]$x.nIo; razem = [int]$x.nCpu + [int]$x.nIo } }
+    return ,@($l | Sort-Object razem, cpu -Descending | Select-Object -First $Ile)
+}
+function Format-TloSkoki($Lista) {
+    (@($Lista) | ForEach-Object { $c = @(); if ($_.nCpu) { $c += ('{0}% ×{1}' -f ([string]$_.cpu).Replace('.', ','), $_.nCpu) }; if ($_.nIo) { $c += ('{0} MB/s ×{1}' -f $_.io, $_.nIo) }; $_.nazwa + ' ' + ($c -join ', ') }) -join ' · '
+}
+
+# v35 (1.22.0): pomocnik systemowy – zmiany w Windows na czas gry i na stałe (z cofaniem) z jedną zgodą administratora.
+# Pomocnik_COD.ps1 kopiowany do Program Files\COD Godmode (zapis tylko dla administratora) + zadanie w Harmonogramie
+# „\COD Godmode\COD Godmode - pomocnik” (najwyższe uprawnienia, tylko na żądanie). Program zostawia prośbę (plik JSON z nazwą akcji
+# z zamkniętej listy) w %LOCALAPPDATA%\COD_Godmode\pomocnik i uruchamia zadanie (schtasks /Run) – bez okna zgody przy każdej grze.
+$script:PomocnikZadanie = '\COD Godmode\COD Godmode - pomocnik'
+$script:PomocnikKatalog = Join-Path $env:ProgramFiles 'COD Godmode'
+$script:PomocnikWymiana = Join-Path $env:LOCALAPPDATA 'COD_Godmode\pomocnik'
+function Get-PomocnikStan {   # $null = pomocnik nie jest włączony
+    $p = Join-Path $script:PomocnikKatalog 'pomocnik_stan.json'
+    if (-not (Test-Path $p)) { return $null }
+    try { return ([IO.File]::ReadAllText($p) | ConvertFrom-Json) } catch { return $null }
+}
+function Get-PomocnikWersjaZrodla {   # wersja Pomocnik_COD.ps1 w folderze programu (do porównania z zainstalowaną)
+    try { $t = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'Pomocnik_COD.ps1')); if ($t -match '(?m)^\$wersjaPomocnika\s*=\s*(\d+)') { return [int]$matches[1] } } catch {}
+    return 0
+}
+function Invoke-Pomocnik([string]$Akcja, [hashtable]$Opcje = @{}) {   # prośba do pomocnika (bez czekania); wynik: pomocnik_wynik_<id>.json
+    if (-not (Get-PomocnikStan)) { return $null }
+    $id = (Get-Date).ToString('yyyyMMddHHmmssfff') + '_' + [guid]::NewGuid().ToString('N').Substring(0, 6)
+    try {
+        New-Item -ItemType Directory -Force -Path $script:PomocnikWymiana | Out-Null
+        [IO.File]::WriteAllText((Join-Path $script:PomocnikWymiana ('pomocnik_zadanie_' + $id + '.json')), ([ordered]@{ id = $id; akcja = $Akcja; opcje = $Opcje; czas = (Get-Date).ToString('s') } | ConvertTo-Json -Depth 4), $statUtf8)
+    } catch { Stat-Log ('Pomocnik: nie mogę zapisać prośby – ' + $_.Exception.Message); return $null }
+    $o = ''; try { $o = (& schtasks.exe /Run /TN $script:PomocnikZadanie 2>&1 | Out-String).Trim() } catch { $o = $_.Exception.Message }
+    if ($LASTEXITCODE -ne 0) { Stat-Log ('Pomocnik: zadanie się nie uruchomiło (' + $Akcja + ') – ' + $o); return $null }
+    return $id
+}
+function Get-PomocnikWyniki {   # odpowiedzi pomocnika (odczyt i usunięcie plików)
+    $w = @()
+    try {
+        foreach ($f in @(Get-ChildItem $script:PomocnikWymiana -Filter 'pomocnik_wynik_*.json' -ErrorAction SilentlyContinue | Sort-Object Name)) {
+            try { $w += ([IO.File]::ReadAllText($f.FullName) | ConvertFrom-Json) } catch {}
+            try { Remove-Item $f.FullName -Force } catch {}
+        }
+    } catch {}
+    return $w
+}
+function Start-PomocnikSesja {   # tryb gry, start: wstrzymanie Windows Update / indeksowania, Wi-Fi przy kablu (wg Ustawień)
+    try { $u = Get-UstawieniaTrybu; $o = @{ wu = [bool]$u.sysSesja; indeks = [bool]$u.sysSesja; wifi = [bool]$u.sysWifi } } catch { return $null }
+    if (-not ($o.wu -or $o.wifi)) { return $null }
+    return (Invoke-Pomocnik 'sesja-start' $o)
+}
+function Stop-PomocnikSesja { return (Invoke-Pomocnik 'sesja-koniec' @{}) }
 function Format-Tlo($Lista) { (@($Lista) | ForEach-Object { '{0} {1}%' -f $_.nazwa, ([string]$_.proc).Replace('.', ',') }) -join ' · ' }
 
 # Tryby gry widziane w sesji (do historii)
@@ -1930,7 +2116,7 @@ $histCols = @('data','start','koniec','minuty','gra','wynik','ping_sr','ping_mak
               'gpu_sr_c','gpu_maks_c','gpu_sr_w','gpu_maks_w','gpu_sr_mhz','limit_mocy_proc','limit_temp_proc','benchmark','plik_lacza',
               'gpu_obc_proc','gpu_pelne_proc','cpu_sr_proc','cpu_rdzen_proc','cpu_rdzen90_proc','cpu_p_mhz',
               'fps_sr','fps_low1','fps_low01','przyc25','przyc50','fps_limit','fps_limit_proc','cpu_tlo','opozn_sr','opozn_99','fps_prawdz',
-              'przyc50_gra','gra_min','cpu_praca_mhz','cpu_limit_proc','przyc50_mecze','mecze_min')   # v16/v18: na końcu – stary plik dostaje tylko nowy nagłówek
+              'przyc50_gra','gra_min','cpu_praca_mhz','cpu_limit_proc','przyc50_mecze','mecze_min','tlo_skoki')   # v35: tlo_skoki   # v16/v18: na końcu – stary plik dostaje tylko nowy nagłówek
 
 # v27: historia awarii gry – moment: mecz (w trakcie meczu) | wyjscie (po meczu, menu, wyjście z gry)
 $histAwariiPath = Join-Path $PSScriptRoot 'historia_awarii.csv'
@@ -2040,6 +2226,7 @@ function Get-SesjaWiersz {   # v28: wiersz historii sesji (zapis na końcu sesji
         if ($ks -and $ks.p50m -ne $null) { $r.przyc50_mecze = $ks.p50m; $r.mecze_min = $ks.mMin }   # v18
         if ($script:fpsLimit) { $r.fps_limit = $script:fpsLimit }
         $tt = Get-TloTop 3; if (@($tt).Count) { $r.cpu_tlo = Format-Tlo $tt }
+        $tsk = Get-TloSkoki 4; if (@($tsk).Count) { $r.tlo_skoki = Format-TloSkoki $tsk }   # v35
     } catch {}
     return $r
 }

@@ -1,8 +1,15 @@
-﻿COD Godmode v1.21.3 (08.12.2026)
+﻿COD Godmode v1.22.0 (08.12.2026)
 Game mode, overlay and performance tracker for Call of Duty (Call of Duty HQ – Modern Warfare / Warzone: Steam, Battle.net or the Xbox app / PC Game Pass)
 Author: Marcin · scripts: claude-opus-5-5 · github.com/kuchar511-commits/cod-godmode
 
 WHAT IT DOES
+• New in 1.22.0: Settings → "Game settings" – the template laid out like the game graphics menu (allowed values read
+  from the game files, a different value in the game now shown in yellow, edit and save with a backup). After a game in
+  which you changed settings, COD Godmode asks: save as template or restore. Settings → "System" – system helper (one
+  administrator consent, everything can be undone): uninterrupted session (Windows Update and indexing paused for the game),
+  Wi-Fi off when the game runs over cable, network adapter without power saving, high CPU and disk priority for the game
+  (a Windows setting, the game process is not touched), Defender exclusions (game folder, shader caches). In-game watchdog:
+  programs that used the CPU or disk during matches – in the report (BACKGROUND INTERFERENCE) with advice.
 • COD Godmode tray icon – runs from Windows startup. Click: "Ready to play" panel (game settings vs. your template,
   driver, ping, Windows Update, game update, power, last session) with Play, Report, Session log and Settings buttons.
   Notes have one-click fix buttons. Hover the icon for a live preview (GPU, CPU, RAM, ping) – optional, Settings → Extras.

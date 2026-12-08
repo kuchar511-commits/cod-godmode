@@ -1725,7 +1725,7 @@ $script:TrDaneEN = @'
 ],
 [
 "WZORZEC",
-"REFERENCE"
+"TEMPLATE"
 ],
 [
 "WZORZEC:",
@@ -2750,9 +2750,489 @@ $script:TrDaneEN = @'
 [
 "Przywracam ustawienia gry z wzorca – lista zmian w dzienniku ikony",
 "Restoring game settings from the template – list of changes in the tray icon log"
+],
+[
+"Wyświetlanie",
+"Display"
+],
+[
+"Skalowanie i generowanie klatek",
+"Upscaling and frame generation"
+],
+[
+"Szczegóły i tekstury",
+"Details and textures"
+],
+[
+"Cienie i oświetlenie",
+"Shadows and lighting"
+],
+[
+"Efekty i widok",
+"Effects and view"
+],
+[
+"Tryb wyświetlania",
+"Display mode"
+],
+[
+"Preferowany tryb wyświetlania",
+"Preferred display mode"
+],
+[
+"Własny limit klatek",
+"Custom frame rate limit"
+],
+[
+"Limit klatek w grze",
+"Gameplay frame rate limit"
+],
+[
+"Synchronizacja pionowa (V-Sync)",
+"V-Sync"
+],
+[
+"Dynamiczna rozdzielczość",
+"Dynamic resolution"
+],
+[
+"Rozdzielczość renderowania (%)",
+"Render resolution (%)"
+],
+[
+"DLSS Super Resolution – tryb",
+"DLSS Super Resolution – mode"
+],
+[
+"Wyostrzanie DLSS",
+"DLSS sharpness"
+],
+[
+"Generowanie klatek DLSS",
+"DLSS Frame Generation"
+],
+[
+"Generowanie klatek – tryb",
+"Frame generation – mode"
+],
+[
+"Generowanie klatek – mnożnik",
+"Frame generation – multiplier"
+],
+[
+"Generowanie klatek – mnożnik (2)",
+"Frame generation – multiplier (2)"
+],
+[
+"Generowanie dynamiczne – cel kl/s",
+"Dynamic frame generation – target fps"
+],
+[
+"Cieniowanie o zmiennej szybkości (VRS)",
+"Variable rate shading (VRS)"
+],
+[
+"Docelowe użycie pamięci karty (VRAM)",
+"VRAM scale target"
+],
+[
+"Rozdzielczość tekstur (0 = najwyższa)",
+"Texture resolution (0 = highest)"
+],
+[
+"Filtrowanie tekstur",
+"Texture filtering"
+],
+[
+"Jakość modeli",
+"Model quality"
+],
+[
+"Jakość cząsteczek",
+"Particle quality"
+],
+[
+"Jakość fizyki",
+"Physics quality"
+],
+[
+"Jakość terenu",
+"Terrain quality"
+],
+[
+"Teselacja",
+"Tessellation"
+],
+[
+"Poziom podziału siatki",
+"Subdivision level"
+],
+[
+"Pomijanie poziomów szczegółów (STLodSkip)",
+"LOD skip (STLodSkip)"
+],
+[
+"Jakość shaderów",
+"Shader quality"
+],
+[
+"Jakość cieniowania",
+"Shading quality"
+],
+[
+"Wątki renderowania",
+"Renderer worker threads"
+],
+[
+"Jakość cieni",
+"Shadow quality"
+],
+[
+"Filtrowanie cieni",
+"Shadow filtering"
+],
+[
+"Cienie w przestrzeni ekranu",
+"Screen space shadows"
+],
+[
+"Rozdzielczość statycznych cieni słońca",
+"Static sun shadow resolution"
+],
+[
+"Oświetlenie otoczenia (AO)",
+"Ambient lighting (AO)"
+],
+[
+"Efekty wolumetryczne",
+"Volumetric quality"
+],
+[
+"Efekty wolumetryczne (2)",
+"Volumetric quality (2)"
+],
+[
+"Pogoda wolumetryczna",
+"Weather grid volumes"
+],
+[
+"Odbicia w przestrzeni ekranu (SSR)",
+"Screen space reflections (SSR)"
+],
+[
+"Odbicia SSR (2)",
+"Screen space reflections (2)"
+],
+[
+"Sondy odbić w połowie rozdzielczości",
+"Half-resolution reflection probes"
+],
+[
+"Kaustyka wody",
+"Water caustics"
+],
+[
+"Pole widzenia (FOV)",
+"Field of view (FOV)"
+],
+[
+"Skalowanie FOV przy celowaniu",
+"ADS field of view scaling"
+],
+[
+"Jakość głębi ostrości",
+"Depth of field quality"
+],
+[
+"Głębia ostrości",
+"Depth of field"
+],
+[
+"Rozmycie ruchu",
+"Motion blur"
+],
+[
+"Rozmycie ruchu broni",
+"Weapon motion blur"
+],
+[
+"Rozmycie zależne od prędkości",
+"Velocity-based blur"
+],
+[
+"Łuski",
+"Shell casings"
+],
+[
+"Ograniczenie krwi",
+"Blood limit"
+],
+[
+"Limit ciał",
+"Corpse limit"
+],
+[
+"Ślady tylko od graczy",
+"Marks from players only"
+],
+[
+"Wł.",
+"On"
+],
+[
+"Wył.",
+"Off"
+],
+[
+"w grze teraz",
+"in game now"
+],
+[
+"Graj przy każdym starcie przywraca ustawienia gry z wzorca. Zmieniłeś je w grze celowo? Zapisz je jako nowy wzorzec – poprzedni trafia do kopii zapasowych. Po grze, gdy coś zmienisz, COD Godmode sam zapyta: zapisać czy przywrócić.",
+"Play restores the game settings from the template at every start. Changed them in the game on purpose? Save them as the new template – the previous one goes to backups. After a game in which you changed something, COD Godmode asks: save or restore."
+],
+[
+"Wartości wzorca ułożone jak w menu grafiki gry. Zmiana na liście trafia do wzorca po kliknięciu Zapisz u dołu okna – gra dostanie ją przy następnym Graj (albo od razu: Przywróć ustawienia z wzorca, przy zamkniętej grze). Na żółto: inna wartość w grze teraz.",
+"Template values laid out like the game graphics menu. A change in the list goes into the template when you click Save at the bottom – the game gets it at the next Play (or right away: Restore settings from template, with the game closed). In yellow: a different value in the game now."
+],
+[
+"POMOCNIK SYSTEMOWY",
+"SYSTEM HELPER"
+],
+[
+"Zmiany w Windows wymagają uprawnień administratora. Pomocnik to zadanie w Harmonogramie zadań, które uruchamia tylko COD Godmode (na starcie i końcu gry albo po kliknięciu Zapisz). Jedna zgoda teraz – potem bez okien zgody. Każdą zmianę da się cofnąć.",
+"Changes in Windows need administrator rights. The helper is a Task Scheduler task that only COD Godmode runs (at the start and end of a game, or when you click Save). One consent now – no consent windows afterwards. Every change can be undone."
+],
+[
+"Włącz pomocnika (zgoda administratora)",
+"Enable helper (administrator consent)"
+],
+[
+"Zaktualizuj pomocnika (zgoda administratora)",
+"Update helper (administrator consent)"
+],
+[
+"Usuń pomocnika i cofnij zmiany",
+"Remove helper and undo changes"
+],
+[
+"Dziennik pomocnika",
+"Helper log"
+],
+[
+"NA CZAS GRY – PO GRZE WRACA",
+"DURING THE GAME – RESTORED AFTERWARDS"
+],
+[
+"Sesja bez przeszkód: wstrzymaj Windows Update i indeksowanie",
+"Uninterrupted session: pause Windows Update and indexing"
+],
+[
+"Pauza aktualizacji (sama wygasa po 12 h), zatrzymane pobieranie w tle i indeksowanie plików. Trwającej instalacji nie przerywa. OneDrive, iCloud i Łącze z telefonem tryb gry zamyka już teraz.",
+"Update pause (expires by itself after 12 h), background downloads and file indexing stopped. A running installation is not interrupted. Game mode already closes OneDrive, iCloud and Phone Link."
+],
+[
+"Wyłącz Wi-Fi, gdy gra idzie po kablu",
+"Turn Wi-Fi off when the game runs over cable"
+],
+[
+"Karta Wi-Fi w tle co chwilę szuka sieci – to potrafi dawać skoki pingu. Gdy internet idzie po kablu, Wi-Fi jest wyłączone na czas gry.",
+"A Wi-Fi adapter keeps scanning for networks in the background – that can cause ping spikes. When the internet runs over cable, Wi-Fi is off for the game."
+],
+[
+"NA STAŁE – Z COFANIEM",
+"PERMANENT – WITH UNDO"
+],
+[
+"Karta sieciowa bez oszczędzania energii",
+"Network adapter without power saving"
+],
+[
+"Energy-Efficient Ethernet, Green Ethernet i podobne – usypianie łącza między pakietami. Przy zmianie karta rozłączy się na kilka sekund.",
+"Energy-Efficient Ethernet, Green Ethernet and similar – the link dozes between packets. When changed, the adapter disconnects for a few seconds."
+],
+[
+"Wysoki priorytet procesora i dysku dla gry",
+"High CPU and disk priority for the game"
+],
+[
+"Ustawienie Windows dla cod.exe (Image File Execution Options) – bez dotykania procesu gry, bezpieczne dla anti-cheata. Działa od następnego uruchomienia gry.",
+"A Windows setting for cod.exe (Image File Execution Options) – without touching the game process, safe for anti-cheat. Works from the next game start."
+],
+[
+"Wyklucz folder gry i cache shaderów ze skanowania Defendera",
+"Exclude the game folder and shader caches from Defender scanning"
+],
+[
+"Mniej przycięć przy wczytywaniu map i kompilacji shaderów. Te foldery nie będą skanowane w czasie rzeczywistym – reszta komputera bez zmian.",
+"Fewer stutters when loading maps and compiling shaders. These folders are not scanned in real time – the rest of the computer is unchanged."
+],
+[
+"STRAŻNIK W TRAKCIE GRY",
+"IN-GAME WATCHDOG"
+],
+[
+"Zawsze włączony: co ok. 20 s zapisuje programy, które w trakcie gry zajmowały procesor lub dysk – w raporcie sesji (PRZESZKODY W TLE) z podpowiedzią, co z nimi zrobić.",
+"Always on: about every 20 s it records programs that used the CPU or disk during the game – in the session report (BACKGROUND INTERFERENCE) with a hint on what to do."
+],
+[
+"Pomocnik nie jest włączony – funkcje poniżej wymagają jednej zgody administratora",
+"The helper is not enabled – the features below need one administrator consent"
+],
+[
+"Pomocnik włączony – jest nowsza wersja: kliknij Zaktualizuj pomocnika",
+"Helper enabled – a newer version is available: click Update helper"
+],
+[
+"Pomocnik włączony · bez okien zgody przy grze",
+"Helper enabled · no consent windows during games"
+],
+[
+"Pomocnik włączony · bez okien zgody przy grze · teraz aktywne zmiany na czas gry",
+"Helper enabled · no consent windows during games · game-time changes active now"
+],
+[
+"czekam na zgodę administratora…",
+"waiting for administrator consent…"
+],
+[
+"zgoda administratora nie została udzielona",
+"administrator consent was not given"
+],
+[
+"usuwam i cofam zmiany…",
+"removing and undoing changes…"
+],
+[
+"pomocnik nie odpowiada",
+"the helper does not respond"
+],
+[
+"brak pliku Pomocnik_COD.ps1 – zainstaluj COD Godmode ponownie",
+"Pomocnik_COD.ps1 missing – reinstall COD Godmode"
+],
+[
+"Dane pojawią się po najbliższej sesji.",
+"Data appears after the next session."
+],
+[
+"Zmienione ustawienia gry",
+"Changed game settings"
+],
+[
+"w grze inaczej niż we wzorcu",
+"different in the game than in the template"
+],
+[
+"Po grze",
+"After the game"
+],
+[
+"wzorzec → teraz w grze",
+"template → now in the game"
+],
+[
+"Zgodne",
+"Matching"
+],
+[
+"gra ma ustawienia z wzorca",
+"the game has the template settings"
+],
+[
+"Zapisz – te ustawienia zostają jako nowy wzorzec, Graj przestanie je cofać. Przywróć – gra wraca do wzorca (przy następnym Graj i tak by wróciła).",
+"Save – these settings become the new template, Play stops reverting them. Restore – the game goes back to the template (it would at the next Play anyway)."
+],
+[
+"Przywróć wzorzec",
+"Restore template"
+],
+[
+"Przywróć",
+"Restore"
+],
+[
+"Później",
+"Later"
+],
+[
+"Obecne ustawienia gry stają się wzorcem – poprzedni trafia do kopii zapasowych",
+"Current game settings become the template – the previous one goes to backups"
+],
+[
+"Gra wraca do ustawień z wzorca (tylko przy zamkniętej grze)",
+"The game goes back to the template settings (only with the game closed)"
+],
+[
+"Wzorzec ustawień gry",
+"Game settings template"
+],
+[
+"Ustawienia gry przywrócone",
+"Game settings restored"
+],
+[
+"Gra działa – przywrócę wzorzec przy zamkniętej grze (Graj robi to przy starcie)",
+"The game is running – I will restore the template with the game closed (Play does it at start)"
+],
+[
+"Funkcje systemowe",
+"System features"
+],
+[
+"Pomocnik systemowy usunięty",
+"System helper removed"
+],
+[
+"PRZESZKODY W TLE",
+"BACKGROUND INTERFERENCE"
+],
+[
+"skanowanie Microsoft Defender – Ustawienia → System: wykluczenia Defendera",
+"Microsoft Defender scanning – Settings → System: Defender exclusions"
+],
+[
+"Windows Update – Ustawienia → System: sesja bez przeszkód",
+"Windows Update – Settings → System: uninterrupted session"
+],
+[
+"indeksowanie Windows – Ustawienia → System: sesja bez przeszkód",
+"Windows indexing – Settings → System: uninterrupted session"
 ]
 ],
 "wz": [
+[
+"^Zmienione ustawienia grafiki od ostatniej sesji \\((.+)\\) – gra może doczytywać shadery w pierwszych minutach: przed pierwszym meczem poczekaj ok\\. 2 min w menu$",
+"Graphics settings changed since the last session ($1) – the game may load shaders in the first minutes: wait about 2 min in the menu before the first match"
+],
+[
+"^Ostatnia sesja \\(([^)]+)\\): bez skoków w tle\\.$",
+"Last session ($1): no background spikes."
+],
+[
+"^Ostatnia sesja \\(([^)]+)\\): (.+)$",
+"Last session ($1): $2"
+],
+[
+"^(\\d+) (ustawienie wróciło|ustawienia wróciły|ustawień wróciło) do wartości z wzorca$",
+"$1 setting(s) back to the template values"
+],
+[
+"^1 zmiana$",
+"1 change"
+],
+[
+"^(\\d+) (zmiany|zmian)$",
+"$1 changes"
+],
+[
+"^i (\\d+) innych$",
+"and $1 more"
+],
+[
+"^w trakcie gry skoki w tle: (\\S+) – (.+)\\.$",
+"background spikes during the game: $1 – $T2."
+],
 [
 "^Wzorzec z ([\\d.]+ [\\d:]+)$",
 "Template from $1"
@@ -3528,6 +4008,10 @@ $script:TrDaneEN = @'
 [
 "^Karta na limicie przez ok\\. (\\d+)% meczu – niższe cienie odciążą kartę\\.$",
 "GPU at its limit for about $1% of the match – lower shadows take load off the GPU."
+],
+[
+"^([^:→]{3,60}): ([^→]+) → ([^→]+)$",
+"$T1: $2 → $3"
 ]
 ],
 "fr": [

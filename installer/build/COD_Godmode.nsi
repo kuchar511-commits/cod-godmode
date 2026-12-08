@@ -20,8 +20,8 @@ Var GLOWNA   ; "1" = ta instalacja jest główną (wpis w Aplikacjach + skróty)
 !define APP      "COD Godmode"
 !define APPID    "COD_Godmode"
 !define OLDAPP   "COD_goodmode"
-!define VER      "1.21.3"
-!define VERFULL  "1.21.3.0"
+!define VER      "1.22.0"
+!define VERFULL  "1.22.0.0"
 !define SRC      "..\src\program\03_Skrypty_i_narzedzia"
 !define DANE     "..\src\dane"
 !define UNKEY    "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APPID}"
@@ -208,6 +208,7 @@ Section "$(S_Program)" SecProgram
   File "${SRC}\Starlink_COD.ps1"
   File "${SRC}\Zasobnik_COD.ps1"
   File "${SRC}\Jezyk_COD.ps1"   ; v1.16.0: język PL / EN
+  File "${SRC}\Pomocnik_COD.ps1"   ; v1.22.0: pomocnik systemowy (instalowany dopiero z Ustawienia → System, za zgodą administratora)
   SetOutPath "$INSTDIR\${SKR}\ikony"
   File "${SRC}\ikony\godmode_spoczynek.ico"
   File "${SRC}\ikony\godmode_sesja.ico"
@@ -457,6 +458,17 @@ Section "Uninstall"
   nsExec::Exec '"$SYSDIR\schtasks.exe" /Delete /TN "COD Godmode - ikona przy zegarze" /F'   ; v1.9.0: opcjonalny start z Harmonogramu zadań
   Pop $0
   SetShellVarContext current
+  ; v1.22.0: pomocnik systemowy (gdy był włączony) – sam cofa swoje zmiany w Windows, usuwa zadanie i folder w Program Files
+  nsExec::Exec '"$SYSDIR\schtasks.exe" /Query /TN "\COD Godmode\COD Godmode - pomocnik"'
+  Pop $0
+  ${If} $0 == "0"
+    CreateDirectory "$LOCALAPPDATA\COD_Godmode\pomocnik"
+    FileOpen $1 "$LOCALAPPDATA\COD_Godmode\pomocnik\pomocnik_zadanie_99999999999999999_odinstalowanie.json" w
+    FileWrite $1 '{"id":"odinstalowanie","akcja":"usun","opcje":{}}'
+    FileClose $1
+    nsExec::Exec '"$SYSDIR\schtasks.exe" /Run /TN "\COD Godmode\COD Godmode - pomocnik"'
+    Pop $0
+  ${EndIf}
   Call un.ZatrzymajZegar
   ReadRegStr $R5 HKCU "Software\${APPID}" "SkrotyDir"
   ${If} $R5 == $INSTDIR
@@ -487,6 +499,7 @@ Section "Uninstall"
   Delete "$INSTDIR\${SKR}\Raport_COD.ps1"
   Delete "$INSTDIR\${SKR}\Kontrola_COD.ps1"
   Delete "$INSTDIR\${SKR}\Straznik_COD.ps1"
+  Delete "$INSTDIR\${SKR}\Pomocnik_COD.ps1"
   Delete "$INSTDIR\${SKR}\Zapisz_wzorzec_COD.bat"
   Delete "$INSTDIR\${SKR}\Starlink_COD.ps1"
   Delete "$INSTDIR\${SKR}\Zasobnik_COD.ps1"

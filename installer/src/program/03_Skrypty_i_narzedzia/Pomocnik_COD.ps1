@@ -1,0 +1,280 @@
+﻿# Pomocnik_COD.ps1 – pomocnik systemowy COD Godmode: zmiany w Windows, które wymagają uprawnień administratora.
+# Instalacja (jedna zgoda administratora, przycisk w Ustawienia → System): kopia do Program Files\COD Godmode (zapis tylko dla
+# administratora) i zadanie „\COD Godmode\COD Godmode - pomocnik” w Harmonogramie zadań (najwyższe uprawnienia, BEZ wyzwalaczy –
+# uruchamia je tylko COD Godmode). Program zostawia prośbę (JSON) w %LOCALAPPDATA%\COD_Godmode\pomocnik; pomocnik wykonuje wyłącznie
+# akcje z zamkniętej listy poniżej (ścieżki i wartości liczy sam – z prośby bierze tylko nazwę akcji i przełączniki tak/nie).
+#   sesja-start / sesja-koniec : na czas gry – pauza Windows Update (12 h, sama wygasa), zatrzymanie pobierania (wuauserv, BITS,
+#                                Optymalizacja dostarczania) i indeksowania; Wi-Fi wyłączone, gdy gra idzie po kablu – po grze wraca
+#   konfiguruj {siec, priorytet, defender} : na stałe z cofaniem – karta sieciowa bez oszczędzania energii, wysoki priorytet
+#                                procesora i dysku dla gry (Image File Execution Options\cod.exe\PerfOptions – bez dotykania procesu
+#                                gry), wykluczenia Microsoft Defender (folder gry ze Steama, cache shaderów NVIDIA i DirectX)
+#   usun                       : cofa wszystko, usuwa zadanie i folder w Program Files
+# Każda zmiana ma zapisany stan sprzed zmiany (pomocnik_stan.json) – cofnięcie przywraca dokładnie to, co było.
+# Autor: claude-opus-5-5, 08.12.2026 (v1, COD Godmode 1.22.0)
+param([switch]$Instaluj, [string]$Uzytkownik, [string]$Wymiana, [switch]$Test)
+
+$wersjaPomocnika = 1
+$ErrorActionPreference = 'Continue'
+try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } catch {}
+$kat = Join-Path $env:ProgramFiles 'COD Godmode'
+$stanP = Join-Path $kat 'pomocnik_stan.json'
+$logP = Join-Path $kat 'pomocnik.log'
+$zadNazwa = 'COD Godmode - pomocnik'; $zadSciezka = '\COD Godmode\'
+$utf8 = New-Object System.Text.UTF8Encoding($false)
+$gry = @('cod.exe', 'sp26-cod.exe')
+
+function Log([string]$T) { try { if (-not (Test-Path $kat)) { return }; [IO.File]::AppendAllText($logP, ('{0:yyyy-MM-dd HH:mm:ss}  {1}' -f (Get-Date), $T) + "`r`n", $utf8) } catch {} }
+function ConvertTo-Ht($O) {   # JSON → zagnieżdżone hashtable (łatwa edycja stanu)
+    if ($null -eq $O) { return $null }
+    if ($O -is [System.Management.Automation.PSCustomObject]) { $h = [ordered]@{}; foreach ($p in $O.PSObject.Properties) { $h[$p.Name] = ConvertTo-Ht $p.Value }; return $h }
+    if ($O -is [System.Collections.IEnumerable] -and $O -isnot [string]) { return ,@($O | ForEach-Object { ConvertTo-Ht $_ }) }
+    return $O
+}
+function Get-Stan { if (Test-Path $stanP) { try { return (ConvertTo-Ht ([IO.File]::ReadAllText($stanP) | ConvertFrom-Json)) } catch {} }; return [ordered]@{} }
+function Save-Stan($S) { $S.zapisano = (Get-Date).ToString('s'); [IO.File]::WriteAllText($stanP, ($S | ConvertTo-Json -Depth 8), $utf8) }
+function Test-Admin { try { return ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator) } catch { return $false } }
+
+# ---------------------------------------------------------------------------------------------------- sieć
+function Get-LaczeGlowne {   # karta, przez którą idzie internet (jak kontrola przed startem w COD Godmode)
+    try { $r = Find-NetRoute -RemoteIPAddress 1.1.1.1 -ErrorAction Stop | Where-Object { $_.InterfaceIndex } | Select-Object -First 1; if ($r) { return (Get-NetAdapter -InterfaceIndex $r.InterfaceIndex -ErrorAction Stop) } } catch {}
+    return $null
+}
+function Test-Kabel($A) { return [bool]($A -and $A.Status -eq 'Up' -and ([string]$A.PhysicalMediaType -match '802\.3' -or [string]$A.MediaType -eq '802.3') -and [string]$A.PhysicalMediaType -notmatch '802\.11') }
+function Get-KartyWifi([int]$Pomin) { @(Get-NetAdapter -Physical -ErrorAction SilentlyContinue | Where-Object { [string]$_.PhysicalMediaType -match '802\.11' -and $_.ifIndex -ne $Pomin -and @('Up', 'Disconnected') -contains [string]$_.Status }) }   # bez kart „Not Present” (odłączone adaptery USB)
+$kluczeEnergii = @('*EEE', 'EEELinkAdvertisement', 'AdvancedEEE', 'EnableGreenEthernet', 'GigaLite', 'PowerSavingMode', 'EnablePowerSaving', 'ULPMode', 'SavePowerNowEnabled', 'ReduceSpeedOnPowerDown', 'AutoPowerSaveModeEnabled', 'EnableSavePowerNow', 'EnableDynamicPowerGating')
+function Get-WartoscWylaczona($P) {   # wartość rejestru oznaczająca „wyłączone” dla właściwości karty
+    $dv = @($P.ValidDisplayValues); $rv = @($P.ValidRegistryValues)
+    for ($i = 0; $i -lt [Math]::Min($dv.Count, $rv.Count); $i++) { if ([string]$dv[$i] -match '(?i)^(disabled?|off|wyłączon[ey]|wyłącz|wył\.?|nieaktywn[ey])$') { return [string]$rv[$i] } }
+    if ($rv -contains '0') { return '0' }
+    return $null
+}
+function Set-SiecBezOszczedzania($S, [bool]$Wl) {
+    if (-not $S.siec) { $S.siec = [ordered]@{ wl = $false; karta = ''; zmiany = @() } }
+    if ($Wl -and -not $S.siec.wl) {
+        $a = Get-LaczeGlowne
+        if (-not (Test-Kabel $a)) { return 'karta sieciowa: pominięte – internet nie idzie po kablu' }
+        $zm = @()
+        foreach ($k in $kluczeEnergii) {
+            $p = Get-NetAdapterAdvancedProperty -Name $a.Name -RegistryKeyword $k -ErrorAction SilentlyContinue | Select-Object -First 1
+            if (-not $p) { continue }
+            $dis = Get-WartoscWylaczona $p; $teraz = [string](@($p.RegistryValue) -join ',')
+            if ($null -eq $dis -or $teraz -eq $dis) { continue }
+            try { Set-NetAdapterAdvancedProperty -Name $a.Name -RegistryKeyword $k -RegistryValue $dis -NoRestart -ErrorAction Stop; $zm += [ordered]@{ k = $k; poprzednia = $teraz; nazwa = [string]$p.DisplayName } } catch { Log ("karta sieciowa: $k – " + $_.Exception.Message) }
+        }
+        if ($zm.Count) { try { Restart-NetAdapter -Name $a.Name -Confirm:$false -ErrorAction Stop } catch { Log ('karta sieciowa: restart – ' + $_.Exception.Message) } }
+        $S.siec = [ordered]@{ wl = $true; karta = [string]$a.Name; zmiany = @($zm) }
+        return ('karta sieciowa ' + $a.Name + ': ' + $(if ($zm.Count) { 'wyłączone oszczędzanie energii (' + ((@($zm) | ForEach-Object { $_.nazwa }) -join ', ') + ')' } else { 'oszczędzanie energii było już wyłączone' }))
+    }
+    if (-not $Wl -and $S.siec.wl) {
+        $n = [string]$S.siec.karta; $ok = 0
+        foreach ($z in @($S.siec.zmiany)) { if (-not $z) { continue }; try { Set-NetAdapterAdvancedProperty -Name $n -RegistryKeyword $z.k -RegistryValue ([string]$z.poprzednia -split ',') -NoRestart -ErrorAction Stop; $ok++ } catch { Log ("karta sieciowa (cofanie): $($z.k) – " + $_.Exception.Message) } }
+        if ($ok) { try { Restart-NetAdapter -Name $n -Confirm:$false -ErrorAction Stop } catch {} }
+        $S.siec = [ordered]@{ wl = $false; karta = ''; zmiany = @() }
+        return ('karta sieciowa ' + $n + ': oszczędzanie energii przywrócone (' + $ok + ')')
+    }
+    return $null
+}
+
+# ---------------------------------------------------------------------------------------------------- priorytet gry (IFEO PerfOptions)
+$ifeo = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options'
+function Set-PriorytetGry($S, [bool]$Wl) {
+    if (-not $S.priorytet) { $S.priorytet = [ordered]@{ wl = $false; poprzednie = [ordered]@{} } }
+    if ($Wl -and -not $S.priorytet.wl) {
+        $pop = [ordered]@{}
+        foreach ($e in $gry) {
+            $kE = Join-Path $ifeo $e; $kP = Join-Path $kE 'PerfOptions'
+            $st = [ordered]@{ exe = [bool](Test-Path $kE); perf = [bool](Test-Path $kP); cpu = $null; io = $null }
+            if ($st.perf) { $v = Get-ItemProperty $kP -ErrorAction SilentlyContinue; if ($null -ne $v.CpuPriorityClass) { $st.cpu = [int]$v.CpuPriorityClass }; if ($null -ne $v.IoPriority) { $st.io = [int]$v.IoPriority } }
+            New-Item $kP -Force | Out-Null
+            New-ItemProperty $kP -Name 'CpuPriorityClass' -Value 3 -PropertyType DWord -Force | Out-Null   # 3 = wysoki
+            New-ItemProperty $kP -Name 'IoPriority' -Value 3 -PropertyType DWord -Force | Out-Null         # 3 = wysoki (Windows może go ograniczyć)
+            $pop[$e] = $st
+        }
+        $S.priorytet = [ordered]@{ wl = $true; poprzednie = $pop }
+        return ('priorytet gry: wysoki procesor i dysk dla ' + ($gry -join ', ') + ' (od następnego uruchomienia gry)')
+    }
+    if (-not $Wl -and $S.priorytet.wl) {
+        foreach ($e in $gry) {
+            $st = $S.priorytet.poprzednie[$e]; $kE = Join-Path $ifeo $e; $kP = Join-Path $kE 'PerfOptions'
+            if (-not (Test-Path $kP)) { continue }
+            foreach ($n in 'CpuPriorityClass', 'IoPriority') { $pv = $(if ($st) { $st[$(if ($n -eq 'CpuPriorityClass') { 'cpu' } else { 'io' })] } else { $null }); if ($null -ne $pv) { New-ItemProperty $kP -Name $n -Value ([int]$pv) -PropertyType DWord -Force | Out-Null } else { Remove-ItemProperty $kP -Name $n -ErrorAction SilentlyContinue } }
+            if ($st -and -not $st.perf -and -not @((Get-Item $kP).Property).Count -and -not @(Get-ChildItem $kP -ErrorAction SilentlyContinue).Count) { Remove-Item $kP -Force -ErrorAction SilentlyContinue }
+            if ($st -and -not $st.exe -and (Test-Path $kE) -and -not @((Get-Item $kE).Property).Count -and -not @(Get-ChildItem $kE -ErrorAction SilentlyContinue).Count) { Remove-Item $kE -Force -ErrorAction SilentlyContinue }
+        }
+        $S.priorytet = [ordered]@{ wl = $false; poprzednie = [ordered]@{} }
+        return 'priorytet gry: przywrócony domyślny'
+    }
+    return $null
+}
+
+# ---------------------------------------------------------------------------------------------------- Microsoft Defender
+function Get-FolderGrySteam {   # biblioteka Steam z appmanifest_1938090.acf (Call of Duty) → steamapps\common\<installdir>
+    $st = $null; try { $st = ([string](Get-ItemProperty 'HKCU:\Software\Valve\Steam' -ErrorAction Stop).SteamPath) -replace '/', '\' } catch {}
+    if (-not $st) { $st = 'C:\Program Files (x86)\Steam' }
+    $bib = @($st.TrimEnd('\'))
+    try { $bib += @([regex]::Matches([IO.File]::ReadAllText((Join-Path $st 'steamapps\libraryfolders.vdf')), '"path"\s+"([^"]+)"') | ForEach-Object { ($_.Groups[1].Value -replace '\\\\', '\').TrimEnd('\') }) } catch {}
+    foreach ($b in @($bib | Select-Object -Unique)) {
+        $m = Join-Path $b 'steamapps\appmanifest_1938090.acf'
+        if (Test-Path $m) { try { if ([IO.File]::ReadAllText($m) -match '"installdir"\s+"([^"]+)"') { $f = Join-Path $b ('steamapps\common\' + $matches[1]); if (Test-Path $f) { return $f } } } catch {} }
+    }
+    return $null
+}
+function Get-FolderyDefendera($S) {
+    $la = $(if ($S.wymiana) { Split-Path (Split-Path ([string]$S.wymiana)) } else { $env:LOCALAPPDATA })   # %LOCALAPPDATA% gracza (z instalacji)
+    $l = @(); $g = Get-FolderGrySteam; if ($g) { $l += $g }
+    foreach ($p in (Join-Path $la 'NVIDIA\DXCache'), (Join-Path $la 'NVIDIA\GLCache'), (Join-Path $la 'D3DSCache')) { if (Test-Path $p) { $l += $p } }
+    return $l
+}
+function Set-WykluczeniaDefendera($S, [bool]$Wl) {
+    if (-not $S.defender) { $S.defender = [ordered]@{ wl = $false; dodane = @() } }
+    if ($Wl -and -not $S.defender.wl) {
+        $jest = @(); try { $jest = @((Get-MpPreference -ErrorAction Stop).ExclusionPath) } catch { return ('Defender: niedostępny – ' + $_.Exception.Message) }
+        $dod = @()
+        foreach ($p in @(Get-FolderyDefendera $S)) { if ($jest -contains $p) { continue }; try { Add-MpPreference -ExclusionPath $p -ErrorAction Stop; $dod += $p } catch { Log ("Defender: $p – " + $_.Exception.Message) } }
+        $S.defender = [ordered]@{ wl = $true; dodane = @($dod) }
+        return ('Defender: wykluczenia ' + $(if ($dod.Count) { ($dod -join ', ') } else { 'były już ustawione' }))
+    }
+    if (-not $Wl -and $S.defender.wl) {
+        $n = 0; foreach ($p in @($S.defender.dodane)) { if (-not $p) { continue }; try { Remove-MpPreference -ExclusionPath ([string]$p) -ErrorAction Stop; $n++ } catch { Log ("Defender (cofanie): $p – " + $_.Exception.Message) } }
+        $S.defender = [ordered]@{ wl = $false; dodane = @() }
+        return ('Defender: wykluczenia usunięte (' + $n + ')')
+    }
+    return $null
+}
+
+# ---------------------------------------------------------------------------------------------------- na czas gry
+$wuKlucz = 'HKLM:\SOFTWARE\Microsoft\WindowsUpdate\UX\Settings'
+$wuNazwy = @('PauseUpdatesStartTime', 'PauseUpdatesExpiryTime', 'PauseFeatureUpdatesStartTime', 'PauseFeatureUpdatesEndTime', 'PauseQualityUpdatesStartTime', 'PauseQualityUpdatesEndTime')
+function Test-InstalacjaTrwa {   # TiWorker pracuje (instalacja w toku) – wtedy nie zatrzymujemy usług
+    try {
+        $a = @(Get-Process TiWorker -ErrorAction SilentlyContinue); if (-not $a.Count) { return $false }
+        $c0 = 0.0; foreach ($x in $a) { $c0 += $x.TotalProcessorTime.TotalMilliseconds }
+        Start-Sleep -Milliseconds 700
+        $c1 = 0.0; foreach ($x in @(Get-Process TiWorker -ErrorAction SilentlyContinue)) { $c1 += $x.TotalProcessorTime.TotalMilliseconds }
+        return (($c1 - $c0) -gt 8)
+    } catch { return $true }
+}
+function Start-Sesja($S, $O) {
+    $w = @()
+    if ($S.sesja -and $S.sesja.aktywna) { $w += 'sesja już trwa – bez zmian' ; return $w }
+    $s = [ordered]@{ aktywna = $true; start = (Get-Date).ToString('s'); wu = $null; uslugi = @(); wifi = @() }
+    if ($O.wu) {
+        $p = Get-ItemProperty $wuKlucz -ErrorAction SilentlyContinue
+        $exp = $null; try { if ($p -and $p.PauseUpdatesExpiryTime) { $exp = [datetime]::Parse([string]$p.PauseUpdatesExpiryTime, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AdjustToUniversal) } } catch {}
+        if ($exp -and $exp -gt (Get-Date).ToUniversalTime().AddHours(12)) { $w += 'Windows Update: już wstrzymany przez Ciebie – bez zmian' }
+        else {
+            $pop = [ordered]@{}; foreach ($n in $wuNazwy) { $pop[$n] = $(if ($p -and $null -ne $p.$n) { [string]$p.$n } else { $null }) }
+            $f = 'yyyy-MM-ddTHH:mm:ssZ'; $t0 = (Get-Date).ToUniversalTime().ToString($f); $t1 = (Get-Date).ToUniversalTime().AddHours(12).ToString($f)
+            if (-not (Test-Path $wuKlucz)) { New-Item $wuKlucz -Force | Out-Null }
+            foreach ($n in 'PauseUpdatesStartTime', 'PauseFeatureUpdatesStartTime', 'PauseQualityUpdatesStartTime') { New-ItemProperty $wuKlucz -Name $n -Value $t0 -PropertyType String -Force | Out-Null }
+            foreach ($n in 'PauseUpdatesExpiryTime', 'PauseFeatureUpdatesEndTime', 'PauseQualityUpdatesEndTime') { New-ItemProperty $wuKlucz -Name $n -Value $t1 -PropertyType String -Force | Out-Null }
+            $s.wu = [ordered]@{ poprzednie = $pop; do = $t1 }
+            $w += 'Windows Update: wstrzymany na czas gry (sam wygaśnie po 12 h)'
+        }
+        if (Test-InstalacjaTrwa) { $w += 'Windows Update: instalacja w toku – usług nie zatrzymuję' }
+        else { foreach ($u in 'wuauserv', 'BITS', 'DoSvc') { try { $sv = Get-Service $u -ErrorAction Stop; if ($sv.Status -eq 'Running') { Stop-Service $u -Force -ErrorAction Stop; $s.uslugi += $u } } catch { Log ("usługa $u – " + $_.Exception.Message) } } }
+    }
+    if ($O.indeks) { try { $sv = Get-Service WSearch -ErrorAction Stop; if ($sv.Status -eq 'Running') { Stop-Service WSearch -Force -ErrorAction Stop; $s.uslugi += 'WSearch' } } catch { Log ('usługa WSearch – ' + $_.Exception.Message) } }
+    if (@($s.uslugi).Count) { $w += ('zatrzymane na czas gry: ' + (@($s.uslugi) -join ', ')) }
+    if ($O.wifi) {
+        $a = Get-LaczeGlowne
+        if (Test-Kabel $a) { foreach ($x in (Get-KartyWifi $a.ifIndex)) { if ($x.Status -eq 'Disabled') { continue }; try { Disable-NetAdapter -Name $x.Name -Confirm:$false -ErrorAction Stop; $s.wifi += [string]$x.Name } catch { Log ("Wi-Fi $($x.Name) – " + $_.Exception.Message) } }; if (@($s.wifi).Count) { $w += ('Wi-Fi wyłączone na czas gry: ' + (@($s.wifi) -join ', ')) } }
+        else { $w += 'Wi-Fi: zostaje – internet nie idzie po kablu' }
+    }
+    $S.sesja = $s
+    return $w
+}
+function Stop-Sesja($S) {
+    $w = @()
+    if (-not $S.sesja -or -not $S.sesja.aktywna) { return @('sesja nie trwała – bez zmian') }
+    $s = $S.sesja
+    foreach ($x in @($s.wifi)) { if (-not $x) { continue }; try { Enable-NetAdapter -Name ([string]$x) -Confirm:$false -ErrorAction Stop; $w += "Wi-Fi włączone: $x" } catch { $w += "Wi-Fi ${x}: nie udało się włączyć – " + $_.Exception.Message } }
+    if ($s.wu) {
+        $p = Get-ItemProperty $wuKlucz -ErrorAction SilentlyContinue
+        if ($p -and [string]$p.PauseUpdatesExpiryTime -eq [string]$s.wu.do) {
+            foreach ($n in $wuNazwy) { $v = $s.wu.poprzednie[$n]; if ($null -eq $v) { Remove-ItemProperty $wuKlucz -Name $n -ErrorAction SilentlyContinue } else { New-ItemProperty $wuKlucz -Name $n -Value ([string]$v) -PropertyType String -Force | Out-Null } }
+            $w += 'Windows Update: wznowiony'
+        } else { $w += 'Windows Update: pauza zmieniona w międzyczasie – zostawiam' }
+    }
+    foreach ($u in @($s.uslugi)) { if (-not $u) { continue }; try { Start-Service ([string]$u) -ErrorAction Stop } catch { Log ("usługa $u (start) – " + $_.Exception.Message) } }
+    if (@($s.uslugi).Count) { $w += ('wznowione: ' + (@($s.uslugi) -join ', ')) }
+    $S.sesja = [ordered]@{ aktywna = $false; koniec = (Get-Date).ToString('s') }
+    return $w
+}
+
+# ---------------------------------------------------------------------------------------------------- test (bez zmian, bez uprawnień)
+if ($Test) {
+    $a = Get-LaczeGlowne
+    'pomocnik v' + $wersjaPomocnika + ' · administrator: ' + (Test-Admin)
+    'łącze: ' + $(if ($a) { $a.Name + ' (' + $a.PhysicalMediaType + ', ' + $a.Status + ') · kabel: ' + (Test-Kabel $a) } else { 'brak' })
+    'Wi-Fi do wyłączenia: ' + $(if ($a -and (Test-Kabel $a)) { ((Get-KartyWifi $a.ifIndex) | ForEach-Object { $_.Name + ' (' + $_.Status + ')' }) -join ', ' } else { '— (nie po kablu)' })
+    $kl = @(); if ($a) { foreach ($k in $kluczeEnergii) { $p = Get-NetAdapterAdvancedProperty -Name $a.Name -RegistryKeyword $k -ErrorAction SilentlyContinue | Select-Object -First 1; if ($p) { $kl += ($p.DisplayName + '=' + $p.DisplayValue + ' → ' + (Get-WartoscWylaczona $p)) } } }
+    'oszczędzanie energii karty: ' + $(if ($kl.Count) { $kl -join ' · ' } else { 'brak takich właściwości' })
+    'folder gry: ' + (Get-FolderGrySteam)
+    'foldery Defendera: ' + ((Get-FolderyDefendera ([ordered]@{ wymiana = (Join-Path $env:LOCALAPPDATA 'COD_Godmode\pomocnik') })) -join ' · ')
+    $p = Get-ItemProperty $wuKlucz -ErrorAction SilentlyContinue; 'Windows Update – pauza teraz: ' + $(if ($p -and $p.PauseUpdatesExpiryTime) { $p.PauseUpdatesExpiryTime } else { 'brak' })
+    'IFEO cod.exe PerfOptions: ' + (Test-Path (Join-Path $ifeo 'cod.exe\PerfOptions'))
+    'TiWorker pracuje: ' + (Test-InstalacjaTrwa)
+    exit
+}
+
+# ---------------------------------------------------------------------------------------------------- instalacja (z okna zgody administratora)
+if ($Instaluj) {
+    if (-not (Test-Admin)) { 'Brak uprawnień administratora'; exit 1 }
+    New-Item -ItemType Directory -Force -Path $kat | Out-Null
+    $cel = Join-Path $kat 'Pomocnik_COD.ps1'
+    if ($PSCommandPath -and ($PSCommandPath -ne $cel)) { Copy-Item $PSCommandPath $cel -Force }
+    if (-not $Uzytkownik) { $Uzytkownik = "$env:USERDOMAIN\$env:USERNAME" }
+    if (-not $Wymiana) { $Wymiana = Join-Path $env:LOCALAPPDATA 'COD_Godmode\pomocnik' }
+    $ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    $akc = New-ScheduledTaskAction -Execute (Join-Path $env:SystemRoot 'System32\conhost.exe') -Argument ('--headless "' + $ps + '" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + $cel + '"')
+    $pri = New-ScheduledTaskPrincipal -UserId $Uzytkownik -LogonType Interactive -RunLevel Highest
+    $set = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 3) -MultipleInstances Queue
+    Register-ScheduledTask -TaskName $zadNazwa -TaskPath $zadSciezka -Action $akc -Principal $pri -Settings $set -Force -Description 'COD Godmode: zmiany w Windows na czas gry i na stałe (z cofaniem). Uruchamiane tylko przez COD Godmode; usuwanie: Ustawienia → System → Usuń pomocnika.' | Out-Null
+    $S = Get-Stan; $S.wersja = $wersjaPomocnika; $S.uzytkownik = $Uzytkownik; $S.wymiana = $Wymiana; $S.zainstalowano = (Get-Date).ToString('s')
+    foreach ($k in 'sesja', 'siec', 'priorytet', 'defender') { if (-not $S.Contains($k)) { $S[$k] = $null } }
+    Save-Stan $S
+    Log ("instalacja v$wersjaPomocnika (zadanie $zadSciezka$zadNazwa, użytkownik $Uzytkownik)")
+    'OK'
+    exit 0
+}
+
+# ---------------------------------------------------------------------------------------------------- prośby od COD Godmode (uruchomienie z zadania)
+$S = Get-Stan
+if (-not $S.wymiana -or -not (Test-Path ([string]$S.wymiana))) { Log 'brak folderu próśb'; exit }
+$prosby = @(Get-ChildItem ([string]$S.wymiana) -Filter 'pomocnik_zadanie_*.json' -ErrorAction SilentlyContinue | Sort-Object Name)
+foreach ($f in $prosby) {
+    $z = $null; try { $z = [IO.File]::ReadAllText($f.FullName) | ConvertFrom-Json } catch {}
+    try { Remove-Item $f.FullName -Force } catch {}
+    if (-not $z -or -not $z.akcja) { continue }
+    $wiek = 0; try { $wiek = ((Get-Date) - [datetime]::Parse([string]$z.czas, [Globalization.CultureInfo]::InvariantCulture)).TotalMinutes } catch {}
+    $wyn = @(); $ok = $true
+    try {
+        if ($wiek -gt 30 -and [string]$z.akcja -ne 'sesja-koniec') { $wyn += 'prośba sprzed ponad 30 min – pominięta' }
+        else {
+            switch ([string]$z.akcja) {
+                'sesja-start' { $wyn += Start-Sesja $S @{ wu = [bool]$z.opcje.wu; indeks = [bool]$z.opcje.indeks; wifi = [bool]$z.opcje.wifi } }
+                'sesja-koniec' { $wyn += Stop-Sesja $S }
+                'konfiguruj' {
+                    foreach ($r in @((Set-SiecBezOszczedzania $S ([bool]$z.opcje.siec)), (Set-PriorytetGry $S ([bool]$z.opcje.priorytet)), (Set-WykluczeniaDefendera $S ([bool]$z.opcje.defender)))) { if ($r) { $wyn += $r } }
+                    if (-not $wyn.Count) { $wyn += 'bez zmian' }
+                }
+                'stan' { $wyn += 'pomocnik v' + $wersjaPomocnika + ' działa' }
+                'usun' {
+                    if ($S.sesja -and $S.sesja.aktywna) { $wyn += Stop-Sesja $S }
+                    foreach ($r in @((Set-SiecBezOszczedzania $S $false), (Set-PriorytetGry $S $false), (Set-WykluczeniaDefendera $S $false))) { if ($r) { $wyn += $r } }
+                    $wyn += 'pomocnik usunięty'
+                }
+                default { $ok = $false; $wyn += ('nieznana akcja: ' + [string]$z.akcja) }
+            }
+        }
+    } catch { $ok = $false; $wyn += ('błąd: ' + $_.Exception.Message) }
+    foreach ($x in $wyn) { Log ([string]$z.akcja + ': ' + $x) }
+    try { [IO.File]::WriteAllText((Join-Path ([string]$S.wymiana) ('pomocnik_wynik_' + [string]$z.id + '.json')), ([ordered]@{ id = [string]$z.id; akcja = [string]$z.akcja; ok = $ok; wynik = @($wyn); czas = (Get-Date).ToString('s') } | ConvertTo-Json -Depth 4), $utf8) } catch {}
+    if ([string]$z.akcja -eq 'usun') {
+        try { Unregister-ScheduledTask -TaskName $zadNazwa -TaskPath $zadSciezka -Confirm:$false -ErrorAction Stop } catch { Log ('usuwanie zadania – ' + $_.Exception.Message) }
+        try { Remove-Item $kat -Recurse -Force -ErrorAction Stop } catch {}
+        exit
+    }
+    Save-Stan $S
+}

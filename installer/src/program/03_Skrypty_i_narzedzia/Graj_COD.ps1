@@ -256,6 +256,9 @@ function Show-PytanieZamknijGre {
         Log ("Wyjście z gry z panelu trybu gry (jak Alt+F4; okien: $n)")
     }
 }
+# v44 (08.12.2026, COD Godmode 1.22.0): pomocnik systemowy na czas gry (Start-/Stop-PomocnikSesja – Windows Update, indeksowanie, Wi-Fi
+#      przy kablu wg Ustawień; cofnięcie w finally, a po awarii przez Strażnika); procesy w tle próbkowane co ok. 20 s (strażnik w trakcie
+#      gry: skoki procesora i dysku → historia tlo_skoki, wpis „Strażnik w tle” z radą w dzienniku).
 # v43 (05.12.2026, COD Godmode 1.21.0): test A/B ustawień – po kontroli ustawień sprawdza, czy gra ma już wartość B testu
 #      (Update-TestABZastosowany, Statystyki v34); od tej chwili mecze liczą się jako wariant B.
 # v42.1 (05.12.2026, COD Godmode 1.20.3): szybszy start trybu gry – seria pingów kontroli przed startem w tle od początku (Statystyki v33.3,
@@ -787,7 +790,7 @@ function Probe-Net {
         try { $gS = Add-GpuSample; Note-GraTryb } catch {}; try { $cS = Add-CpuSample } catch {}
         try { $fS = Read-Klatki $gS; Note-KlatkiZbieg $fS $in $gS $cS } catch {}   # v8: klatki z ostatnich 5 s
         try { Add-HistPunkt $in $gS $cS $fS } catch {}
-        $script:tloLicz++; if (($script:tloLicz % 12) -eq 1) { try { Add-TloSample ([bool]($gS -and $gS.u -ge 50)) } catch {} }   # v8: procesor w tle co ~60 s
+        $script:tloLicz++; if (($script:tloLicz % 4) -eq 1) { try { Add-TloSample ([bool]($gS -and $gS.u -ge 50)) } catch {} }   # v8: procesor w tle; v44: co ~20 s (skoki)
     }
     $przycTeraz = ($script:statOk -and $script:klatki.wl -and (-not $script:przycMecze -or ((Get-Date) - $script:przycMecze.t).TotalSeconds -ge 180))   # v28: po zapisie wiersza
     try { Set-IkonaStanu $(if ($net.downStart -or $null -eq $in) { 'brak' } elseif (($in -gt $script:progPing) -or ($gS -and $gS.t -ge $script:progTemp)) { 'uwaga' } else { 'sesja' }) } catch {}   # v30; v34: progi z Ustawień
@@ -1387,9 +1390,12 @@ if ($script:statOk) {
     try { $chlodzenieMaxWGrze = [bool](Get-UstawieniaTrybu).wentylatoryMax } catch {}   # v30: przełącznik w Ustawieniach COD Godmode (domyślnie wyłączone)
     if ($chlodzenieMaxWGrze) { try { $script:chlodzenieOn = [bool](Set-ChlodzenieGry $true) } catch {} }
 }
+# 1c. v44: pomocnik systemowy – zmiany na czas gry (gdy włączony w Ustawienia → System)
+$script:pomSesja = $false
+if ($script:statOk) { try { if (Start-PomocnikSesja) { $script:pomSesja = $true; Log 'Pomocnik systemowy: zmiany na czas gry (wg Ustawienia → System) – szczegóły w dzienniku ikony' } } catch {} }
 try {
     @{ start = (Get-Date).ToString('s'); pid = $PID; oneDrive = $oneDriveWasRunning; iCloud = $iCloudWasRunning; phone = $phoneWasRunning
-       programy = @($programyZamkniete); chlodzenie = $script:chlodzenieOn } | ConvertTo-Json -Depth 4 |
+       programy = @($programyZamkniete); chlodzenie = $script:chlodzenieOn; pomocnik = $script:pomSesja } | ConvertTo-Json -Depth 4 |
         ForEach-Object { [IO.File]::WriteAllText($stanPath, $_, $utf8) }
 } catch {}
 
@@ -1615,6 +1621,7 @@ finally {
     if ($oneDriveWasRunning) { Start-Process $oneDrive -ArgumentList '/background'; Log 'OneDrive: przywrócony' }
     if ($iCloudWasRunning)   { Start-Process 'explorer.exe' -ArgumentList 'shell:AppsFolder\AppleInc.iCloud_nzyj5cx40ttqa!iCloud'; Log 'iCloud: przywrócony' }
     if ($phoneWasRunning)    { Log 'Łącze z telefonem: wznowi się samo' }
+    if ($script:pomSesja) { try { if (Stop-PomocnikSesja) { Log 'Pomocnik systemowy: zmiany na czas gry cofnięte' } } catch {} }   # v44
     # 5b. v7: programy w tle z powrotem, wentylatory z powrotem na krzywą Legion
     $chlodzenieSesji = $script:chlodzenieOn
     if ($script:statOk) {
@@ -1716,6 +1723,7 @@ finally {
             $doradca = Get-Doradca -Gpu (Get-GpuSummary) -Cpu (Get-CpuSummary) -Net $net -Bench $(if (@($script:benchThisSession).Count) { $script:lastBench } else { $null }) -Roznice @($roznice).Count -Chlodzenie ([bool]$chlodzenieSesji) -Klatki (Get-KlatkiSummary) -Tlo (Get-TloTop 3 -BezSystemowych)
             Log ('Doradca: ' + $doradca.tekst)
         } catch {}
+        try { $tsk = @(Get-TloSkoki 3); if ($tsk.Count) { Log ('Strażnik w tle: ' + (Format-TloSkoki $tsk) + ' – ' + ((@($tsk) | ForEach-Object { $_.nazwa + ': ' + (Get-RadaPrzeszkody $_.nazwa) }) -join '; ')) } else { Log 'Strażnik w tle: bez skoków procesora i dysku w tle' } } catch {}   # v44
     }
 
     # Sesja zakończona poprawnie → usuń plik stanu

@@ -49,7 +49,7 @@ function ConvertTo-SesjaJs($r) {
        fps = (ConvertTo-Liczba $r.fps_sr); fLow = (ConvertTo-Liczba $r.fps_low1); fLow01 = (ConvertTo-Liczba $r.fps_low01); p25 = (ConvertTo-Liczba $r.przyc25); p50 = (ConvertTo-Liczba $r.przyc50)
        p50g = (ConvertTo-Liczba $r.przyc50_gra); graMin = (ConvertTo-Liczba $r.gra_min); cPr = (ConvertTo-Liczba $r.cpu_praca_mhz); cLim = (ConvertTo-Liczba $r.cpu_limit_proc)   # v18: przycięcia w samej grze, zegar pracujących rdzeni P, limit CPU
        p50m = (ConvertTo-Liczba $r.przyc50_mecze); mMin = (ConvertTo-Liczba $r.mecze_min)   # v20: przycięcia w meczach (historia v18)
-       fLim = (ConvertTo-Liczba $r.fps_limit); fLimP = (ConvertTo-Liczba $r.fps_limit_proc); tlo = [string]$r.cpu_tlo
+       fLim = (ConvertTo-Liczba $r.fps_limit); fLimP = (ConvertTo-Liczba $r.fps_limit_proc); tlo = [string]$r.cpu_tlo; tloSk = $(if ($r.PSObject.Properties['tlo_skoki']) { [string]$r.tlo_skoki } else { '' })   # v32
        lat = (ConvertTo-Liczba $r.opozn_sr); lat99 = (ConvertTo-Liczba $r.opozn_99); fReal = (ConvertTo-Liczba $r.fps_prawdz) }   # v11: opóźnienie PC (Reflex) w meczu
 }
 
@@ -126,6 +126,8 @@ function Get-SeriaZCsv([string]$Path, [int]$Max = 1200) {
     return $o
 }
 
+# v32 (08.12.2026, 1.22.0): strażnik w trakcie gry – „PRZESZKODY W TLE” (skoki procesora i dysku procesów w tle, historia tlo_skoki)
+#      i rada, co z nimi zrobić (Defender, Windows Update, indeksowanie → Ustawienia → System).
 # v31 (05.12.2026, 1.21.0): wygląd paneli Windows 11 (szkło, zaokrąglenia, Segoe UI Variable, jeden akcent; napisy WIELKIMI LITERAMI
 #      wyświetlane zwykłymi – skróty GPU, CPU, FPS, ms, Hz zostają); TESTY USTAWIEŃ (A/B) w sekcji ZMIANY WERSJI (Statystyki v34).
 # v30 (04.12.2026, 1.19.0): karty AMD / Intel – sterownik z nazwą producenta (D.karta), puste wartości karty (np. moc w W) pomijane.
@@ -721,6 +723,11 @@ const CELN = (D && D.celN >= 30) ? D.celN : 240;   // v29: cel klatek z limitu g
       const cpuOgr = s.cHot != null && s.gU != null && s.cHot >= 30 && s.gU < 85 && !naLim;
       if (tl && (tl.p >= 3 || (cpuOgr && tl.p >= 1.5))) r.push({ w: cpuOgr ? 55 : 35, s: 'warn', t: `w tle najwięcej procesora brał ${tl.n} (${nf(tl.p, 1)}% całego CPU) – dopisz go do tryb_gry_programy.json.` });
     }
+    if (s.tloSk) {   // v32: strażnik w trakcie gry – rada dla znanych przeszkód
+      const n0 = s.tloSk.split(' · ')[0].split(' ')[0];
+      const rd = { MsMpEng: 'skanowanie Microsoft Defender – Ustawienia → System: wykluczenia Defendera', MpDefenderCoreService: 'skanowanie Microsoft Defender – Ustawienia → System: wykluczenia Defendera', TiWorker: 'Windows Update – Ustawienia → System: sesja bez przeszkód', MoUsoCoreWorker: 'Windows Update – Ustawienia → System: sesja bez przeszkód', SearchIndexer: 'indeksowanie Windows – Ustawienia → System: sesja bez przeszkód', SearchProtocolHost: 'indeksowanie Windows – Ustawienia → System: sesja bez przeszkód' }[n0];
+      if (rd) r.push({ w: 30, s: 'warn', t: `w trakcie gry skoki w tle: ${n0} – ${rd}.` });
+    }
     // v21: zmiana wersji w ciągu 14 dni przed sesją – mecze przed i po (do końca tej sesji)
     let wInfo = null;
     { const t0 = sesT(s), t1 = t0 + (s.min || 0) * 6e4, v = wersje.filter(x => x.od <= t1 && x.od >= t0 - 14 * 864e5).slice(-1)[0];
@@ -760,6 +767,7 @@ const CELN = (D && D.celN >= 30) ? D.celN : 240;   // v29: cel klatek z limitu g
     }
     if (s.fLim) chips.push(s.fLim >= CELN - 10 ? [String((D && D.cel) || '240 Hz').toUpperCase(), 'cel ' + nf(s.fLim) + (s.fLimP != null ? ' · ' + s.fLimP + '% meczu' : ''), s.fLimP != null && s.fLimP < 90 ? 'w' : 'o'] : ['LIMIT FPS', nf(s.fLim) + (s.fLimP != null ? ' · na limicie ' + s.fLimP + '% meczu' : '')]);   // v13: cel 240 Hz
     if (s.tlo) chips.push(['CPU W TLE', s.tlo]);
+    if (s.tloSk) chips.push(['PRZESZKODY W TLE', s.tloSk, 'w']);   // v32: strażnik w trakcie gry
     if (s.sl) chips.push(['STARLINK', 'utrata ' + nf(s.sl.utr, 2) + '% · przerwy ' + nf(s.sl.prz) + (s.sl.zasl != null ? ' · przeszkody ' + nf(s.sl.zasl, 2) + '%' : '') + (s.sl.al ? ' · ALARM: ' + s.sl.al : ''), (s.sl.utr >= 0.5 || s.sl.al) ? 'w' : 'o']);   // v17
     if (s.cHot != null) chips.push(['RDZEŃ ≥90%', s.cHot + '% czasu', s.cHot >= 30 ? 'w' : '']);
     if (s.limTemp) chips.push(['LIMIT TEMP.', s.limTemp + '% czasu', 'w']);
