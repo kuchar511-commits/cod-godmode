@@ -256,6 +256,8 @@ function Show-PytanieZamknijGre {
         Log ("Wyjście z gry z panelu trybu gry (jak Alt+F4; okien: $n)")
     }
 }
+# v48 (10.12.2026, COD Godmode 1.24.0): plik łącza ma kolumnę „tlo” (skoki procesora i dysku programów w tle z próbki strażnika) –
+#     przycięcia w meczach łączone z programem w tle („program w tle 5 (MsMpEng 3, Discord 2)” w dzienniku i raporcie).
 # v47 (09.12.2026, COD Godmode 1.23.3): kontrola przed startem nie uznaje już stałego ×3 (ani innego mnożnika) za błąd generatora
 #     klatek – liczy się, że generator jest włączony; mnożnik pilnuje wzorzec (Kontrola).
 # v46 (09.12.2026, COD Godmode 1.23.2): wpis „Strażnik w tle” w dzienniku czytelny (lista skoków była zagnieżdżona przez @()),
@@ -346,19 +348,21 @@ function Update-PrzycMeczy([switch]$Koniec) {
         $k0 = $null; try { $k0 = Get-KlatkiSummary } catch {}
         $lim = $(if ($k0 -and $k0.limit) { [double]$k0.limit } else { 237 })
         $mm = @(Get-MeczeZPliku $script:netCsv $lim)
-        $p = 0; $sek = 0.0; $pz = @{}
+        $p = 0; $sek = 0.0; $pz = @{}; $pt = @{}
         foreach ($m in $mm) {
             if ($null -ne $m.p50g -and $null -ne $m.sekG) { $p += [int]$m.p50g; $sek += [double]$m.sekG }
             if ($m.przycz) { foreach ($kz in @($m.przycz.Keys)) { $pz[$kz] = [int]$pz[$kz] + [int]$m.przycz[$kz] } }   # v29: przyczyny przycięć
+            if ($m.przTlo) { foreach ($kz in @($m.przTlo.Keys)) { $pt[$kz] = [int]$pt[$kz] + [int]$m.przTlo[$kz] } }   # v48: które programy w tle
         }
-        $script:przycMecze = @{ p50 = $p; sek = $sek; n = $mm.Count; t = (Get-Date); lim = $lim; koniec = [bool]$Koniec; mecze = $mm; przycz = $(if ($pz.Count) { $pz } else { $null }) }
+        $script:przycMecze = @{ p50 = $p; sek = $sek; n = $mm.Count; t = (Get-Date); lim = $lim; koniec = [bool]$Koniec; mecze = $mm; przycz = $(if ($pz.Count) { $pz } else { $null }); przTlo = $(if ($pt.Count) { $pt } else { $null }) }
     } catch {}
 }
 # v29: „karta 95–100% 8, limit mocy karty 3, bez związku 2” – przyczyny przycięć w meczach (jedno przycięcie może mieć kilka)
-function Format-PrzyczM($P) {
+function Format-PrzyczM($P, $T) {   # v48: $T – programy w tle (nazwa → liczba przycięć)
     if (-not $P) { return '' }
-    $nz = [ordered]@{ gpu = 'karta 95–100%'; moc = 'limit mocy karty'; cpu = 'rdzeń CPU 95%+'; ping = 'skok pingu'; sl = 'utrata Starlink' }
-    $cz = @(@($nz.Keys | Where-Object { [int]$P[$_] -gt 0 } | Sort-Object { - [int]$P[$_] }) | ForEach-Object { '{0} {1}' -f $nz[$_], [int]$P[$_] })
+    $nz = [ordered]@{ gpu = 'karta 95–100%'; moc = 'limit mocy karty'; cpu = 'rdzeń CPU 95%+'; ping = 'skok pingu'; sl = 'utrata Starlink'; tlo = 'program w tle' }
+    $tN = $(if ($T -and $T.Count) { ' (' + ((@($T.Keys) | Sort-Object { - [int]$T[$_] } | Select-Object -First 4 | ForEach-Object { '{0} {1}' -f $_, [int]$T[$_] }) -join ', ') + ')' } else { '' })
+    $cz = @(@($nz.Keys | Where-Object { [int]$P[$_] -gt 0 } | Sort-Object { - [int]$P[$_] }) | ForEach-Object { ('{0} {1}' -f $nz[$_], [int]$P[$_]) + $(if ($_ -eq 'tlo') { $tN } else { '' }) })
     if ([int]$P['bez'] -gt 0) { $cz += ('bez związku {0}' -f [int]$P['bez']) }
     return ($cz -join ', ')
 }
@@ -773,7 +777,7 @@ function Start-NetLog {
     try {
         New-Item -ItemType Directory -Force -Path $netDir | Out-Null
         $script:netCsv = Join-Path $netDir ('lacze_{0:yyyyMMdd_HHmm}.csv' -f (Get-Date)); $script:przycMecze = $null   # v28
-        [IO.File]::WriteAllText($script:netCsv, "czas;antena_ms;internet_ms;gpu_c;gpu_w;gpu_mhz;gpu_proc;gpu_limit;cpu_proc;cpu_rdzen_maks;cpu_p_mhz;cpu_gra_proc;fps;fps_low1;przyc50;opozn_ms;prawdz_fps`r`n", $utf8)
+        [IO.File]::WriteAllText($script:netCsv, "czas;antena_ms;internet_ms;gpu_c;gpu_w;gpu_mhz;gpu_proc;gpu_limit;cpu_proc;cpu_rdzen_maks;cpu_p_mhz;cpu_gra_proc;fps;fps_low1;przyc50;opozn_ms;prawdz_fps;tlo`r`n", $utf8)   # v48: tlo
     } catch { $script:netCsv = $null }
     $net.last = Get-Date
     try { $net.siec = [string](Get-NetConnectionProfile -ErrorAction Stop | Where-Object { [string]$_.IPv4Connectivity -eq 'Internet' } | Select-Object -First 1).Name } catch {}   # v27
@@ -805,7 +809,7 @@ function Probe-Net {
     if ($gw -ne $null) { $net.gwOk++; $net.gwSum += $gw; if ($gw -gt $net.gwMax) { $net.gwMax = $gw } }
     if ($in -ne $null) { $net.inOk++; $net.inSum += $in; if ($in -gt $net.inMax) { $net.inMax = $in }; if ($in -gt 150) { $net.spikes++ } }
     if ($script:netCsv) {
-        try { [IO.File]::AppendAllText($script:netCsv, ('{0:HH:mm:ss};{1};{2}' -f $now, $(if ($gw -ne $null) { $gw } else { 'brak' }), $(if ($in -ne $null) { $in } else { 'brak' })) + $(if ($script:statOk) { (Format-GpuCsv $gS) + (Format-CpuCsv $cS) + (Format-KlatkiCsv $fS) } else { ';;;;;;;;;;;;;;' }) + "`r`n", $utf8) } catch {}
+        try { [IO.File]::AppendAllText($script:netCsv, ('{0:HH:mm:ss};{1};{2}' -f $now, $(if ($gw -ne $null) { $gw } else { 'brak' }), $(if ($in -ne $null) { $in } else { 'brak' })) + $(if ($script:statOk) { (Format-GpuCsv $gS) + (Format-CpuCsv $cS) + (Format-KlatkiCsv $fS) } else { ';;;;;;;;;;;;;;' }) + ';' + $(if ($script:statOk -and $script:tlo.wiersz) { $tw = [string]$script:tlo.wiersz; $script:tlo.wiersz = ''; $tw -replace '[;\r\n]', ' ' } else { '' }) + "`r`n", $utf8) } catch {}   # v48: kolumna tlo
     }
     if ($przycTeraz) { Update-PrzycMeczy }   # v28: przycięcia w meczach na żywo (co ~3 min)
     if ($script:statOk -and ((Get-Date) - [datetime]$script:tDiag).TotalMinutes -ge 5) { $script:tDiag = Get-Date; try { Save-BledyCiche 'tryb gry' } catch {} }   # v33
@@ -1692,7 +1696,7 @@ finally {
                     $(if ($ks.lat -ne $null) { ", opóźnienie $(if ($ks.latZr -eq 'wejscie') { 'od myszy do obrazu' } else { 'PC' }) śr. $(Format-Ms $ks.lat) ms (najgorszy 1%: $(Format-Ms $ks.lat99) ms)" } else { ', opóźnienie PC: brak znaczników Reflex z gry' }))   # v40
                 if ($ks.p50g -ne $null) { Log ('Przycięcia w samej grze (generator aktywny – bez killcamów, odradzania, lobby; {0} min): ≥50 ms: {1}{2}' -f $ks.graMin, $ks.p50g, $(if ($ks.p50gh -ne $null) { ' (' + ([string]$ks.p50gh).Replace('.', ',') + '/h)' } else { '' })) }   # v26.3
                 if ($ks.p50m -ne $null) { Log ('Przycięcia w meczach (podział jak w raporcie – bez menu, lobby, rozgrzewki i ekranów ładowania; mecze: {0}, {1} min gry): ≥50 ms: {2}{3}' -f $ks.nMecze, $ks.mMin, $ks.p50m, $(if ($ks.p50mh -ne $null) { ' (' + ([string]$ks.p50mh).Replace('.', ',') + '/h)' } else { '' })) }   # v28
-                if ($ks.p50m -gt 0 -and $ks.przyczM) { Log ('Przycięcia w meczach – zbieżne z: ' + (Format-PrzyczM $ks.przyczM)) }   # v29
+                if ($ks.p50m -gt 0 -and $ks.przyczM) { Log ('Przycięcia w meczach – zbieżne z: ' + (Format-PrzyczM $ks.przyczM $(if ($script:przycMecze) { $script:przycMecze.przTlo } else { $null }))) }   # v29; v48: programy w tle
                 $linKl = Get-LiniaKlatek
                 try { $wP = Get-WerdyktPriorytetow $(if ($script:netCsv) { Split-Path $script:netCsv -Leaf } else { '' }); if ($wP) { Log $wP.log } } catch {}   # v13
             } elseif ($script:klatki.blad) { Log ('Klatki: brak pomiaru – ' + $(if ($script:klatki.blad -eq 'brak_uprawnien') { 'konto poza grupą Performance Log Users (playbook, sekcja 18)' } else { $script:klatki.blad })) }

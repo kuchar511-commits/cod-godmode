@@ -1,8 +1,11 @@
-﻿COD Godmode v1.23.3 (09.12.2026)   (do wersji 1.6.7: COD_goodmode)
+﻿COD Godmode v1.24.0 (10.12.2026)   (do wersji 1.6.7: COD_goodmode)
 Nakładka i tracker trybu gry dla Call of Duty (Call of Duty HQ – MW4 / Warzone: Steam, Battle.net albo aplikacja Xbox / PC Game Pass)
 Autor: Marcin · skrypty: claude-opus-5-5
 
 CO ROBI
+• Nowe w 1.24.0: każde przycięcie w meczu łączone z programem, który w tej chwili zajmował procesor albo dysk – w raporcie
+  przy meczu „program w tle 5 (MsMpEng 3, Discord 2)”; w ZMIANACH WERSJI kolumny PRAWDZIWE KLATKI i PRZYCIĘCIA W MECZACH
+  (przed → po każdej zmianie grafiki, sterownika, gry); automatyczny test klikalności okna Ustawień przed każdym wydaniem.
 • Poprawka 1.23.3: kontrola przed startem nie zgłasza już „SPRAWDŹ: FG” przy stałym mnożniku generatora klatek ×3 (i innym niż ×2).
 • Poprawka 1.23.2: pomocnik systemowy w wersji 2 – po grze naprawdę włącza z powrotem Wi-Fi i wznawia usługi (wersja 1
   tego nie robiła). Jeśli pomocnik jest włączony: Ustawienia → System → „Zaktualizuj pomocnika” (jedna zgoda administratora);

@@ -126,6 +126,8 @@ function Get-SeriaZCsv([string]$Path, [int]$Max = 1200) {
     return $o
 }
 
+# v33 (10.12.2026, 1.24.0): przycięcia w meczach łączone z programem w tle (kolumna „tlo” pliku łącza, Graj v48) – „program w tle 5
+#      (MsMpEng 3, Discord 2)” przy meczu i w Doradcy; ZMIANY WERSJI: kolumny PRAWDZIWE KLATKI i PRZYCIĘCIA W MECZACH (przed → po zmianie).
 # v32 (08.12.2026, 1.22.0): strażnik w trakcie gry – „PRZESZKODY W TLE” (skoki procesora i dysku procesów w tle, historia tlo_skoki)
 #      i rada, co z nimi zrobić (Defender, Windows Update, indeksowanie → Ustawienia → System).
 # v31 (05.12.2026, 1.21.0): wygląd paneli Windows 11 (szkło, zaokrąglenia, Segoe UI Variable, jeden akcent; napisy WIELKIMI LITERAMI
@@ -200,7 +202,7 @@ function Get-MeczeZCsv([string]$Path, $Limit, $Sl) {
         if ($null -ne $prevT -and $cz -lt $prevT) { $day = $day.AddDays(1) }; $prevT = $cz
         $w.Add([pscustomobject]@{ t = [double]([DateTimeOffset]($day + $cz)).ToUnixTimeMilliseconds(); ping = (ConvertTo-Liczba $k[2]); gt = (ConvertTo-Liczba $k[3]); gu = (ConvertTo-Liczba $k[6])
                                   fps = (ConvertTo-Liczba $k[12]); p50 = (ConvertTo-Liczba $k[14]); lat = (ConvertTo-Liczba $k[15]); real = (ConvertTo-Liczba $k[16])
-                                  gl = [string]$k[7]; cm = (ConvertTo-Liczba $k[9]) })   # v21: limit karty (moc / temp), najbardziej obciążony rdzeń CPU
+                                  gl = [string]$k[7]; cm = (ConvertTo-Liczba $k[9]); i = $w.Count; tlo = $(if ($k.Count -ge 18) { [string]$k[17] } else { '' }) })   # v21: limit karty (moc / temp), najbardziej obciążony rdzeń CPU; v33: indeks okna i skoki w tle
     }
     $n = $w.Count; if ($n -lt 24) { return $null }
     # v21: progi zbieżności przycięć – skok pingu jak w trybie gry (> maks(100, 2 × średnia sesji) albo brak odpowiedzi), sekundy z utratą Starlink
@@ -249,10 +251,14 @@ function Get-MeczeZCsv([string]$Path, $Limit, $Sl) {
         $latOk = @($okna | Where-Object { $null -ne $_.lat -and $_.lat -gt 0 -and $_.lat -le 80 })
         $p50 = 0; foreach ($x in $okna) { if ($x.p50) { $p50 += $x.p50 } }
         $p50gS = 0; foreach ($x in $cel) { if ($x.p50) { $p50gS += $x.p50 } }   # v20: tylko okna z działającym generatorem (jak „w grze” w Klatki_COD)
-        $prz = [ordered]@{ gpu = 0; moc = 0; cpu = 0; ping = 0; sl = 0; bez = 0 }   # v21: z czym zbiegały się przycięcia w samej grze (jedno przycięcie może mieć kilka przyczyn)
+        $prz = [ordered]@{ gpu = 0; moc = 0; cpu = 0; ping = 0; sl = 0; tlo = 0; bez = 0 }   # v21: z czym zbiegały się przycięcia w samej grze (jedno przycięcie może mieć kilka przyczyn); v33: program w tle
+        $przT = @{}   # v33: program w tle → liczba przycięć
         foreach ($x in $cel) {
             if (-not $x.p50) { continue }
             $ile = [int]$x.p50; $jest = $false
+            # v33: skoki w tle zapisuje próbka strażnika (co ~20 s) w swoim wierszu – obejmuje 20 s przed nim, więc szukamy w tym i 4 kolejnych oknach
+            $tl = ''; $qMax = [Math]::Min($n - 1, [int]$x.i + 4); for ($q = [int]$x.i; $q -le $qMax; $q++) { if ($w[$q].tlo) { $tl = [string]$w[$q].tlo; break } }
+            if ($tl) { $prz.tlo += $ile; $jest = $true; foreach ($nm in ($tl -split '\|')) { $nn = ($nm -replace '\s+[\d,]+%.*$', '' -replace '\s+\d+ MB/s.*$', '').Trim(); if ($nn) { $przT[$nn] = [int]$przT[$nn] + $ile } } }
             if ($null -ne $x.gu -and $x.gu -ge 95) { $prz.gpu += $ile; $jest = $true }
             if ($x.gl -eq 'moc') { $prz.moc += $ile; $jest = $true }
             if ($null -ne $x.cm -and $x.cm -ge 95) { $prz.cpu += $ile; $jest = $true }
@@ -268,7 +274,7 @@ function Get-MeczeZCsv([string]$Path, $Limit, $Sl) {
             lat = (& $sr $latOk 'lat'); p50 = $p50; p50h = $(if ($minut -gt 0) { [Math]::Round($p50 * 60 / $minut, 1) } else { $null })
             gtMax = (& $mx $okna 'gt'); gu = (& $sr $okna 'gu'); ping = (& $sr $okna 'ping'); pingMax = (& $mx $okna 'ping'); slU = $slU; slS = $slS
             gu95 = $(if ($cel.Count) { [Math]::Round(100.0 * @($cel | Where-Object { $null -ne $_.gu -and $_.gu -ge 95 }).Count / $cel.Count) } else { $null })   # v19
-            p50g = $p50gS; sekG = 5 * $cel.Count; przycz = $prz })   # v20, v21
+            p50g = $p50gS; sekG = 5 * $cel.Count; przycz = $prz; przTlo = $(if ($przT.Count) { $przT } else { $null }) })   # v20, v21; v33: programy w tle
     }
     return $wyn
 }
@@ -535,17 +541,20 @@ const CELN = (D && D.celN >= 30) ? D.celN : 240;   // v29: cel klatek z limitu g
   const lista = x => Array.isArray(x) ? x : (x ? [x] : []);   // v24: pojedynczy odcinek → tablica
   const przycMecze = s => {
     const mm = lista((D.mecze || {})[s.plik]).filter(m => m.typ === 'mecz' && m.p50g != null);
-    if (mm.length) { const p = mm.reduce((a, m) => a + m.p50g, 0), sek = mm.reduce((a, m) => a + (m.sekG || 0), 0); return { n: p, min: sek / 60, h: sek >= 60 ? p * 3600 / sek : null, przycz: przyczSuma(mm) }; }
+    if (mm.length) { const p = mm.reduce((a, m) => a + m.p50g, 0), sek = mm.reduce((a, m) => a + (m.sekG || 0), 0); return { n: p, min: sek / 60, h: sek >= 60 ? p * 3600 / sek : null, przycz: przyczSuma(mm), przTlo: przTloSuma(mm) }; }
     if (s.p50m != null && s.mMin != null && s.mMin > 0) return { n: s.p50m, min: s.mMin, h: s.p50m * 60 / s.mMin };
     return null;
   };
   const przycWiersz = m => { const h = m.p50g != null ? (m.sekG >= 60 ? m.p50g * 3600 / m.sekG : null) : m.p50h; return { t: nf(m.p50g != null ? m.p50g : m.p50) + (h != null ? ' · ' + nf(h) + '/h' : ''), w: h != null && h >= 60 }; };
   // v21: z czym zbiegały się przycięcia w meczu (jedno przycięcie może mieć kilka przyczyn; „bez związku” = żadna z nich)
-  const PRZN = { gpu: 'karta 95–100%', moc: 'limit mocy karty', cpu: 'rdzeń CPU 95%+', ping: 'skok pingu', sl: 'utrata Starlink', bez: 'bez związku' };
+  const PRZN = { gpu: 'karta 95–100%', moc: 'limit mocy karty', cpu: 'rdzeń CPU 95%+', ping: 'skok pingu', sl: 'utrata Starlink', tlo: 'program w tle', bez: 'bez związku' };
   const PRZR = { gpu: 'z kartą na 95–100% – pomoże DLSS 33% albo niższy limit FPS', moc: 'z limitem mocy karty – pomoże niższy limit FPS albo lżejsze ustawienia', cpu: 'z rdzeniem procesora na 95–100% – zamknij programy w tle',
-    ping: 'ze skokami pingu – to łącze lub serwer, nie komputer', sl: 'z utratą pakietów Starlink – to łącze, nie komputer' };
-  const przyczTxt = p => p ? Object.keys(PRZN).filter(k => p[k] > 0).sort((a, b) => ((a === 'bez') - (b === 'bez')) || (p[b] - p[a])).map(k => PRZN[k] + ' ' + p[k]).join(' · ') : '';
+    ping: 'ze skokami pingu – to łącze lub serwer, nie komputer', sl: 'z utratą pakietów Starlink – to łącze, nie komputer', tlo: 'z programem w tle (skok procesora albo dysku) – nazwy przy meczu w tabeli MECZE' };
+  // v33: przy „program w tle” – które programy (nazwa i liczba przycięć)
+  const tloTxt = t => t ? ' (' + Object.keys(t).sort((a, b) => t[b] - t[a]).slice(0, 4).map(k => k + ' ' + t[k]).join(', ') + ')' : '';
+  const przyczTxt = (p, t) => p ? Object.keys(PRZN).filter(k => p[k] > 0).sort((a, b) => ((a === 'bez') - (b === 'bez')) || (p[b] - p[a])).map(k => PRZN[k] + ' ' + p[k] + (k === 'tlo' ? tloTxt(t) : '')).join(' · ') : '';
   const przyczSuma = mm => { const o = {}; mm.forEach(m => { if (m.przycz) Object.keys(m.przycz).forEach(k => o[k] = (o[k] || 0) + (m.przycz[k] || 0)); }); return Object.keys(o).length ? o : null; };
+  const przTloSuma = mm => { const o = {}; mm.forEach(m => { if (m.przTlo) Object.keys(m.przTlo).forEach(k => o[k] = (o[k] || 0) + (m.przTlo[k] || 0)); }); return Object.keys(o).length ? o : null; };
   // v21: zmiany wersji (sterownik, gra, Windows, grafika) – mecze lekkie / ciężkie przed (ostatnie 20 każdego rodzaju) i po zmianie (do następnej zmiany)
   const SKN = { sterownik: 'sterownik ' + (D.karta || 'NVIDIA'), gra: 'aktualizacja gry', windows: 'Windows', grafika: 'grafika (wzorzec)' };   // v30: producent karty
   const SKK = { sterownik: 'STEROWNIK', gra: 'GRA', windows: 'WINDOWS', grafika: 'GRAFIKA' };
@@ -560,6 +569,11 @@ const CELN = (D && D.celN >= 30) ? D.celN : 240;   // v29: cel klatek z limitu g
       o.nPo += b.length; o[r] = { nA: a.length, nB: b.length, a: sr(a, 'lim'), b: sr(b, 'lim'), la: sr(a, 'lat'), lb: sr(b, 'lat'), wB: b.reduce((s, m) => s + (m.min || 1), 0) }; });
     let la = 0, lb = 0, w = 0; ['lekki', 'ciezki'].forEach(r => { const x = o[r]; if (x.nB && x.nA >= 3 && x.la != null && x.lb != null) { la += x.la * x.wB; lb += x.lb * x.wB; w += x.wB; } });
     o.lat = w ? { a: la / w, b: lb / w } : null;   // opóźnienie przy tym samym miksie meczów
+    // v33: prawdziwe klatki i przycięcia w meczach (/h) – z sesji: ostatnie 8 przed zmianą vs sesje po niej (do następnej zmiany)
+    const sA = (D.sesje || []).filter(s => s.mMin > 0 && sesT(s) < v.od).slice(-8), sB = (D.sesje || []).filter(s => s.mMin > 0 && sesT(s) >= v.od && sesT(s) < kon);
+    const przH = l => { let p = 0, m = 0; l.forEach(s => { if (s.p50m != null) { p += s.p50m; m += s.mMin; } }); return m >= 15 ? p * 60 / m : null; };
+    const realS = l => { let s = 0, m = 0; l.forEach(x => { if (x.fReal != null) { s += x.fReal * x.mMin; m += x.mMin; } }); return m >= 15 ? s / m : null; };
+    o.prz = { a: przH(sA), b: przH(sB) }; o.real = { a: realS(sA), b: realS(sB) };
     return o;
   };
   const porTxt = (o, r) => { const x = o[r]; return x && x.nA >= 3 && x.nB >= 1 && x.a != null && x.b != null ? { t: nf(x.a) + '% → ' + nf(x.b) + '% ' + strz(x.b - x.a, 3), d: x.b - x.a, n: x.nB } : null; };
@@ -710,7 +724,7 @@ const CELN = (D && D.celN >= 30) ? D.celN : 240;   // v29: cel klatek z limitu g
       const zb = [[zN, 'ze skokami pingu – to łącze lub serwer, nie komputer'], [zG, 'z kartą na 95–100% – pomoże DLSS 33% albo niższy limit FPS'], [zC, 'z rdzeniem procesora na 95–100% – zamknij programy w tle']].sort((a, b) => b[0] - a[0])[0];
       let op = ok && zb[0] >= Math.max(1, Math.ceil(ok * 0.4)) ? 'najczęściej razem ' + zb[1] : 'bez związku z pingiem i obciążeniem – zwykle doczytywanie mapy lub shaderów';
       if (pmD && pmD.przycz && pmD.n > 0) { const pk = Object.keys(PRZR).sort((a, b) => (pmD.przycz[b] || 0) - (pmD.przycz[a] || 0))[0];   // v21: przyczyny z samych meczów
-        op = (pmD.przycz[pk] || 0) >= Math.max(1, Math.ceil(pmD.n * 0.4)) ? 'najczęściej razem ' + PRZR[pk] : 'bez związku z pingiem, łączem i obciążeniem – zwykle doczytywanie mapy lub shaderów'; }
+        op = (pmD.przycz[pk] || 0) >= Math.max(1, Math.ceil(pmD.n * 0.4)) ? 'najczęściej razem ' + PRZR[pk] + (pk === 'tlo' ? tloTxt(pmD.przTlo) : '') : 'bez związku z pingiem, łączem i obciążeniem – zwykle doczytywanie mapy lub shaderów'; }
       r.push({ w: 75, s: 'warn', t: pmD ? `${pmD.n} ${plural(pmD.n, 'przycięcie', 'przycięcia', 'przycięć')} ≥50 ms w meczach (${nf(pmD.h, 1)}/h), ${op}.` : gH != null ? `${s.p50g} ${plural(s.p50g, 'przycięcie', 'przycięcia', 'przycięć')} ≥50 ms w samej grze (${nf(gH, 1)}/h), ${op}.` : `${s.p50} ${plural(s.p50, 'przycięcie', 'przycięcia', 'przycięć')} ≥50 ms w meczu (${nf(s.p50 * 60 / s.min, 1)}/h), ${op}.` });
     }
     if (s.fLim && s.fLimP != null) {
@@ -808,7 +822,7 @@ const CELN = (D && D.celN >= 30) ? D.celN : 240;   // v29: cel klatek z limitu g
     const mm = lista((D.mecze || {})[s.plik]), nM = mm.filter(m => m.typ === 'mecz').length;
     $('nMecze').textContent = mm.length ? nM + ' ' + plural(nM, 'mecz', 'mecze', 'meczów') + (mm.length > nM ? ' · ' + (mm.length - nM) + ' ' + plural(mm.length - nM, 'odcinek lobby', 'odcinki lobby', 'odcinków lobby') : '') : '';
     $('tMecze').innerHTML = mm.length ? '<thead><tr><th class="l">#</th><th class="l">GODZINY</th><th>CZAS</th><th class="l">TYP</th><th>FPS</th><th>PRAWDZIWE</th><th>240 HZ</th><th>OPÓŹN.</th><th>PRZYCIĘCIA ≥50 MS · ZBIEŻNE Z</th><th>GPU MAKS.</th><th>OBC. GPU</th><th>PING ŚR. / MAKS.</th><th>STARLINK UTRATA</th></tr></thead><tbody>' +
-      mm.map(m => `<tr class="${m.typ === 'mecz' ? '' : 'd'}" data-nr="${m.nr != null ? m.nr : ''}"><td class="l">${m.nr != null ? m.nr : '<span class="d">–</span>'}</td><td class="l">${hhmm(m.od)}–${hhmm(m.do)}</td><td>${dur(m.min)}</td><td class="l ${m.typ === 'mecz' ? '' : 'd'}">${m.typ === 'mecz' ? (m.gu95 != null ? (m.gu95 >= 30 ? 'mecz · ciężki' : 'mecz · lekki') : 'mecz') : 'lobby / oglądanie'}</td><td>${nf(m.fps)}</td><td>${nf(m.real)}</td><td class="${m.typ === 'mecz' && m.lim != null && m.lim < 40 ? 'w' : ''}">${m.lim != null ? m.lim + '%' : '—'}</td><td>${m.lat != null ? nf(m.lat, 1) + ' ms' : '—'}</td><td class="${przycWiersz(m).w ? 'w' : ''}">${przycWiersz(m).t}${m.przycz && m.p50g ? '<div class="d" style="font-size:11px;margin-top:2px">' + esc(przyczTxt(m.przycz)) + '</div>' : ''}</td><td class="${m.gtMax >= 87 ? 'w' : ''}">${m.gtMax != null ? nf(m.gtMax) + ' °C' : '—'}</td><td>${m.gu != null ? nf(m.gu) + '%' : '—'}</td><td class="${cls(m.pingMax, 150)}">${m.ping != null ? nf(m.ping) + ' / ' + nf(m.pingMax) + ' ms' : '—'}</td><td class="${m.slU >= 0.5 ? 'w' : ''}">${m.slU != null ? nf(m.slU, 2) + '%' + (m.slS ? ' · ' + m.slS + ' s' : '') : '<span class="d">—</span>'}</td></tr>`).join('') + '</tbody>'
+      mm.map(m => `<tr class="${m.typ === 'mecz' ? '' : 'd'}" data-nr="${m.nr != null ? m.nr : ''}"><td class="l">${m.nr != null ? m.nr : '<span class="d">–</span>'}</td><td class="l">${hhmm(m.od)}–${hhmm(m.do)}</td><td>${dur(m.min)}</td><td class="l ${m.typ === 'mecz' ? '' : 'd'}">${m.typ === 'mecz' ? (m.gu95 != null ? (m.gu95 >= 30 ? 'mecz · ciężki' : 'mecz · lekki') : 'mecz') : 'lobby / oglądanie'}</td><td>${nf(m.fps)}</td><td>${nf(m.real)}</td><td class="${m.typ === 'mecz' && m.lim != null && m.lim < 40 ? 'w' : ''}">${m.lim != null ? m.lim + '%' : '—'}</td><td>${m.lat != null ? nf(m.lat, 1) + ' ms' : '—'}</td><td class="${przycWiersz(m).w ? 'w' : ''}">${przycWiersz(m).t}${m.przycz && m.p50g ? '<div class="d" style="font-size:11px;margin-top:2px">' + esc(przyczTxt(m.przycz, m.przTlo)) + '</div>' : ''}</td><td class="${m.gtMax >= 87 ? 'w' : ''}">${m.gtMax != null ? nf(m.gtMax) + ' °C' : '—'}</td><td>${m.gu != null ? nf(m.gu) + '%' : '—'}</td><td class="${cls(m.pingMax, 150)}">${m.ping != null ? nf(m.ping) + ' / ' + nf(m.pingMax) + ' ms' : '—'}</td><td class="${m.slU >= 0.5 ? 'w' : ''}">${m.slU != null ? nf(m.slU, 2) + '%' + (m.slS ? ' · ' + m.slS + ' s' : '') : '<span class="d">—</span>'}</td></tr>`).join('') + '</tbody>'
       : '<tbody><tr><td class="l d">Brak podziału na mecze dla tej sesji (za mało pomiarów klatek).</td></tr></tbody>';
   }
   sel.addEventListener('change', renderSesja);
@@ -951,10 +965,14 @@ const CELN = (D && D.celN >= 30) ? D.celN : 240;   // v29: cel klatek z limitu g
       return `${nf(po.fps)} fps ${c(dF)} · 1% low ${nf(po.low1)} ${c(dL)}`;
     };
     const najS = {}; wsz.forEach(v => { if (!(v.sk in najS)) najS[v.sk] = v; });
-    $('tWer').innerHTML = rows.length ? '<thead><tr><th class="l">OD</th><th class="l">ZMIANA</th><th class="l">WERSJA</th><th>MECZE PO</th><th>LEKKIE · 240 HZ</th><th>CIĘŻKIE · 240 HZ</th><th>OPÓŹNIENIE</th><th>BENCHMARK · PO ZMIANIE</th></tr></thead><tbody>' +
+    $('tWer').innerHTML = rows.length ? '<thead><tr><th class="l">OD</th><th class="l">ZMIANA</th><th class="l">WERSJA</th><th>MECZE PO</th><th>LEKKIE · 240 HZ</th><th>CIĘŻKIE · 240 HZ</th><th>OPÓŹNIENIE</th><th>PRAWDZIWE KLATKI</th><th>PRZYCIĘCIA W MECZACH</th><th>BENCHMARK · PO ZMIANIE</th></tr></thead><tbody>' +
       rows.map(v => { const o = porownaj(v, null), dl = o.lat ? o.lat.b - o.lat.a : null;
         return `<tr><td class="l">${dmy(v.od)}</td><td class="l">${esc(SKN[v.sk] || v.sk)}</td><td class="l">${v.sk === 'grafika' ? '<span class="d">' + esc(v.opis || 'zmienione ustawienia') + '</span>' : esc(v.p) + ' → <b>' + esc(v.w) + '</b>'}</td><td>${o.nPo}</td><td>${kom(porTxt(o, 'lekki'))}</td><td>${kom(porTxt(o, 'ciezki'))}</td>` +
-          `<td class="${dl != null && dl > 0.5 ? 'w' : dl != null && dl < -0.5 ? 'o' : ''}">${o.lat ? nf(o.lat.a, 1) + ' → ' + nf(o.lat.b, 1) + ' ms ' + strz(dl, 0.5) : '—'}</td><td>${bTxt(v, najS[v.sk] === v && (Date.now() - v.od) < 14 * 864e5)}</td></tr>`; }).join('') + '</tbody>'
+          `<td class="${dl != null && dl > 0.5 ? 'w' : dl != null && dl < -0.5 ? 'o' : ''}">${o.lat ? nf(o.lat.a, 1) + ' → ' + nf(o.lat.b, 1) + ' ms ' + strz(dl, 0.5) : '—'}</td>` +
+          (() => { const r = o.real, p = o.prz, dr = r.a != null && r.b != null ? r.b - r.a : null, dp = p.a != null && p.b != null ? p.b - p.a : null;   // v33
+            return `<td class="${dr != null && dr <= -2 ? 'w' : dr != null && dr >= 2 ? 'o' : ''}">${dr != null ? nf(r.a) + ' → ' + nf(r.b) + ' ' + strz(dr, 2) : '<span class="d">' + (r.b != null ? nf(r.b) : 'za mało danych') + '</span>'}</td>` +
+              `<td class="${dp != null && dp >= 5 ? 'w' : dp != null && dp <= -5 ? 'o' : ''}">${dp != null ? nf(p.a) + ' → ' + nf(p.b) + '/h ' + strz(dp, 5) : '<span class="d">' + (p.b != null ? nf(p.b) + '/h' : 'za mało danych') + '</span>'}</td>`; })() +
+          `<td>${bTxt(v, najS[v.sk] === v && (Date.now() - v.od) < 14 * 864e5)}</td></tr>`; }).join('') + '</tbody>'
       : '<tbody><tr><td class="l d">Brak zapisanych zmian wersji – tryb gry zapisuje je przy każdym starcie (historia_wersji.csv).</td></tr></tbody>';
   }
 

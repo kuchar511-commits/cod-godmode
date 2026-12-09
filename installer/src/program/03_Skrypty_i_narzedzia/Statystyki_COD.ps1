@@ -15,6 +15,8 @@
 # v25 (29.11.2026, 1.10.0): Get-RaportSkok – raport otwarty od razu na meczu / sekcji (plik przejściowy z przekierowaniem,
 #      bo Windows gubi #kotwicę przy otwieraniu pliku); Start-Raport -Kotwica. 1.10.1: VRAM w statystykach GPU (vMax, vTot, v95Pct),
 #      „brak zdarzeń w dzienniku” jako szum diagnostyki.
+# v38 (10.12.2026, 1.24.0): strażnik w tle zapisuje skoki z każdej próbki ($script:tlo.wiersz → kolumna „tlo” w pliku łącza), żeby każde
+#      przycięcie w meczu dało się połączyć z programem, który w tej chwili zajmował procesor lub dysk (Raport v33); Doradca: „program w tle”.
 # v37 (09.12.2026, 1.23.2): pomocnik systemowy w wersji 1 (błąd: nie cofał zmian na czas gry) nie dostaje już próśb sesja-start –
 #      do aktualizacji pomocnika (Ustawienia → System); Update-HistoriaWersji: $teraz nadpisywał parametr $Teraz (PowerShell nie
 #      rozróżnia wielkości liter) – przy dwóch zmianach naraz druga trafiała do historii dopiero przy następnym starcie.
@@ -1010,7 +1012,7 @@ function Get-Doradca {
             $zb = @(@{ n = [int]$Klatki.zNet; t = 'ze skokami pingu – to łącze lub serwer, nie komputer' }, @{ n = [int]$Klatki.zGpu; t = 'z kartą na 95–100% – pomoże DLSS 33% albo niższy limit FPS' }, @{ n = [int]$Klatki.zCpu; t = 'z rdzeniem procesora na 95–100% – zamknij programy w tle' }) | Sort-Object { - $_.n } | Select-Object -First 1
             $opis = if ($Klatki.okna -gt 0 -and $zb.n -ge [Math]::Max(1, [Math]::Ceiling($Klatki.okna * 0.4))) { 'najczęściej razem ' + $zb.t } else { 'bez związku z pingiem i obciążeniem – zwykle doczytywanie mapy lub shaderów' }
             if ($oP.gdzie -eq 'w meczach' -and $Klatki.przyczM -and [int]$oP.n -gt 0) {   # v19: przyczyny z samych meczów
-                $pT = @{ gpu = 'z kartą na 95–100% – pomoże DLSS 33% albo niższy limit FPS'; moc = 'z limitem mocy karty – pomoże niższy limit FPS albo lżejsze ustawienia'; cpu = 'z rdzeniem procesora na 95–100% – zamknij programy w tle'; ping = 'ze skokami pingu – to łącze lub serwer, nie komputer' }
+                $pT = @{ tlo = 'z programem w tle (skok procesora albo dysku) – nazwy w raporcie przy meczu'; gpu = 'z kartą na 95–100% – pomoże DLSS 33% albo niższy limit FPS'; moc = 'z limitem mocy karty – pomoże niższy limit FPS albo lżejsze ustawienia'; cpu = 'z rdzeniem procesora na 95–100% – zamknij programy w tle'; ping = 'ze skokami pingu – to łącze lub serwer, nie komputer' }
                 $pk = @($pT.Keys | Sort-Object { - [int]$Klatki.przyczM[$_] }) | Select-Object -First 1
                 $opis = if ([int]$Klatki.przyczM[$pk] -ge [Math]::Max(1, [Math]::Ceiling([int]$oP.n * 0.4))) { 'najczęściej razem ' + $pT[$pk] } else { 'bez związku z pingiem i obciążeniem – zwykle doczytywanie mapy lub shaderów' }
             }
@@ -2001,7 +2003,7 @@ function Stop-Klatki {
 }
 
 # Procesor w tle: co ~60 s licznik „Process” (dane wydajności Windows – bez otwierania procesów, także gry)
-$script:tlo = @{ kat = $null; prev = $null; prevT = [long]0; suma = @{}; n = 0; prevIo = $null; prevCzas = $null; skoki = @{} }   # v35: skoki (strażnik w trakcie gry)
+$script:tlo = @{ kat = $null; prev = $null; prevT = [long]0; suma = @{}; n = 0; prevIo = $null; prevCzas = $null; skoki = @{}; wiersz = '' }   # v35: skoki (strażnik w trakcie gry); v38: wiersz do pliku łącza
 $tloPomin = @('_Total', 'Idle') + $codProcNames   # v22: jedna lista procesów gry ($codProcNames)
 # Procesy systemowe / pomiarowe – liczone, ale Doradca nie każe ich zamykać
 $tloSystem = @('System', 'Registry', 'dwm', 'csrss', 'svchost', 'audiodg', 'MsMpEng', 'explorer', 'lsass', 'services', 'wininit', 'winlogon', 'smss', 'fontdrvhost',
@@ -2019,6 +2021,7 @@ function Add-TloSample([bool]$WGrze) {
             $teraz[$nm] = [double]$teraz[$nm] + [double]$i.RawValue
             if (-not $t) { $t = [long]$i.Sample.TimeStamp100nSec }
         }
+        $wiersz = [ordered]@{}   # v38: skoki z tej próbki – do pliku łącza (kolumna „tlo”)
         if ($WGrze -and $script:tlo.prev -and $t -gt $script:tlo.prevT) {
             $dt = [double]($t - $script:tlo.prevT); $ncpu = [Environment]::ProcessorCount
             foreach ($k in @($teraz.Keys)) {
@@ -2030,14 +2033,17 @@ function Add-TloSample([bool]$WGrze) {
                 if ($pr -ge 3 -and $pr -le 100 -and $k -notlike 'PresentMon*' -and $k -ne 'powershell' -and $k -ne 'conhost') {   # v35: skok procesora w tle
                     if (-not $script:tlo.skoki.ContainsKey($k)) { $script:tlo.skoki[$k] = @{ cpu = 0.0; nCpu = 0; io = 0.0; nIo = 0 } }
                     $s0 = $script:tlo.skoki[$k]; $s0.nCpu++; if ($pr -gt $s0.cpu) { $s0.cpu = $pr }
+                    $wiersz[$k] = ([string][Math]::Round($pr, 1)).Replace('.', ',') + '%'
                 }
             }
             if ($script:tlo.prevIo -and $script:tlo.prevCzas) {   # v35: skoki dysku (≥ 15 MB/s)
                 $dS = ($czasT - $script:tlo.prevCzas).TotalSeconds
                 if ($dS -gt 1) { foreach ($k in @($ioT.Keys)) { if (-not $script:tlo.prevIo.ContainsKey($k) -or $k -like 'PresentMon*' -or $k -eq 'powershell') { continue }; $mb = ($ioT[$k] - $script:tlo.prevIo[$k]) / $dS / 1MB
-                    if ($mb -ge 15 -and $mb -lt 20000) { if (-not $script:tlo.skoki.ContainsKey($k)) { $script:tlo.skoki[$k] = @{ cpu = 0.0; nCpu = 0; io = 0.0; nIo = 0 } }; $s0 = $script:tlo.skoki[$k]; $s0.nIo++; if ($mb -gt $s0.io) { $s0.io = $mb } } } }
+                    if ($mb -ge 15 -and $mb -lt 20000) { if (-not $script:tlo.skoki.ContainsKey($k)) { $script:tlo.skoki[$k] = @{ cpu = 0.0; nCpu = 0; io = 0.0; nIo = 0 } }; $s0 = $script:tlo.skoki[$k]; $s0.nIo++; if ($mb -gt $s0.io) { $s0.io = $mb }
+                        $wiersz[$k] = $(if ($wiersz.Contains($k)) { [string]$wiersz[$k] + ' ' } else { '' }) + [string][int][Math]::Round($mb) + ' MB/s' } } }
             }
             $script:tlo.n++
+            $script:tlo.wiersz = $(if ($wiersz.Count) { (@($wiersz.Keys) | ForEach-Object { ([string]$_ -replace '[;|\r\n]', ' ') + ' ' + $wiersz[$_] }) -join '|' } else { '' })   # v38
         }
         $script:tlo.prev = $teraz; $script:tlo.prevT = $t; $script:tlo.prevIo = $ioT; $script:tlo.prevCzas = $czasT
     } catch {}

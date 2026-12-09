@@ -13,6 +13,8 @@
 #      panelu i powiadomień przez krótki zegar akcji) – mniej CPU w spoczynku; gra wykrywana z migawki systemu (Initialize-Migawka,
 #      bez otwierania procesów), Get-Process tylko gdy gra jest; tryb diagnostyczny (Save-BledyCiche co 5 min); porządek w kopiach
 #      zapasowych raz na uruchomienie (5 najnowszych wersji, starsze do archiwum ZIP); tryby testowe piszą do %TEMP%.
+# v24 (10.12.2026, 1.24.0): test klikalności okna Ustawień w -TestPanel (każda kontrolka na każdej stronie: włączona, niczym niezasłonięta
+#      – test trafienia w jej środku; zakładki przełączają strony) – wydanie przerywa się, gdy coś jest zasłonięte.
 # v23.2 (09.12.2026, 1.23.2): uwaga w gotowości, gdy pomocnik systemowy jest w starszej wersji (v1 nie cofał zmian po grze).
 # v23.1 (09.12.2026, 1.23.1): POPRAWKA – zakładki Ustawień znów się przełączają (ListBoxItem z Focusable=False nie zaznacza się
 #      po kliknięciu – WPF wybiera element tylko, gdy dostanie fokus); przyciski bez ramki fokusu zamiast Focusable=False.
@@ -2520,6 +2522,39 @@ if ($TestPanel) {
             $navI = @($ui.FindName('Nav').Items | Where-Object { -not $_.Focusable }).Count
             $wyn += 'ustawienia: zakładki – po wyborze Powiadomień widać ' + (@('Ogolne', 'Gra', 'Wzorzec', 'System', 'Pow', 'Prog', 'Dzwiek', 'Diag', 'Dodatki', 'Info') | Where-Object { $ui.FindName('Str_' + $_).Visibility -eq 'Visible' }) + ' · elementy nawigacji przyjmują fokus: ' + (-not $navF -and -not $navI)
         } catch { $wyn += 'ustawienia: zakładki – ' + $_.Exception.Message }
+        try {   # v24 (1.24.0): klikalność – każda kontrolka na każdej stronie: włączona i trafiona testem trafienia w swoim środku (nic jej nie zasłania)
+            $typy = @([System.Windows.Controls.Primitives.ButtonBase], [System.Windows.Controls.ComboBox], [System.Windows.Controls.TextBox], [System.Windows.Controls.ListBoxItem])
+            $zbierz = { param($o, $l) foreach ($c in @([System.Windows.LogicalTreeHelper]::GetChildren($o))) { if (-not ($c -is [System.Windows.DependencyObject])) { continue }; if ($c -is [System.Windows.UIElement] -and $c.Visibility -ne 'Visible') { continue }
+                foreach ($ty in $typy) { if ($c -is $ty) { [void]$l.Add($c); break } }; & $zbierz $c $l } }
+            $opisK = { param($c) if ($c.Name) { $c.Name } elseif ($c.Content -is [string]) { [string]$c.Content } elseif ($c.Tag -and $c.Tag.nazwa) { [string]$c.Tag.nazwa } else { $c.GetType().Name } }
+            $filtrK = [System.Windows.Media.HitTestFilterCallback]{ param($o) if ($o -is [System.Windows.UIElement] -and ($o.Visibility -ne 'Visible' -or -not $o.IsHitTestVisible)) { return [System.Windows.Media.HitTestFilterBehavior]::ContinueSkipSelfAndChildren }; return [System.Windows.Media.HitTestFilterBehavior]::Continue }
+            $wynikK = [System.Windows.Media.HitTestResultCallback]{ param($r) $script:hitV = $r.VisualHit; return [System.Windows.Media.HitTestResultBehavior]::Stop }
+            $diagK = @(); $trS = $ui.FindName('Tresc'); $nK = 0; $nPoza = 0; $zasl = New-Object System.Collections.Generic.List[string]; $wylK = New-Object System.Collections.Generic.List[string]
+            $stron = @('Ogolne', 'Gra', 'Wzorzec', 'System', 'Pow', 'Prog', 'Dzwiek', 'Diag', 'Dodatki', 'Info'); $nav = $ui.FindName('Nav')
+            foreach ($str in $stron) {
+                foreach ($it in $nav.Items) { if ([string]$it.Tag -eq $str) { $it.IsSelected = $true } }
+                $tl.UpdateLayout()
+                $lst = New-Object System.Collections.ArrayList; & $zbierz ($ui.FindName('Str_' + $str)) $lst
+                if ($str -eq 'Ogolne') { foreach ($nm in 'ZamknijX', 'Szukaj', 'Anuluj', 'Zapisz') { [void]$lst.Add($ui.FindName($nm)) }; foreach ($it in $nav.Items) { [void]$lst.Add($it) } }
+                foreach ($c in $lst) {
+                    if (-not $c -or $c.ActualWidth -le 0) { continue }
+                    $nK++; $nmK = & $opisK $c
+                    if (-not $c.IsEnabled) { $wylK.Add($nmK); continue }
+                    $wTresci = $false; $v = $c; while ($v) { if ($v -eq $trS) { $wTresci = $true; break }; $v = [System.Windows.Media.VisualTreeHelper]::GetParent($v) }
+                    if ($wTresci) { $c.BringIntoView(); $tl.UpdateLayout() }
+                    $pt = $c.TranslatePoint((New-Object System.Windows.Point(($c.ActualWidth / 2), ($c.ActualHeight / 2))), $tl)
+                    if ($wTresci) { $p0 = $trS.TranslatePoint((New-Object System.Windows.Point(0, 0)), $tl); if ($pt.Y -lt $p0.Y -or $pt.Y -gt ($p0.Y + $trS.ViewportHeight) -or $pt.X -gt ($p0.X + $trS.ViewportWidth)) { $nPoza++; continue } }
+                    # jak w oknie: ukryte i zwinięte elementy (oraz IsHitTestVisible = False) nie łapią kliknięć – bez filtra test trafienia widzi stare strony
+                    $script:hitV = $null; [System.Windows.Media.VisualTreeHelper]::HitTest($tl, $filtrK, $wynikK, (New-Object System.Windows.Media.PointHitTestParameters($pt))); $v = $script:hitV; $v0 = $v
+                    while ($v -and $v -ne $c) { $v = [System.Windows.Media.VisualTreeHelper]::GetParent($v) }
+                    if (-not $v) { $zasl.Add($str + ':' + $nmK)
+                        if ($zasl.Count -le 2) { $an = @(); $q = $v0; while ($q -and $an.Count -lt 6) { $an += ($q.GetType().Name + $(if ($q.Name) { '#' + $q.Name } else { '' })); $q = [System.Windows.Media.VisualTreeHelper]::GetParent($q) }
+                            $diagK += ($nmK + ' @' + [int]$pt.X + ',' + [int]$pt.Y + ' trafia: ' + $(if ($v0) { $an -join ' < ' } else { 'nic' })) } }
+                }
+            }
+            $nav.SelectedIndex = 0; $tl.UpdateLayout()
+            $wyn += ('ustawienia – klikalność: ' + $nK + ' kontrolek na ' + $stron.Count + ' stronach · zasłonięte: ' + $(if ($zasl.Count) { ($zasl | Select-Object -First 8) -join ', ' } else { 'brak' }) + ' · wyłączone: ' + $(if ($wylK.Count) { ($wylK | Select-Object -First 8) -join ', ' } else { 'brak' }) + ' · poza widokiem: ' + $nPoza + $(if ($diagK.Count) { ' · diagnoza: ' + ($diagK -join ' | ') } else { '' }))
+        } catch { $wyn += 'ustawienia – klikalność: błąd ' + $_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber }
         try { $wyn += ('ustawienia gry: ' + $(if ($script:uiWz) { $script:uiWz.Count } else { 0 }) + ' wierszy · jedna wartość do wyboru: ' + ((@($script:uiWz | Where-Object { $_.cb.Items.Count -lt 2 }) | ForEach-Object { $_.k }) -join ', ') + ' · system: ' + $ui.FindName('SysStan').Text + ' · strażnik: ' + $ui.FindName('SysStraznik').Text) } catch { $wyn += 'ustawienia gry: ' + $_.Exception.Message }   # v21
         $mA = [System.Diagnostics.Process]::GetCurrentProcess().PrivateMemorySize64   # v8.1: pamięć zwolniona po zamknięciu Ustawień
         $script:uiUst = $null; $script:uiKroki = @{}; $script:uiProg = $null; $ui = $null; try { [System.Runtime.GCSettings]::LargeObjectHeapCompactionMode = 'CompactOnce' } catch {}; Clear-Pamiec

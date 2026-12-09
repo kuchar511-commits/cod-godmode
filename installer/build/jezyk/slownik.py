@@ -510,3 +510,10 @@ DOK.update({
 DOK.update({
 'pomocnik systemowy do aktualizacji – Ustawienia → System → Zaktualizuj pomocnika (naprawi Wi-Fi wyłączone po grze)': 'system helper needs an update – Settings → System → Update helper (fixes Wi-Fi left off after the game)',
 })
+
+# 1.24.0 (10.12.2026): przycięcia a programy w tle, kolumny w ZMIANACH WERSJI
+DOK.update({
+'program w tle': 'background program', 'PRAWDZIWE KLATKI': 'REAL FRAMES', 'za mało danych': 'not enough data',
+'z programem w tle (skok procesora albo dysku) – nazwy przy meczu w tabeli MECZE': 'with a background program (CPU or disk spike) – names next to the match in the MATCHES table',
+'z programem w tle (skok procesora albo dysku) – nazwy w raporcie przy meczu': 'with a background program (CPU or disk spike) – names in the report next to the match',
+})

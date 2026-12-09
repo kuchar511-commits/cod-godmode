@@ -1,8 +1,12 @@
-﻿COD Godmode v1.23.3 (09.12.2026)
+﻿COD Godmode v1.24.0 (10.12.2026)
 Game mode, overlay and performance tracker for Call of Duty (Call of Duty HQ – Modern Warfare / Warzone: Steam, Battle.net or the Xbox app / PC Game Pass)
 Author: Marcin · scripts: claude-opus-5-5 · github.com/kuchar511-commits/cod-godmode
 
 WHAT IT DOES
+• New in 1.24.0: every stutter in a match is linked to the program that was using the CPU or disk at that moment – in the
+  report next to the match "background program 5 (MsMpEng 3, Discord 2)"; VERSION CHANGES gets REAL FRAMES and STUTTERS
+  IN MATCHES columns (before → after each graphics, driver or game change); automatic Settings clickability test before
+  every release.
 • Fix in 1.23.3: the pre-start check no longer shows "CHECK: FG" with a fixed frame generation multiplier ×3 (or any other than ×2).
 • Fix in 1.23.2: system helper version 2 really turns Wi-Fi back on and resumes services after the game (version 1 did
   not). If the helper is enabled: Settings → System → "Update helper" (one administrator consent); the update turns
