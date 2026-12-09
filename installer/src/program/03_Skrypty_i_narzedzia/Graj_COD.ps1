@@ -256,6 +256,8 @@ function Show-PytanieZamknijGre {
         Log ("Wyjście z gry z panelu trybu gry (jak Alt+F4; okien: $n)")
     }
 }
+# v47 (09.12.2026, COD Godmode 1.23.3): kontrola przed startem nie uznaje już stałego ×3 (ani innego mnożnika) za błąd generatora
+#     klatek – liczy się, że generator jest włączony; mnożnik pilnuje wzorzec (Kontrola).
 # v46 (09.12.2026, COD Godmode 1.23.2): wpis „Strażnik w tle” w dzienniku czytelny (lista skoków była zagnieżdżona przez @()),
 #     koniec sesji pomocnika opisany zgodnie z prawdą (prośba wysłana – wynik w dzienniku ikony).
 # v45 (09.12.2026, COD Godmode 1.23.0): optymalizacja na czas gry – nadrzędne zadanie trybu gry: Tryb własny Legion (Legion Toolkit)
@@ -1470,7 +1472,7 @@ try {
     try {
         $cfg = [IO.File]::ReadAllText($cfgPath)
         $fs  = $cfg -match '(?m)^DisplayMode@0;[^=]*= Fullscreen[ \t]*//'
-        $fg  = ($cfg -match '(?m)^DLSSFrameGeneration@0;[^=]*= true') -and ($cfg -match '(?m)^DLSSFrameGenerationmulti@1;[^=]*= 1\b')
+        $fg  = ($cfg -match '(?m)^DLSSFrameGeneration@0;[^=]*= true')   # v47: dowolny mnożnik (×2, ×3 …) – mnożnik pilnuje wzorzec
         $rfx = $cfg -match '(?m)^NvidiaReflex@0;[^=]*= Enabled \+ boost'
         if ($prodK -ne 'NVIDIA') { $fg = $true; $rfx = $true }
         if (-not ($fs -and $fg -and $rfx)) {

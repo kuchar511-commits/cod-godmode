@@ -1,8 +1,9 @@
-﻿COD Godmode v1.23.2 (09.12.2026)
+﻿COD Godmode v1.23.3 (09.12.2026)
 Game mode, overlay and performance tracker for Call of Duty (Call of Duty HQ – Modern Warfare / Warzone: Steam, Battle.net or the Xbox app / PC Game Pass)
 Author: Marcin · scripts: claude-opus-5-5 · github.com/kuchar511-commits/cod-godmode
 
 WHAT IT DOES
+• Fix in 1.23.3: the pre-start check no longer shows "CHECK: FG" with a fixed frame generation multiplier ×3 (or any other than ×2).
 • Fix in 1.23.2: system helper version 2 really turns Wi-Fi back on and resumes services after the game (version 1 did
   not). If the helper is enabled: Settings → System → "Update helper" (one administrator consent); the update turns
   back on the Wi-Fi that version 1 left off.
