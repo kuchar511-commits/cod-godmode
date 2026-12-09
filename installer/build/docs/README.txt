@@ -1,8 +1,13 @@
-﻿COD Godmode v1.22.1 (08.12.2026)   (do wersji 1.6.7: COD_goodmode)
+﻿COD Godmode v1.23.0 (09.12.2026)   (do wersji 1.6.7: COD_goodmode)
 Nakładka i tracker trybu gry dla Call of Duty (Call of Duty HQ – MW4 / Warzone: Steam, Battle.net albo aplikacja Xbox / PC Game Pass)
 Autor: Marcin · skrypty: claude-opus-5-5
 
 CO ROBI
+• Nowe w 1.23.0: tryb gry przede wszystkim optymalizuje grę – przy starcie Tryb własny Legion (Legion Toolkit) i tryb
+  zasilania Windows „Najlepsza wydajność”, po grze (także po awarii) wraca to, co było (Ustawienia → Tryb gry →
+  Optymalizacja gry przy starcie). Okno Ustawień wygląda jak panel przy zegarze (szkło, kontrolki Windows 11), przełączniki
+  na stronie System zawsze do zaznaczenia – Zapisz sam prosi o jedną zgodę administratora. Kliknięcie w treść powiadomienia
+  otwiera właściwe okno. Instalator z poprawnymi polskimi znakami i aktualnymi opisami.
 • Nowe w 1.22.0: Ustawienia → „Ustawienia gry” – wzorzec ułożony jak menu grafiki w grze (listy dozwolonych wartości
   z plików gry, na żółto inna wartość w grze teraz, zmiana i zapis z kopią poprzedniego). Po grze, gdy zmienisz coś
   w ustawieniach gry, COD Godmode pyta: zapisać jako wzorzec czy przywrócić. Ustawienia → „System” – pomocnik systemowy
@@ -126,14 +131,15 @@ WYMAGANIA
 
 PIERWSZE KROKI
 1. Uruchom grę normalnie, ustaw grafikę i dźwięk, zamknij grę.
-2. Menu Start → COD Godmode → „Zapisz moje ustawienia gry jako wzorzec”.
+2. Ustawienia COD Godmode (ikona przy zegarze) → Ustawienia gry → „Zapisz obecne ustawienia gry jako wzorzec”
+   (albo menu Start → COD Godmode → „Zapisz moje ustawienia gry jako wzorzec”).
    Bez wzorca kontrola ustawień niczego nie poprawia.
 3. Graj przyciskiem „Graj” pod ikoną COD Godmode przy zegarze albo skrótem „COD Godmode” (pulpit / menu Start).
    W trakcie sesji ikona (zielona kropka): klik → panel na żywo, raport albo „Zakończ tryb gry”.
 4. Po grze raport otwiera się z menu Start → „Raport sesji”.
 • Pasek zadań: kliknij skrót prawym przyciskiem → „Przypnij do paska zadań” (Windows nie pozwala
   zrobić tego instalatorowi).
-• Zmieniłeś ustawienia gry celowo? Przy zamkniętej grze: Ustawienia → Tryb gry → „Zapisz obecne ustawienia gry jako
+• Zmieniłeś ustawienia gry celowo? Przy zamkniętej grze: Ustawienia → Ustawienia gry → „Zapisz obecne ustawienia gry jako
   wzorzec” (albo „Zapisz jako wzorzec” w Gotowości do gry, albo menu Start „Zapisz moje ustawienia gry jako wzorzec”),
   inaczej kontrola cofnie zmianę przy następnym starcie. Poprzedni wzorzec trafia do _kopie_zapasowe.
 

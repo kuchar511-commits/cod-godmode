@@ -1,8 +1,13 @@
-﻿COD Godmode v1.22.1 (08.12.2026)
+﻿COD Godmode v1.23.0 (09.12.2026)
 Game mode, overlay and performance tracker for Call of Duty (Call of Duty HQ – Modern Warfare / Warzone: Steam, Battle.net or the Xbox app / PC Game Pass)
 Author: Marcin · scripts: claude-opus-5-5 · github.com/kuchar511-commits/cod-godmode
 
 WHAT IT DOES
+• New in 1.23.0: game mode now optimises the game first – on start Legion Custom mode (Legion Toolkit) and the Windows
+  power mode "Best performance", and after the game (also after a crash) the previous ones return (Settings → Game mode →
+  Game optimisation at start). The Settings window looks like the tray panel (glass, Windows 11 controls), the System page
+  switches can always be ticked – Save asks once for administrator consent. Clicking a notification opens the right window.
+  Installer with correct Polish characters and updated descriptions.
 • New in 1.22.0: Settings → "Game settings" – the template laid out like the game graphics menu (allowed values read
   from the game files, a different value in the game now shown in yellow, edit and save with a backup). After a game in
   which you changed settings, COD Godmode asks: save as template or restore. Settings → "System" – system helper (one
@@ -51,10 +56,11 @@ REQUIREMENTS
 
 FIRST STEPS
 1. Start the game normally, set graphics and audio, close the game.
-2. Start menu → COD Godmode → "Save my game settings as template". Without a template the settings check fixes nothing.
+2. COD Godmode Settings (tray icon) → Game settings → "Save current game settings as template" (or Start menu →
+   COD Godmode → "Save my game settings as template"). Without a template the settings check fixes nothing.
 3. Play with the Play button under the COD Godmode tray icon or with the COD Godmode shortcut (desktop / Start menu).
 4. After the game open the report from the Start menu → "Session report".
-• Changed game settings on purpose? With the game closed: Settings → Game mode → "Save current game settings as template"
+• Changed game settings on purpose? With the game closed: Settings → Game settings → "Save current game settings as template"
   (or "Save as template" in Ready to play, or Start menu "Save my game settings as template"), otherwise the check
   will revert the change at the next start. The previous template goes to _kopie_zapasowe.
 • Language: Settings → General → Language (Automatic / Polski / English). The session log stays in Polish.

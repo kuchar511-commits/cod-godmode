@@ -15,6 +15,9 @@
 # v25 (29.11.2026, 1.10.0): Get-RaportSkok – raport otwarty od razu na meczu / sekcji (plik przejściowy z przekierowaniem,
 #      bo Windows gubi #kotwicę przy otwieraniu pliku); Start-Raport -Kotwica. 1.10.1: VRAM w statystykach GPU (vMax, vTot, v95Pct),
 #      „brak zdarzeń w dzienniku” jako szum diagnostyki.
+# v36 (09.12.2026, 1.23.0): optymalizacja gry w trybie gry – Tryb własny Legion (Get-/Set-LegionTryb) i tryb zasilania Windows
+#      „Najlepsza wydajność” (powrprof, bez uprawnień administratora) na czas gry; ustawienia optLegion / optZasilanie (domyślnie wł.);
+#      Get-RejWartosc przez .NET (brak wartości w rejestrze nie jest już cichym błędem w diagnostyce).
 # v35 (08.12.2026, 1.22.0): wzorzec jak menu grafiki w grze ($script:WzorzecKategorie, Get-OpisyKluczyGry – dozwolone wartości z komentarzy
 #      w plikach gry, Format-WartoscGry); uwaga o shaderach tylko przy zmianach jakości (bez limitu klatek, generowania klatek, Reflex,
 #      FOV…); „Windows Update instaluje” tylko, gdy TiWorker naprawdę pracuje (migawka czasu procesora, bez otwierania procesów);
@@ -1438,7 +1441,8 @@ function Invoke-KontrolaPrzedStartem([switch]$TylkoOdczyt, $SeriaPingow) {   # v
     if ((Get-RejWartosc 'HKCU:\Software\Microsoft\Windows\CurrentVersion\GameDVR' 'HistoricalCaptureEnabled') -eq 1) { $uw.Add('Xbox Game Bar nagrywa w tle: Ustawienia → Granie → Przechwytywanie → Nagrywaj, co się stało') }
     if ((Get-RejWartosc 'HKLM:\SYSTEM\CurrentControlSet\Control\DeviceGuard\Scenarios\HypervisorEnforcedCodeIntegrity' 'Enabled') -eq 1) { $inf.Add('integralność pamięci (izolacja rdzenia) włączona – kosztuje kilka % FPS; to wybór: bezpieczeństwo czy wydajność') }
     $ov = [string](Get-RejWartosc 'HKLM:\SYSTEM\CurrentControlSet\Control\Power\User\PowerSchemes' 'ActiveOverlayAcPowerScheme')
-    if ($ov -and $ov -ne 'ded574b5-45a0-4f42-8737-46345c09c238') { $inf.Add('tryb zasilania Windows (na zasilaczu) inny niż „Najlepsza wydajność”: Ustawienia → System → Zasilanie') }
+    $optZas = $true; try { $optZas = [bool](Get-UstawieniaTrybu).optZasilanie } catch {}   # v36: tryb gry sam przełącza zasilanie na czas gry
+    if ($ov -and $ov -ne 'ded574b5-45a0-4f42-8737-46345c09c238' -and -not $optZas) { $inf.Add('tryb zasilania Windows (na zasilaczu) inny niż „Najlepsza wydajność”: Ustawienia → System → Zasilanie') }
     # v8.2: monitor na maksymalnym odświeżaniu (po aktualizacji sterownika lub ponownym podłączeniu HDMI Windows potrafi zejść na 60–144 Hz)
     try {
         $vcs = @(Get-CimInstance Win32_VideoController -ErrorAction Stop | Where-Object { $_.CurrentRefreshRate -gt 0 })
@@ -1532,7 +1536,32 @@ function Invoke-KontrolaPrzedStartem([switch]$TylkoOdczyt, $SeriaPingow) {   # v
     $wyn.info = $inf.ToArray()
     [pscustomobject]$wyn
 }
-function Get-RejWartosc([string]$Klucz, [string]$Nazwa) { try { return (Get-ItemProperty -Path $Klucz -Name $Nazwa -ErrorAction Stop).$Nazwa } catch { return $null } }
+function Get-RejWartosc([string]$Klucz, [string]$Nazwa) {   # v36: przez .NET – brak wartości to $null, bez wpisu w $Error (diagnostyka)
+    try { $k = ($Klucz -replace '^HKCU:\\', 'HKEY_CURRENT_USER\' -replace '^HKLM:\\', 'HKEY_LOCAL_MACHINE\'); return [Microsoft.Win32.Registry]::GetValue($k, $Nazwa, $null) } catch { return $null }
+}
+# v36 (1.23.0): optymalizacja gry w trybie gry – Tryb własny Legion i tryb zasilania Windows „Najlepsza wydajność” na czas gry (po grze wraca)
+function Get-LegionTryb { if (-not (Test-LegionToolkit)) { return $null }; try { $t = ([string](& $lltExeV30 feature get power-mode 2>$null | Select-Object -First 1)).Trim(); if ($t -match '^[a-z]+$') { return $t } } catch {}; return $null }
+function Set-LegionTryb([string]$Tryb) {   # godmode | performance | balance | quiet | extreme
+    if (-not (Test-LegionToolkit) -or $Tryb -notmatch '^[a-z]+$') { return $false }
+    try { $o = (& $lltExeV30 feature set power-mode $Tryb 2>&1 | Out-String).Trim(); if ($LASTEXITCODE -ne 0) { Stat-Log ("Legion Toolkit: tryb $Tryb – " + $o); return $false }; return $true } catch { return $false }
+}
+$zasilanieSrc = @'
+using System;
+using System.Runtime.InteropServices;
+namespace CodGm {
+public static class Zasilanie {
+    [DllImport("powrprof.dll")] static extern uint PowerGetEffectiveOverlayScheme(out Guid g);
+    [DllImport("powrprof.dll")] static extern uint PowerSetActiveOverlayScheme(Guid g);
+    public static string Pobierz() { Guid g; return PowerGetEffectiveOverlayScheme(out g) == 0 ? g.ToString() : ""; }
+    public static bool Ustaw(string g) { return PowerSetActiveOverlayScheme(new Guid(g)) == 0; }
+}
+}
+'@
+$script:ZasilanieNajlepsza = 'ded574b5-45a0-4f42-8737-46345c09c238'   # Ustawienia Windows → Zasilanie → Tryb zasilania: Najlepsza wydajność
+function Get-TrybZasilaniaWindows { try { if (Add-TypeCache 'CodGm.Zasilanie' $zasilanieSrc) { $g = [CodGm.Zasilanie]::Pobierz(); if ($g) { return $g } } } catch {}; return $null }
+function Set-TrybZasilaniaWindows([string]$Guid) { try { if ($Guid -match '^[0-9a-fA-F-]{36}$' -and (Add-TypeCache 'CodGm.Zasilanie' $zasilanieSrc)) { return [CodGm.Zasilanie]::Ustaw($Guid) } } catch {}; return $false }
+function Get-NazwaZasilania([string]$Guid) { switch ($Guid) { 'ded574b5-45a0-4f42-8737-46345c09c238' { 'Najlepsza wydajność' } '00000000-0000-0000-0000-000000000000' { 'Zrównoważony' } '961cc777-2547-4f9d-8174-7d86181b8a7a' { 'Lepsza bateria' } '3af9b8d9-7c97-431d-ad78-34a8bfea439f' { 'Najlepsza efektywność energetyczna' } default { $Guid } } }
+
 
 # v20: ustawienia COD Godmode (okno Ustawienia w programie przy zegarze) – brak pliku = wartości domyślne
 $ustawieniaPath = Join-Path $PSScriptRoot 'tryb_gry_ustawienia.json'
@@ -1556,6 +1585,8 @@ $script:UstawieniaDomyslne = [ordered]@{
     jezyk          = 'auto'                 # v30 (1.16.0): auto | pl | en (auto: wybór z instalatora, bez niego język Windows)
     platforma      = 'auto'                 # v31 (1.17.0): auto | steam | battlenet | xbox (auto: jedyna wykryta albo ostatnio aktualizowana)
     aktualizacjeAuto = $true                # v29 (1.14.0): sprawdzanie nowych wersji na GitHubie przy starcie ikony i co 24 h
+    optLegion      = $true                  # v36 (1.23.0): Tryb własny Legion na czas gry (po grze wraca poprzedni)
+    optZasilanie   = $true                  # v36: tryb zasilania Windows „Najlepsza wydajność” na czas gry
     sysSesja       = $false                 # v35 (1.22.0): na czas gry wstrzymanie Windows Update i indeksowania (pomocnik systemowy)
     sysWifi        = $false                 # v35: Wi-Fi wyłączone na czas gry, gdy działa kabel
     sysSiec        = $false                 # v35: karta sieciowa bez oszczędzania energii (na stałe, z cofaniem)
@@ -2082,6 +2113,36 @@ function Start-PomocnikSesja {   # tryb gry, start: wstrzymanie Windows Update /
     return (Invoke-Pomocnik 'sesja-start' $o)
 }
 function Stop-PomocnikSesja { return (Invoke-Pomocnik 'sesja-koniec' @{}) }
+# v36 (1.23.0): optymalizacja na czas gry (bez uprawnień administratora). Zwraca, co przestawiono – do pliku stanu, żeby po grze
+# (albo po awarii – Strażnik) wrócić do poprzednich ustawień. Przywraca tylko, jeśli w międzyczasie nikt nie zmienił trybu ręcznie.
+function Start-OptymalizacjaGry {
+    $st = [ordered]@{}; $u = $null; try { $u = Get-UstawieniaTrybu } catch {}
+    if (-not $u) { return $st }
+    if ($u.optLegion -and (Test-LegionToolkit)) {   # najpierw Legion (Legion Toolkit potrafi sam zmienić tryb zasilania Windows razem z trybem Legion)
+        $pop = Get-LegionTryb
+        if ($pop -and $pop -ne 'godmode') { if (Set-LegionTryb 'godmode') { $st.legion = $pop; Stat-Log ('Optymalizacja: Legion ' + $pop + ' -> tryb własny') } }
+        elseif ($pop) { $st.legionBylo = $true }
+    }
+    if ($u.optZasilanie) {
+        $pop = Get-TrybZasilaniaWindows
+        if ($pop -and $pop -ne $script:ZasilanieNajlepsza) { if (Set-TrybZasilaniaWindows $script:ZasilanieNajlepsza) { $st.zasilanie = $pop; Stat-Log ('Optymalizacja: zasilanie Windows ' + (Get-NazwaZasilania $pop) + ' -> Najlepsza wydajność') } else { Stat-Log 'Optymalizacja: nie udało się przełączyć zasilania Windows' } }
+        elseif ($pop) { $st.zasilanieBylo = $true }
+    }
+    return $st
+}
+function Stop-OptymalizacjaGry($St) {
+    if (-not $St) { return }
+    $z = [string]$St.zasilanie; $l = [string]$St.legion
+    if ($l) { try { if ((Get-LegionTryb) -eq 'godmode' -and (Set-LegionTryb $l)) { Stat-Log ('Optymalizacja: Legion z powrotem ' + $l) } } catch {} }
+    if ($z) { try { if ((Get-TrybZasilaniaWindows) -eq $script:ZasilanieNajlepsza -and (Set-TrybZasilaniaWindows $z)) { Stat-Log ('Optymalizacja: zasilanie Windows z powrotem ' + (Get-NazwaZasilania $z)) } } catch {} }
+}
+function Get-OptymalizacjaOpis {   # do Ustawień / Gotowości: co tryb gry przestawi przy starcie
+    $u = $null; try { $u = Get-UstawieniaTrybu } catch {}
+    $o = New-Object System.Collections.Generic.List[string]
+    if ($u -and $u.optLegion) { if (Test-LegionToolkit) { $t = Get-LegionTryb; $o.Add('Legion: ' + $(if ($t -eq 'godmode') { 'już tryb własny' } elseif ($t) { $t + ' → tryb własny' } else { 'tryb własny (Legion Toolkit nie odpowiada)' })) } else { $o.Add('Legion Toolkit nie jest zainstalowany') } }
+    if ($u -and $u.optZasilanie) { $g = Get-TrybZasilaniaWindows; $o.Add('zasilanie Windows: ' + $(if ($g -eq $script:ZasilanieNajlepsza) { 'już Najlepsza wydajność' } elseif ($g) { (Get-NazwaZasilania $g) + ' → Najlepsza wydajność' } else { 'Najlepsza wydajność' })) }
+    return ($o -join ' · ')
+}
 function Format-Tlo($Lista) { (@($Lista) | ForEach-Object { '{0} {1}%' -f $_.nazwa, ([string]$_.proc).Replace('.', ',') }) -join ' · ' }
 
 # Tryby gry widziane w sesji (do historii)

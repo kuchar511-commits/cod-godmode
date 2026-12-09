@@ -256,6 +256,9 @@ function Show-PytanieZamknijGre {
         Log ("Wyjście z gry z panelu trybu gry (jak Alt+F4; okien: $n)")
     }
 }
+# v45 (09.12.2026, COD Godmode 1.23.0): optymalizacja na czas gry – nadrzędne zadanie trybu gry: Tryb własny Legion (Legion Toolkit)
+#     i tryb zasilania Windows „Najlepsza wydajność” przy starcie (Start-OptymalizacjaGry), po grze powrót do poprzednich
+#     (Stop-OptymalizacjaGry; po awarii – Strażnik v9); przerwana sesja przekazuje, do czego wrócić.
 # v44 (08.12.2026, COD Godmode 1.22.0): pomocnik systemowy na czas gry (Start-/Stop-PomocnikSesja – Windows Update, indeksowanie, Wi-Fi
 #      przy kablu wg Ustawień; cofnięcie w finally, a po awarii przez Strażnika); procesy w tle próbkowane co ok. 20 s (strażnik w trakcie
 #      gry: skoki procesora i dysku → historia tlo_skoki, wpis „Strażnik w tle” z radą w dzienniku).
@@ -1393,9 +1396,17 @@ if ($script:statOk) {
 # 1c. v44: pomocnik systemowy – zmiany na czas gry (gdy włączony w Ustawienia → System)
 $script:pomSesja = $false
 if ($script:statOk) { try { if (Start-PomocnikSesja) { $script:pomSesja = $true; Log 'Pomocnik systemowy: zmiany na czas gry (wg Ustawienia → System) – szczegóły w dzienniku ikony' } } catch {} }
+# 1d. v45: optymalizacja na czas gry – Tryb własny Legion + zasilanie Windows „Najlepsza wydajność” (wg Ustawienia → Tryb gry)
+$script:optSesja = [ordered]@{}
+if ($script:statOk -and -not $TestStatus) {
+    try { $optWyn = Start-OptymalizacjaGry; if ($optWyn) { $script:optSesja = $optWyn } } catch { Log ('Optymalizacja: ' + $_.Exception.Message) }
+    if ($prev -and $prev.opt) {   # przerwana sesja: wróć po grze do ustawień sprzed niej
+        foreach ($k in 'zasilanie', 'legion') { try { if ($prev.opt.$k -and -not $script:optSesja[$k]) { $script:optSesja[$k] = [string]$prev.opt.$k } } catch {} }
+    }
+}
 try {
     @{ start = (Get-Date).ToString('s'); pid = $PID; oneDrive = $oneDriveWasRunning; iCloud = $iCloudWasRunning; phone = $phoneWasRunning
-       programy = @($programyZamkniete); chlodzenie = $script:chlodzenieOn; pomocnik = $script:pomSesja } | ConvertTo-Json -Depth 4 |
+       programy = @($programyZamkniete); chlodzenie = $script:chlodzenieOn; pomocnik = $script:pomSesja; opt = $script:optSesja } | ConvertTo-Json -Depth 4 |
         ForEach-Object { [IO.File]::WriteAllText($stanPath, $_, $utf8) }
 } catch {}
 
@@ -1622,6 +1633,7 @@ finally {
     if ($iCloudWasRunning)   { Start-Process 'explorer.exe' -ArgumentList 'shell:AppsFolder\AppleInc.iCloud_nzyj5cx40ttqa!iCloud'; Log 'iCloud: przywrócony' }
     if ($phoneWasRunning)    { Log 'Łącze z telefonem: wznowi się samo' }
     if ($script:pomSesja) { try { if (Stop-PomocnikSesja) { Log 'Pomocnik systemowy: zmiany na czas gry cofnięte' } } catch {} }   # v44
+    if ($script:statOk -and $script:optSesja -and $script:optSesja.Count) { try { Stop-OptymalizacjaGry $script:optSesja } catch {} }   # v45
     # 5b. v7: programy w tle z powrotem, wentylatory z powrotem na krzywą Legion
     $chlodzenieSesji = $script:chlodzenieOn
     if ($script:statOk) {

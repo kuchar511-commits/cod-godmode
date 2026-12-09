@@ -13,6 +13,12 @@
 #      panelu i powiadomień przez krótki zegar akcji) – mniej CPU w spoczynku; gra wykrywana z migawki systemu (Initialize-Migawka,
 #      bez otwierania procesów), Get-Process tylko gdy gra jest; tryb diagnostyczny (Save-BledyCiche co 5 min); porządek w kopiach
 #      zapasowych raz na uruchomienie (5 najnowszych wersji, starsze do archiwum ZIP); tryby testowe piszą do %TEMP%.
+# v23 (09.12.2026, 1.23.0): okno Ustawień spójne z panelem trybu gry przy zegarze – bez paska tytułu Windows, szkło w tonie paneli,
+#      nagłówek z ikoną i X (przeciąganie za nagłówek, Esc zamyka); kontrolki Windows 11 wg motywu Fluent z dotnet/wpf (MIT): przełącznik
+#      z napisem Włączone/Wyłączone, pole wyboru, przyciski, lista, pole tekstowe, cienki pasek przewijania. Strona System: przełączniki
+#      zawsze do zaznaczenia – Zapisz sam prosi o zgodę na pomocnika i od razu ustawia funkcje „na stałe”. Tryb gry: Optymalizacja gry
+#      przy starcie (Tryb własny Legion, zasilanie Windows „Najlepsza wydajność”). Kliknięcie w treść powiadomienia działa (skrót .lnk
+#      zamiast zdarzenia WinRT, którego PowerShell 5.1 nie obsługuje); wersje przez [version]::TryParse.
 # v22 (08.12.2026, 1.22.1): okno Ustawień jak Ustawienia Windows 11 – każda opcja to kafelek (ikona, tytuł, opis, przełącznik / lista /
 #      przycisk po prawej), grupy z nagłówkami, przełączniki zamiast pól wyboru, wyszukiwarka nad nawigacją (tytuły, grupy, opcje → klik
 #      przenosi do strony), szersze okno, akcent systemu; Zapisz nie zamyka okna – potwierdzenie u dołu („✓ Zapisano – …”), Anuluj → Zamknij.
@@ -93,11 +99,17 @@
 #      z Harmonogramu zadań od razu po zalogowaniu); podgląd parametrów po najechaniu na ikonę (jak w Legion Toolkit); drugie kliknięcie
 #      zamyka otwarty panel; powiadomienia według Ustawień (rodzaje, cisza nocna); nowe okno Ustawień z nawigacją (Ogólne, Tryb gry,
 #      Powiadomienia, Programy, Dźwięk, Diagnostyka, O programie).
-param([switch]$Autostart, [switch]$TestPanel, [string]$TestOut, [switch]$TestDolacz, [switch]$Aktualizuj, [switch]$Wymus)
+param([switch]$Autostart, [switch]$TestPanel, [string]$TestOut, [switch]$TestDolacz, [switch]$Aktualizuj, [switch]$Wymus, [string]$PowKlik)
 if ($Aktualizuj) {   # v9: przycisk „Zainstaluj” w powiadomieniu (skrót) – sygnał dla działającej ikony przy zegarze; -Wymus: ta sama wersja (test)
     $dA = Join-Path $env:LOCALAPPDATA 'COD_Godmode'
     try { if (-not (Test-Path $dA)) { New-Item -ItemType Directory -Force -Path $dA | Out-Null }; [IO.File]::WriteAllText((Join-Path $dA 'aktualizuj.flag'), $(if ($Wymus) { 'wymus' } else { 'zainstaluj' })) } catch {}
     $mA = $null; if ([System.Threading.Mutex]::TryOpenExisting('Local\COD_Godmode_Zasobnik', [ref]$mA)) { $mA.Dispose(); exit }   # ikona działa – ona zainstaluje; inaczej startujemy jako ikona
+}
+if ($PowKlik) {   # v23: kliknięcie w treść powiadomienia Windows (skrót .lnk) – sygnał dla działającej ikony przy zegarze; zamknięta lista akcji
+    if ($PowKlik -notmatch '^(panel|graj|ustawienia|testab|wzorzec-pytaj|aktinfo|dziennik|raport)$') { exit }
+    $dK = Join-Path $env:LOCALAPPDATA 'COD_Godmode'
+    try { if (-not (Test-Path $dK)) { New-Item -ItemType Directory -Force -Path $dK | Out-Null }; [IO.File]::WriteAllText((Join-Path $dK 'akcja_klik.txt'), $PowKlik) } catch {}
+    $mK = $null; if ([System.Threading.Mutex]::TryOpenExisting('Local\COD_Godmode_Zasobnik', [ref]$mK)) { $mK.Dispose(); exit }   # inaczej startujemy jako ikona i wykonamy akcję
 }
 
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
@@ -254,10 +266,11 @@ function Get-UwagiGotowosci {
     if ($g.kps -and $g.kps.aktualizacja) { foreach ($cz in @(([string]$g.kps.aktualizacja) -split '; (?=zmienione ustawienia grafiki)')) { if ($cz -and $cz -notlike 'zmienione ustawienia grafiki*') { $u.Add(($cz -replace ' – pierwsze uruchomienie.*$', ' – przed pierwszym meczem poczekaj ok. 2 min w menu')) } } }   # v21: zmiana grafiki = informacja (Get-InfoGotowosci)
     if ($g.kontrola) {
         foreach ($x in @($g.kontrola.uwagi)) { if ($x -match 'NVIDIA') { $u.Add(([string]$x -replace '^UWAGA: ', '' -replace ' - zmienione w sterowniku.*$', ' – zmienione w sterowniku NVIDIA')) } elseif ($x -match 'dzwiek') { $u.Add('słuchawki niepodłączone – dźwięk w grze bez zmian') } }
-        if ($g.kontrola.brakWzorca) { $u.Add('brak wzorca ustawień gry – menu Start → „Zapisz moje ustawienia gry jako wzorzec”') }
+        if ($g.kontrola.brakWzorca) { $u.Add('brak wzorca ustawień gry – Ustawienia → Ustawienia gry → „Zapisz obecne ustawienia gry jako wzorzec”') }
     }
     if ($g.awarieMecz -ge 2) { $u.Add("gra wywaliła się w meczu $($g.awarieMecz) razy w 7 dni – w raporcie stabilność gry na wersję sterownika") }   # v8
-    if ($g.legionTryb -and $g.legionTryb -ne 'godmode') { $u.Add('Legion Toolkit nie jest w trybie własnym – ustaw Tryb własny') }
+    $optL = $true; try { $optL = [bool](Get-UstawieniaTrybu).optLegion } catch {}   # v23: tryb gry sam włącza Tryb własny na czas gry
+    if ($g.legionTryb -and $g.legionTryb -ne 'godmode' -and -not $optL) { $u.Add('Legion Toolkit nie jest w trybie własnym – ustaw Tryb własny') }
     if ($g.bench -and -not $g.bench.po -and $g.bench.dni -le 14) { $u.Add('po zmianie (' + (Get-OpisZmiany $g.bench.zmiana) + ') zrób benchmark w grze przed pierwszym meczem – porównam go z poprzednią wersją') }   # v3
     return $u.ToArray()
 }
@@ -540,6 +553,7 @@ function Show-Toast([string]$Tytul, [string]$Tekst, [string]$Stan, [string]$Akcj
         $e = { param($s) [System.Security.SecurityElement]::Escape([string]$s) }
         $launch = ''
         if ($Akcja -eq 'raport' -and $raportPath -and (Test-Path $raportPath)) { $launch = ' activationType="protocol" launch="' + (& $e ([Uri]$raportPath).AbsoluteUri) + '"' }
+        elseif ($Akcja) { $lk = Get-KlikSkrot $Akcja; if ($lk) { $launch = ' activationType="protocol" launch="' + (& $e ([Uri]$lk).AbsoluteUri) + '"' } }   # v23: kliknięcie w treść – skrót .lnk (zamiast zdarzenia WinRT)
         $audio = if (@('warn', 'crit') -contains $Stan) { '' } else { '<audio silent="true"/>' }
         $akc = ''   # v6: przyciski
         $pz = @(); try { $pz = @(Get-PrzyciskiToastu $Rodzaj) } catch {}
@@ -554,9 +568,6 @@ function Show-Toast([string]$Tytul, [string]$Tekst, [string]$Stan, [string]$Akcj
         $doc = New-Object Windows.Data.Xml.Dom.XmlDocument; $doc.LoadXml($x)
         $t = [Windows.UI.Notifications.ToastNotification]::new($doc); $t.Group = 'COD Godmode'
         if ($Rodzaj) { try { $t.Tag = ($Rodzaj -replace '[^\w]', '').Substring(0, [Math]::Min(16, ($Rodzaj -replace '[^\w]', '').Length)) } catch {} }   # v6: nowe powiadomienie tego rodzaju zastępuje poprzednie
-        if ($Akcja -and -not $launch) {   # kliknięcie: zdarzenie w tym procesie (panel, ustawienia) – odbierane w pętli co 2 s
-            try { $id = 'GodmodeToast_' + [guid]::NewGuid().ToString('N'); Register-ObjectEvent -InputObject $t -EventName Activated -SourceIdentifier $id -MessageData $Akcja | Out-Null; $script:toasty[$id] = Get-Date } catch {}
-        }
         [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($script:aumid).Show($t)
         return $true
     } catch { LogZ ('Powiadomienie Windows: ' + $_.Exception.Message + ' – dymek z ikony'); $script:toastOk = $false; return $false }
@@ -722,7 +733,7 @@ function Get-WersjaZainstalowana {   # v15: .NET → Get-ItemProperty → README
     }
     return $w
 }
-function ConvertTo-WersjaAkt([string]$S) { try { return [version](([string]$S).Trim() -replace '^[vV]', '') } catch { return $null } }
+function ConvertTo-WersjaAkt([string]$S) { $v = $null; if ([version]::TryParse((([string]$S).Trim() -replace '^[vV]', ''), [ref]$v)) { return $v }; return $null }   # v23: TryParse – pusta wersja bez cichego błędu
 function Test-WersjaNowsza([string]$Nowa, [string]$Jest) { $n = ConvertTo-WersjaAkt $Nowa; $j = ConvertTo-WersjaAkt $Jest; return [bool]($n -and $j -and $n -gt $j) }
 function Get-GhExe {
     $c = Get-Command gh.exe -ErrorAction SilentlyContinue | Select-Object -First 1; if ($c) { return $c.Source }
@@ -754,6 +765,27 @@ function Get-AktOpisKrotki([int]$Max = 180) {   # pierwsze punkty z opisu wydani
     $t = $(if ($l.Count) { ($l | Select-Object -First 2) -join ' · ' } else { (($op -replace '\*+|`|#', '') -split "`r?`n" | Where-Object { $_.Trim() } | Select-Object -First 1) })
     if ($t.Length -gt $Max) { $t = $t.Substring(0, $Max - 1).TrimEnd() + '…' }
     return $t
+}
+$script:klikLnk = @{}
+function Get-KlikSkrot([string]$A) {   # v23: kliknięcie w treść powiadomienia → skrót .lnk otwierany przez Windows (PowerShell 5.1 nie odbiera zdarzeń WinRT)
+    if ($A -notmatch '^(panel|graj|ustawienia|testab|wzorzec-pytaj|aktinfo|dziennik|raport)$') { return $null }
+    if ($script:klikLnk[$A]) { return $script:klikLnk[$A] }
+    try {
+        $dir = Join-Path $godmodeLocal 'akcje'; if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
+        $p = Join-Path $dir ($A + '.lnk')
+        $sh = New-Object -ComObject WScript.Shell; $l = $sh.CreateShortcut($p)
+        $l.TargetPath = "$env:SystemRoot\System32\conhost.exe"
+        $l.Arguments = '--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path $PSScriptRoot 'Zasobnik_COD.ps1') + '" -PowKlik ' + $A
+        $l.WorkingDirectory = $PSScriptRoot; if ($ikonaSkrotu) { $l.IconLocation = $ikonaSkrotu }
+        $l.Description = 'COD Godmode: kliknięcie w powiadomienie'; $l.Save()
+        $script:klikLnk[$A] = $p; return $p
+    } catch { LogZ ('Powiadomienia: skrót kliknięcia – ' + $_.Exception.Message); return $null }
+}
+function Receive-AkcjaKlik {   # v23: sygnał z kliknięcia w powiadomienie (Zasobnik_COD.ps1 -PowKlik)
+    $p = Join-Path $godmodeLocal 'akcja_klik.txt'
+    if (-not (Test-Path $p)) { return }
+    $a = ''; try { $a = ([IO.File]::ReadAllText($p)).Trim() } catch {}; try { Remove-Item $p -Force } catch {}
+    if ($a -match '^(panel|graj|ustawienia|testab|wzorzec-pytaj|aktinfo|dziennik|raport)$') { LogZ ('Powiadomienie: kliknięcie → ' + $a); Set-Akcja $a }
 }
 function Set-AktSkrot {   # skrót dla przycisku „Zainstaluj” w powiadomieniu (Windows otwiera go sam, także gdy ten program nie czeka)
     try {
@@ -995,7 +1027,8 @@ function Get-PanelGotowoscModel {
         $k6 += @{ l = 'Zasilanie'; v = $(if ($zs.ac) { 'Zasilacz' } else { "$($zs.proc)%" }); u = ''; st = $(if ($zs.ac) { 'ok' } else { 'warn' })
                   s = (@($(if ($zs.ac) { $(if ($zs.bateria) { "bateria $($zs.proc)%" } else { 'komputer stacjonarny' }) } else { 'bateria – podłącz zasilacz' }), $(if ($g.moc) { "limit karty $($g.moc) W" })) | Where-Object { $_ }) -join ' · ' }
     } else {
-    $k6 += @{ l = 'Legion'; v = $(if ($g.moc) { "$($g.moc)" } else { '—' }); u = $(if ($g.moc) { 'W' } else { '' }); st = $(if ($g.legionTryb -and $g.legionTryb -ne 'godmode') { 'warn' } elseif ($g.legionTryb) { 'ok' } else { 'off' })
+    $optL = $true; try { $optL = [bool](Get-UstawieniaTrybu).optLegion } catch {}   # v23: tryb gry sam włączy Tryb własny – bez żółtego kafla
+    $k6 += @{ l = 'Legion'; v = $(if ($g.moc) { "$($g.moc)" } else { '—' }); u = $(if ($g.moc) { 'W' } else { '' }); st = $(if ($g.legionTryb -and $g.legionTryb -ne 'godmode' -and -not $optL) { 'warn' } elseif ($g.legionTryb) { 'ok' } else { 'off' })
               s = $(switch ($g.legionTryb) { 'godmode' { 'tryb własny' } 'performance' { 'tryb wydajność' } 'balance' { 'tryb zrównoważony' } 'quiet' { 'tryb cichy' } $null { 'brak odczytu' } default { [string]$g.legionTryb } }) }
     }
     $m.kafle = $k6
@@ -1250,31 +1283,41 @@ function New-UstawieniaUI {
     # v5 (1.9.0): okno z nawigacją po lewej (jak Ustawienia Windows 11); nazwy kontrolek z v1 zostają (zapis programów i dźwięku bez zmian)
     $ft = 'Segoe UI Variable Text, Segoe UI'; $fd = 'Segoe UI Variable Display, Segoe UI'; $fi = 'Segoe Fluent Icons, Segoe MDL2 Assets'
     $akc = $(if ($script:PanelAkcentSys -and $script:PanelAkcentSys.jasny2) { [string]$script:PanelAkcentSys.jasny2 } else { '#E3B341' })   # v22: akcent systemu (przełączniki, wybór, przycisk Zapisz)
+    $tWl = [Security.SecurityElement]::Escape((Tr 'Włączone')); $tWyl = [Security.SecurityElement]::Escape((Tr 'Wyłączone')); $tZamknij = [Security.SecurityElement]::Escape((Tr 'Zamknij (Esc)'))   # v23: napisy przełączników (szablon – poza tłumaczeniem drzewa)
     $xaml = @"
-<Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Background="#202020" Width="1000">
+<Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Name="Okno" Background="#202020" CornerRadius="8" Width="1000">
   <Border.Resources>
-    <Style x:Key="Karta" TargetType="Border"><Setter Property="Background" Value="#10FFFFFF"/><Setter Property="BorderBrush" Value="#12FFFFFF"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="6"/><Setter Property="Padding" Value="16,12"/><Setter Property="Margin" Value="0,0,0,4"/></Style>
-    <Style x:Key="Wiersz" TargetType="Border"><Setter Property="Background" Value="#10FFFFFF"/><Setter Property="BorderBrush" Value="#12FFFFFF"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="6"/><Setter Property="Padding" Value="16,11"/><Setter Property="Margin" Value="0,0,0,4"/><Setter Property="MinHeight" Value="64"/></Style>
+    <!-- v23 (1.23.0): wygląd jak panel trybu gry przy zegarze (szkło, karty 6 px, nagłówek z ikoną i X) + kontrolki Windows 11 (Fluent)
+         na podstawie motywu Fluent z dotnet/wpf (PresentationFramework.Fluent, Dark.xaml, licencja MIT, © .NET Foundation):
+         kolory ControlFill / ControlStrongStroke / TextFill, przełącznik 40×20, pole wyboru 20 px, pasek przewijania 2→6 px, rogi 4 / 8 px -->
+    <Style x:Key="Karta" TargetType="Border"><Setter Property="Background" Value="#0DFFFFFF"/><Setter Property="BorderBrush" Value="#16FFFFFF"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="6"/><Setter Property="Padding" Value="16,12"/><Setter Property="Margin" Value="0,0,0,4"/></Style>
+    <Style x:Key="Wiersz" TargetType="Border"><Setter Property="Background" Value="#0DFFFFFF"/><Setter Property="BorderBrush" Value="#16FFFFFF"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="6"/><Setter Property="Padding" Value="16,11"/><Setter Property="Margin" Value="0,0,0,4"/><Setter Property="MinHeight" Value="64"/></Style>
     <Style x:Key="Grupa" TargetType="TextBlock"><Setter Property="FontFamily" Value="$ft"/><Setter Property="FontSize" Value="14"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Foreground" Value="#FFFFFFFF"/><Setter Property="Margin" Value="2,18,0,8"/></Style>
-    <Style x:Key="Ik" TargetType="TextBlock"><Setter Property="FontFamily" Value="$fi"/><Setter Property="FontSize" Value="18"/><Setter Property="Foreground" Value="#E6FFFFFF"/><Setter Property="Width" Value="22"/><Setter Property="TextAlignment" Value="Center"/><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Margin" Value="2,0,18,0"/></Style>
+    <Style x:Key="Ik" TargetType="TextBlock"><Setter Property="FontFamily" Value="$fi"/><Setter Property="FontSize" Value="18"/><Setter Property="Foreground" Value="#FFFFFFFF"/><Setter Property="Width" Value="22"/><Setter Property="TextAlignment" Value="Center"/><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Margin" Value="2,0,18,0"/></Style>
     <Style x:Key="WTytul" TargetType="TextBlock"><Setter Property="FontFamily" Value="$ft"/><Setter Property="FontSize" Value="14"/><Setter Property="Foreground" Value="#FFFFFFFF"/><Setter Property="TextWrapping" Value="Wrap"/></Style>
-    <Style x:Key="WOpis" TargetType="TextBlock"><Setter Property="FontFamily" Value="$ft"/><Setter Property="FontSize" Value="12"/><Setter Property="Foreground" Value="#A8FFFFFF"/><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Margin" Value="0,2,0,0"/></Style>
+    <Style x:Key="WOpis" TargetType="TextBlock"><Setter Property="FontFamily" Value="$ft"/><Setter Property="FontSize" Value="12"/><Setter Property="Foreground" Value="#C5FFFFFF"/><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Margin" Value="0,2,0,0"/></Style>
     <Style x:Key="Nagl" TargetType="TextBlock"><Setter Property="FontFamily" Value="$ft"/><Setter Property="FontSize" Value="14"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Foreground" Value="#FFFFFFFF"/><Setter Property="Margin" Value="2,18,0,8"/></Style>
-    <Style x:Key="Opis" TargetType="TextBlock"><Setter Property="FontFamily" Value="$ft"/><Setter Property="FontSize" Value="12"/><Setter Property="Foreground" Value="#A8FFFFFF"/><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Margin" Value="0,2,0,0"/></Style>
+    <Style x:Key="Opis" TargetType="TextBlock"><Setter Property="FontFamily" Value="$ft"/><Setter Property="FontSize" Value="12"/><Setter Property="Foreground" Value="#C5FFFFFF"/><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Margin" Value="0,2,0,0"/></Style>
     <Style x:Key="Etyk" TargetType="TextBlock"><Setter Property="FontFamily" Value="$ft"/><Setter Property="FontSize" Value="14"/><Setter Property="Foreground" Value="#FFFFFFFF"/><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="TextWrapping" Value="Wrap"/></Style>
-    <Style x:Key="Tytul" TargetType="TextBlock"><Setter Property="FontFamily" Value="$fd"/><Setter Property="FontSize" Value="28"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Foreground" Value="#FFFFFFFF"/><Setter Property="Margin" Value="2,0,0,6"/></Style>
+    <Style x:Key="Tytul" TargetType="TextBlock"><Setter Property="FontFamily" Value="$fd"/><Setter Property="FontSize" Value="26"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Foreground" Value="#FFFFFFFF"/><Setter Property="Margin" Value="2,0,0,6"/></Style>
+    <Style TargetType="ToolTip"><Setter Property="FontFamily" Value="$ft"/><Setter Property="FontSize" Value="12"/><Setter Property="Foreground" Value="#FFFFFFFF"/><Setter Property="Background" Value="#FF2C2C2C"/><Setter Property="BorderBrush" Value="#24FFFFFF"/><Setter Property="Padding" Value="8,5"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ToolTip"><Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="4" Padding="{TemplateBinding Padding}"><ContentPresenter/></Border></ControlTemplate></Setter.Value></Setter></Style>
+    <!-- przełącznik (ToggleSwitch Windows 11): napis Włączone / Wyłączone po lewej, tor 40×20, kulka 12 px (14 px pod kursorem) -->
     <Style TargetType="CheckBox">
       <Setter Property="Foreground" Value="#FFFFFFFF"/><Setter Property="FontFamily" Value="$ft"/><Setter Property="FontSize" Value="14"/><Setter Property="Cursor" Value="Hand"/><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Focusable" Value="False"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">
-        <Grid Background="Transparent"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <Grid Background="Transparent"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
           <ContentPresenter VerticalAlignment="Center" Margin="0,0,14,0"/>
-          <Border x:Name="Tor" Grid.Column="1" Width="40" Height="20" CornerRadius="10" BorderThickness="1" BorderBrush="#C8FFFFFF" Background="#08FFFFFF" VerticalAlignment="Center">
-            <Ellipse x:Name="Kulka" Width="12" Height="12" Fill="#E6FFFFFF" HorizontalAlignment="Left" Margin="4,0,0,0"/></Border>
+          <TextBlock x:Name="Napis" Grid.Column="1" Text="$tWyl" FontFamily="$ft" FontSize="14" Foreground="#FFFFFFFF" VerticalAlignment="Center" Margin="0,0,12,0"/>
+          <Border x:Name="Tor" Grid.Column="2" Width="40" Height="20" CornerRadius="10" BorderThickness="1" BorderBrush="#8BFFFFFF" Background="#19000000" VerticalAlignment="Center">
+            <Ellipse x:Name="Kulka" Width="12" Height="12" Fill="#C5FFFFFF" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="3,0,0,0"/></Border>
         </Grid>
         <ControlTemplate.Triggers>
-          <Trigger Property="IsChecked" Value="True"><Setter TargetName="Tor" Property="Background" Value="$akc"/><Setter TargetName="Tor" Property="BorderBrush" Value="$akc"/><Setter TargetName="Kulka" Property="Fill" Value="#FF000000"/><Setter TargetName="Kulka" Property="HorizontalAlignment" Value="Right"/><Setter TargetName="Kulka" Property="Margin" Value="0,0,4,0"/></Trigger>
-          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Kulka" Property="Width" Value="14"/><Setter TargetName="Kulka" Property="Height" Value="14"/></Trigger>
-          <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Tor" Property="Background" Value="#0BFFFFFF"/><Setter TargetName="Kulka" Property="Width" Value="14"/><Setter TargetName="Kulka" Property="Height" Value="14"/><Setter TargetName="Kulka" Property="Margin" Value="2,0,0,0"/></Trigger>
+          <Trigger Property="IsPressed" Value="True"><Setter TargetName="Kulka" Property="Width" Value="17"/><Setter TargetName="Kulka" Property="Height" Value="14"/></Trigger>
+          <Trigger Property="IsChecked" Value="True"><Setter TargetName="Napis" Property="Text" Value="$tWl"/><Setter TargetName="Tor" Property="Background" Value="$akc"/><Setter TargetName="Tor" Property="BorderBrush" Value="$akc"/><Setter TargetName="Kulka" Property="Fill" Value="#FF000000"/><Setter TargetName="Kulka" Property="HorizontalAlignment" Value="Right"/><Setter TargetName="Kulka" Property="Margin" Value="0,0,3,0"/></Trigger>
+          <MultiTrigger><MultiTrigger.Conditions><Condition Property="IsChecked" Value="True"/><Condition Property="IsMouseOver" Value="True"/></MultiTrigger.Conditions><Setter TargetName="Tor" Property="Opacity" Value="0.9"/><Setter TargetName="Kulka" Property="Margin" Value="0,0,2,0"/></MultiTrigger>
+          <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Napis" Property="Foreground" Value="#5DFFFFFF"/><Setter TargetName="Tor" Property="Opacity" Value="0.45"/></Trigger>
         </ControlTemplate.Triggers>
       </ControlTemplate></Setter.Value></Setter>
     </Style>
@@ -1282,41 +1325,96 @@ function New-UstawieniaUI {
       <Setter Property="Foreground" Value="#FFFFFFFF"/><Setter Property="FontFamily" Value="$ft"/><Setter Property="FontSize" Value="14"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Margin" Value="0,5,0,5"/><Setter Property="Focusable" Value="False"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
         <StackPanel Orientation="Horizontal" Background="Transparent">
-          <Grid Width="20" Height="20" VerticalAlignment="Center"><Ellipse x:Name="Zew" Stroke="#C8FFFFFF" StrokeThickness="1" Fill="#08FFFFFF"/><Ellipse x:Name="Wew" Width="8" Height="8" Fill="#FF000000" Visibility="Collapsed"/></Grid>
+          <Grid Width="20" Height="20" VerticalAlignment="Center"><Ellipse x:Name="Zew" Stroke="#8BFFFFFF" StrokeThickness="1" Fill="#19000000"/><Ellipse x:Name="Wew" Width="12" Height="12" Fill="#FF000000" Visibility="Collapsed"/></Grid>
           <ContentPresenter VerticalAlignment="Center" Margin="12,0,0,0"/>
         </StackPanel>
         <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Zew" Property="Fill" Value="#0BFFFFFF"/><Setter TargetName="Wew" Property="Width" Value="14"/><Setter TargetName="Wew" Property="Height" Value="14"/></Trigger>
           <Trigger Property="IsChecked" Value="True"><Setter TargetName="Zew" Property="Fill" Value="$akc"/><Setter TargetName="Zew" Property="Stroke" Value="$akc"/><Setter TargetName="Wew" Property="Visibility" Value="Visible"/></Trigger>
-          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Zew" Property="StrokeThickness" Value="1.6"/></Trigger>
-          <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger>
+          <Trigger Property="IsPressed" Value="True"><Setter TargetName="Wew" Property="Width" Value="10"/><Setter TargetName="Wew" Property="Height" Value="10"/></Trigger>
+          <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45"/></Trigger>
         </ControlTemplate.Triggers>
       </ControlTemplate></Setter.Value></Setter>
     </Style>
+    <!-- przyciski: ControlFill Default / Secondary / Tertiary (#0F / #15 / #08), obrys #17, rogi 4 – jak przyciski panelu przy zegarze -->
     <Style x:Key="Btn" TargetType="Button">
-      <Setter Property="Foreground" Value="#FFFFFFFF"/><Setter Property="FontFamily" Value="$ft"/><Setter Property="FontSize" Value="13"/><Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="Background" Value="#14FFFFFF"/><Setter Property="BorderBrush" Value="#1AFFFFFF"/><Setter Property="Padding" Value="14,5"/><Setter Property="MinWidth" Value="96"/><Setter Property="MinHeight" Value="32"/>
+      <Setter Property="Foreground" Value="#FFFFFFFF"/><Setter Property="FontFamily" Value="$ft"/><Setter Property="FontSize" Value="13"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Focusable" Value="False"/>
+      <Setter Property="Background" Value="#0FFFFFFF"/><Setter Property="BorderBrush" Value="#17FFFFFF"/><Setter Property="Padding" Value="12,5"/><Setter Property="MinWidth" Value="96"/><Setter Property="MinHeight" Value="32"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
         <Border x:Name="B" CornerRadius="4" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/></Border>
-        <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Opacity" Value="0.85"/></Trigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="B" Property="Opacity" Value="0.7"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter TargetName="B" Property="Opacity" Value="0.4"/></Trigger></ControlTemplate.Triggers>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="#15FFFFFF"/></Trigger>
+          <Trigger Property="IsPressed" Value="True"><Setter TargetName="B" Property="Background" Value="#08FFFFFF"/><Setter Property="Foreground" Value="#C5FFFFFF"/></Trigger>
+          <Trigger Property="IsEnabled" Value="False"><Setter TargetName="B" Property="Background" Value="#0BFFFFFF"/><Setter Property="Foreground" Value="#5DFFFFFF"/></Trigger>
+        </ControlTemplate.Triggers>
       </ControlTemplate></Setter.Value></Setter>
       <Setter Property="HorizontalContentAlignment" Value="Center"/>
     </Style>
-    <Style x:Key="BtnAkcent" TargetType="Button" BasedOn="{StaticResource Btn}"><Setter Property="Background" Value="$akc"/><Setter Property="BorderBrush" Value="$akc"/><Setter Property="Foreground" Value="#FF000000"/></Style>
-    <Style x:Key="Link" TargetType="Button" BasedOn="{StaticResource Btn}"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderBrush" Value="Transparent"/><Setter Property="Padding" Value="6,2"/><Setter Property="MinWidth" Value="0"/><Setter Property="MinHeight" Value="0"/><Setter Property="FontSize" Value="13"/></Style>
+    <Style x:Key="BtnAkcent" TargetType="Button" BasedOn="{StaticResource Btn}"><Setter Property="Background" Value="$akc"/><Setter Property="BorderBrush" Value="$akc"/><Setter Property="Foreground" Value="#FF000000"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+        <Border x:Name="B" CornerRadius="4" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/></Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Opacity" Value="0.9"/></Trigger>
+          <Trigger Property="IsPressed" Value="True"><Setter TargetName="B" Property="Opacity" Value="0.8"/><Setter Property="Foreground" Value="#80000000"/></Trigger>
+          <Trigger Property="IsEnabled" Value="False"><Setter TargetName="B" Property="Background" Value="#28FFFFFF"/><Setter TargetName="B" Property="BorderBrush" Value="#00FFFFFF"/><Setter Property="Foreground" Value="#87FFFFFF"/></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter></Style>
+    <Style x:Key="Link" TargetType="Button" BasedOn="{StaticResource Btn}"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderBrush" Value="Transparent"/><Setter Property="Foreground" Value="$akc"/><Setter Property="Padding" Value="6,2"/><Setter Property="MinWidth" Value="0"/><Setter Property="MinHeight" Value="0"/><Setter Property="FontSize" Value="13"/></Style>
     <Style x:Key="Krok" TargetType="Button" BasedOn="{StaticResource Btn}"><Setter Property="Padding" Value="0"/><Setter Property="MinWidth" Value="32"/><Setter Property="Width" Value="32"/><Setter Property="Height" Value="30"/><Setter Property="MinHeight" Value="0"/><Setter Property="FontSize" Value="15"/></Style>
+    <!-- pasek przewijania Windows 11: cienki (2 px), pod kursorem szerszy (6 px) ze strzałkami i tłem -->
+    <Style x:Key="PasekPrzycisk" TargetType="RepeatButton"><Setter Property="Focusable" Value="False"/><Setter Property="IsTabStop" Value="False"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RepeatButton"><Border Background="Transparent"><ContentPresenter x:Name="G" TextElement.FontFamily="$fi" TextElement.FontSize="8" TextElement.Foreground="#C5FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+        <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="G" Property="TextElement.Foreground" Value="#FFFFFFFF"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
+    <Style x:Key="PasekStrona" TargetType="RepeatButton"><Setter Property="Focusable" Value="False"/><Setter Property="IsTabStop" Value="False"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RepeatButton"><Border Background="Transparent"/></ControlTemplate></Setter.Value></Setter></Style>
+    <Style x:Key="PasekKciuk" TargetType="Thumb"><Setter Property="Focusable" Value="False"/><Setter Property="IsTabStop" Value="False"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Thumb"><Border CornerRadius="3" Background="#8BFFFFFF"/></ControlTemplate></Setter.Value></Setter></Style>
+    <ControlTemplate x:Key="PasekPionowy" TargetType="ScrollBar">
+      <Grid x:Name="G" Background="Transparent">
+        <Grid.RowDefinitions><RowDefinition Height="12"/><RowDefinition Height="*"/><RowDefinition Height="12"/></Grid.RowDefinitions>
+        <Border x:Name="Tlo" Grid.RowSpan="3" CornerRadius="6" Background="#2C2C2C" Opacity="0"/>
+        <RepeatButton x:Name="W" Style="{StaticResource PasekPrzycisk}" Content="&#xEDDB;" Command="ScrollBar.LineUpCommand" Opacity="0"/>
+        <Track x:Name="PART_Track" Grid.Row="1" IsDirectionReversed="True">
+          <Track.DecreaseRepeatButton><RepeatButton Style="{StaticResource PasekStrona}" Command="ScrollBar.PageUpCommand"/></Track.DecreaseRepeatButton>
+          <Track.IncreaseRepeatButton><RepeatButton Style="{StaticResource PasekStrona}" Command="ScrollBar.PageDownCommand"/></Track.IncreaseRepeatButton>
+          <Track.Thumb><Thumb x:Name="K" Style="{StaticResource PasekKciuk}" Width="2" HorizontalAlignment="Center" MinHeight="24"/></Track.Thumb>
+        </Track>
+        <RepeatButton x:Name="N" Grid.Row="2" Style="{StaticResource PasekPrzycisk}" Content="&#xEDDC;" Command="ScrollBar.LineDownCommand" Opacity="0"/>
+      </Grid>
+      <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Tlo" Property="Opacity" Value="1"/><Setter TargetName="W" Property="Opacity" Value="1"/><Setter TargetName="N" Property="Opacity" Value="1"/><Setter TargetName="K" Property="Width" Value="6"/></Trigger></ControlTemplate.Triggers>
+    </ControlTemplate>
+    <ControlTemplate x:Key="PasekPoziomy" TargetType="ScrollBar">
+      <Grid Background="Transparent">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/></Grid.ColumnDefinitions>
+        <Border x:Name="Tlo" Grid.ColumnSpan="3" CornerRadius="6" Background="#2C2C2C" Opacity="0"/>
+        <RepeatButton x:Name="W" Style="{StaticResource PasekPrzycisk}" Content="&#xEDD9;" Command="ScrollBar.LineLeftCommand" Opacity="0"/>
+        <Track x:Name="PART_Track" Grid.Column="1">
+          <Track.DecreaseRepeatButton><RepeatButton Style="{StaticResource PasekStrona}" Command="ScrollBar.PageLeftCommand"/></Track.DecreaseRepeatButton>
+          <Track.IncreaseRepeatButton><RepeatButton Style="{StaticResource PasekStrona}" Command="ScrollBar.PageRightCommand"/></Track.IncreaseRepeatButton>
+          <Track.Thumb><Thumb x:Name="K" Style="{StaticResource PasekKciuk}" Height="2" VerticalAlignment="Center" MinWidth="24"/></Track.Thumb>
+        </Track>
+        <RepeatButton x:Name="N" Grid.Column="2" Style="{StaticResource PasekPrzycisk}" Content="&#xEDDA;" Command="ScrollBar.LineRightCommand" Opacity="0"/>
+      </Grid>
+      <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Tlo" Property="Opacity" Value="1"/><Setter TargetName="W" Property="Opacity" Value="1"/><Setter TargetName="N" Property="Opacity" Value="1"/><Setter TargetName="K" Property="Height" Value="6"/></Trigger></ControlTemplate.Triggers>
+    </ControlTemplate>
+    <Style TargetType="ScrollBar">
+      <Setter Property="Width" Value="12"/><Setter Property="MinWidth" Value="12"/><Setter Property="Background" Value="Transparent"/><Setter Property="Template" Value="{StaticResource PasekPionowy}"/>
+      <Style.Triggers><Trigger Property="Orientation" Value="Horizontal"><Setter Property="Width" Value="Auto"/><Setter Property="MinWidth" Value="0"/><Setter Property="Height" Value="12"/><Setter Property="MinHeight" Value="12"/><Setter Property="Template" Value="{StaticResource PasekPoziomy}"/></Trigger></Style.Triggers>
+    </Style>
+    <!-- lista wyboru (ComboBox Windows 11): pole #0F, rozwijana lista #2C2C2C z rogami 8 px, zaznaczenie z paskiem akcentu -->
     <Style x:Key="Lista" TargetType="ComboBox">
       <Setter Property="Foreground" Value="#FFFFFFFF"/><Setter Property="FontFamily" Value="$ft"/><Setter Property="FontSize" Value="13"/><Setter Property="Width" Value="220"/><Setter Property="Height" Value="32"/><Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBox">
         <Grid>
           <ToggleButton Focusable="False" ClickMode="Press" IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
             <ToggleButton.Template><ControlTemplate TargetType="ToggleButton">
-              <Border x:Name="B" CornerRadius="4" Background="#14FFFFFF" BorderBrush="#1AFFFFFF" BorderThickness="1"><TextBlock Text="&#xE70D;" FontFamily="$fi" FontSize="10" Foreground="#C0FFFFFF" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,12,0"/></Border>
-              <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="#1EFFFFFF"/></Trigger></ControlTemplate.Triggers>
+              <Border x:Name="B" CornerRadius="4" Background="#0FFFFFFF" BorderBrush="#17FFFFFF" BorderThickness="1"><TextBlock Text="&#xE70D;" FontFamily="$fi" FontSize="11" Foreground="#C5FFFFFF" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,12,0"/></Border>
+              <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="#15FFFFFF"/></Trigger><Trigger Property="IsChecked" Value="True"><Setter TargetName="B" Property="Background" Value="#08FFFFFF"/></Trigger></ControlTemplate.Triggers>
             </ControlTemplate></ToggleButton.Template>
           </ToggleButton>
-          <ContentPresenter IsHitTestVisible="False" Content="{TemplateBinding SelectionBoxItem}" Margin="11,0,30,0" VerticalAlignment="Center" HorizontalAlignment="Left"/>
+          <ContentPresenter IsHitTestVisible="False" Content="{TemplateBinding SelectionBoxItem}" Margin="12,0,32,0" VerticalAlignment="Center" HorizontalAlignment="Left"/>
           <Popup IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" AllowsTransparency="True" Focusable="False" PopupAnimation="Fade">
-            <Border Background="#FF2C2C2C" BorderBrush="#33FFFFFF" BorderThickness="1" CornerRadius="6" MinWidth="{TemplateBinding ActualWidth}" MaxHeight="340" Margin="0,2,0,0"><ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel IsItemsHost="True" Margin="4"/></ScrollViewer></Border>
+            <Border Background="#FF2C2C2C" BorderBrush="#24FFFFFF" BorderThickness="1" CornerRadius="8" MinWidth="{TemplateBinding ActualWidth}" MaxHeight="340" Margin="0,4,0,0" Padding="0,3"><ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel IsItemsHost="True"/></ScrollViewer></Border>
           </Popup>
         </Grid>
       </ControlTemplate></Setter.Value></Setter>
@@ -1324,25 +1422,27 @@ function New-UstawieniaUI {
     <Style TargetType="ComboBoxItem">
       <Setter Property="Foreground" Value="#FFFFFFFF"/><Setter Property="FontFamily" Value="$ft"/><Setter Property="FontSize" Value="13"/><Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBoxItem">
-        <Grid><Border x:Name="B" CornerRadius="4" Background="Transparent" Padding="12,6"><ContentPresenter/></Border><Border x:Name="P" Width="3" Height="16" CornerRadius="1.5" HorizontalAlignment="Left" Background="$akc" Visibility="Collapsed"/></Grid>
-        <ControlTemplate.Triggers><Trigger Property="IsHighlighted" Value="True"><Setter TargetName="B" Property="Background" Value="#1EFFFFFF"/></Trigger><Trigger Property="IsSelected" Value="True"><Setter TargetName="B" Property="Background" Value="#14FFFFFF"/><Setter TargetName="P" Property="Visibility" Value="Visible"/></Trigger></ControlTemplate.Triggers>
+        <Grid Margin="5,2"><Border x:Name="B" CornerRadius="4" Background="Transparent" Padding="11,6"><ContentPresenter/></Border><Border x:Name="P" Width="3" Height="16" CornerRadius="1.5" HorizontalAlignment="Left" Background="$akc" Visibility="Collapsed"/></Grid>
+        <ControlTemplate.Triggers><Trigger Property="IsSelected" Value="True"><Setter TargetName="B" Property="Background" Value="#0FFFFFFF"/><Setter TargetName="P" Property="Visibility" Value="Visible"/></Trigger><Trigger Property="IsHighlighted" Value="True"><Setter TargetName="B" Property="Background" Value="#15FFFFFF"/></Trigger></ControlTemplate.Triggers>
       </ControlTemplate></Setter.Value></Setter>
     </Style>
+    <!-- pole tekstowe (TextBox Windows 11): dolna krawędź #8B, po kliknięciu akcent 2 px i ciemniejsze tło -->
     <Style x:Key="SzukajPole" TargetType="TextBox">
-      <Setter Property="Foreground" Value="#FFFFFFFF"/><Setter Property="CaretBrush" Value="#FFFFFFFF"/><Setter Property="FontFamily" Value="$ft"/><Setter Property="FontSize" Value="13"/><Setter Property="Height" Value="34"/><Setter Property="Padding" Value="34,0,10,0"/><Setter Property="VerticalContentAlignment" Value="Center"/>
+      <Setter Property="Foreground" Value="#FFFFFFFF"/><Setter Property="CaretBrush" Value="#FFFFFFFF"/><Setter Property="SelectionBrush" Value="$akc"/><Setter Property="FontFamily" Value="$ft"/><Setter Property="FontSize" Value="13"/><Setter Property="Height" Value="34"/><Setter Property="Padding" Value="34,0,10,0"/><Setter Property="VerticalContentAlignment" Value="Center"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TextBox">
-        <Border x:Name="B" CornerRadius="4" Background="#14FFFFFF" BorderBrush="#1AFFFFFF" BorderThickness="1,1,1,1"><ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" VerticalAlignment="Center"/></Border>
-        <ControlTemplate.Triggers><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="B" Property="BorderBrush" Value="$akc"/><Setter TargetName="B" Property="Background" Value="#1C1C1C"/></Trigger></ControlTemplate.Triggers>
+        <Grid><Border x:Name="B" CornerRadius="4" Background="#0FFFFFFF" BorderBrush="#12FFFFFF" BorderThickness="1"><ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" VerticalAlignment="Center"/></Border>
+          <Border x:Name="D" Height="1" VerticalAlignment="Bottom" Margin="3,0" Background="#8BFFFFFF"/></Grid>
+        <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="#15FFFFFF"/></Trigger><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="B" Property="Background" Value="#B31E1E1E"/><Setter TargetName="D" Property="Background" Value="$akc"/><Setter TargetName="D" Property="Height" Value="2"/></Trigger></ControlTemplate.Triggers>
       </ControlTemplate></Setter.Value></Setter>
     </Style>
     <Style x:Key="NavItem" TargetType="ListBoxItem">
-      <Setter Property="Foreground" Value="#FFFFFFFF"/><Setter Property="FontFamily" Value="$ft"/><Setter Property="FontSize" Value="14"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Margin" Value="0,1"/>
+      <Setter Property="Foreground" Value="#FFFFFFFF"/><Setter Property="FontFamily" Value="$ft"/><Setter Property="FontSize" Value="14"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Margin" Value="0,1"/><Setter Property="Focusable" Value="False"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
-        <Grid><Border x:Name="Bg" CornerRadius="5" Background="Transparent" Padding="12,9"><ContentPresenter/></Border>
+        <Grid><Border x:Name="Bg" CornerRadius="4" Background="Transparent" Padding="12,8"><ContentPresenter/></Border>
           <Border x:Name="Pas" Width="3" Height="16" CornerRadius="1.5" HorizontalAlignment="Left" Background="$akc" Visibility="Collapsed"/></Grid>
         <ControlTemplate.Triggers>
-          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bg" Property="Background" Value="#14FFFFFF"/></Trigger>
-          <Trigger Property="IsSelected" Value="True"><Setter TargetName="Bg" Property="Background" Value="#1FFFFFFF"/><Setter TargetName="Pas" Property="Visibility" Value="Visible"/></Trigger>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bg" Property="Background" Value="#0FFFFFFF"/></Trigger>
+          <Trigger Property="IsSelected" Value="True"><Setter TargetName="Bg" Property="Background" Value="#12FFFFFF"/><Setter TargetName="Pas" Property="Visibility" Value="Visible"/></Trigger>
         </ControlTemplate.Triggers>
       </ControlTemplate></Setter.Value></Setter>
     </Style>
@@ -1350,16 +1450,22 @@ function New-UstawieniaUI {
   <Grid>
     <Grid.ColumnDefinitions><ColumnDefinition Width="270"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="640"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-    <StackPanel Grid.ColumnSpan="2" Orientation="Horizontal" Margin="22,16,22,12">
-      <Image x:Name="LogoU" Width="30" Height="30" Margin="0,0,12,0"/>
-      <StackPanel VerticalAlignment="Center"><TextBlock Text="Ustawienia" FontFamily="$fd" FontSize="15" FontWeight="SemiBold" Foreground="#FFFFFFFF"/>
-        <TextBlock x:Name="Podtytul" Text="COD Godmode" FontFamily="$ft" FontSize="12" Foreground="#A8FFFFFF"/></StackPanel>
-    </StackPanel>
+    <Grid x:Name="Naglowek" Grid.ColumnSpan="2" Background="Transparent" Margin="18,12,10,10">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+      <Image x:Name="LogoU" Width="16" Height="16" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality"/>
+      <TextBlock x:Name="Podtytul" Grid.Column="1" Text="COD Godmode · Ustawienia" Margin="10,0,8,0" FontFamily="$ft" FontSize="12" Foreground="#C5FFFFFF" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+      <Button x:Name="ZamknijX" Grid.Column="2" Width="36" Height="30" Cursor="Hand" Focusable="False" VerticalAlignment="Center" ToolTip="$tZamknij">
+        <Button.Template><ControlTemplate TargetType="Button"><Border x:Name="B" CornerRadius="4" Background="#00FFFFFF">
+          <TextBlock Text="&#xE8BB;" FontFamily="$fi" FontSize="10" Foreground="#C5FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+          <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="#0FFFFFFF"/></Trigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="B" Property="Background" Value="#08FFFFFF"/></Trigger></ControlTemplate.Triggers>
+        </ControlTemplate></Button.Template>
+      </Button>
+    </Grid>
     <DockPanel Grid.Row="1" Margin="14,0,8,0">
       <Grid DockPanel.Dock="Top" Margin="0,2,6,12">
         <TextBox x:Name="Szukaj" Style="{StaticResource SzukajPole}"/>
-        <TextBlock FontFamily="$fi" Text="&#xE721;" FontSize="14" Foreground="#C0FFFFFF" VerticalAlignment="Center" Margin="12,0,0,0" IsHitTestVisible="False"/>
-        <TextBlock x:Name="SzukajPodp" Text="Znajdź ustawienie" FontFamily="$ft" FontSize="13" Foreground="#80FFFFFF" VerticalAlignment="Center" Margin="35,0,0,0" IsHitTestVisible="False"/>
+        <TextBlock FontFamily="$fi" Text="&#xE721;" FontSize="14" Foreground="#C5FFFFFF" VerticalAlignment="Center" Margin="12,0,0,0" IsHitTestVisible="False"/>
+        <TextBlock x:Name="SzukajPodp" Text="Znajdź ustawienie" FontFamily="$ft" FontSize="13" Foreground="#87FFFFFF" VerticalAlignment="Center" Margin="35,0,0,0" IsHitTestVisible="False"/>
       </Grid>
       <ListBox x:Name="Nav" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
         <ListBoxItem Style="{StaticResource NavItem}" Tag="Ogolne" IsSelected="True"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="$fi" Text="&#xE713;" Margin="0,2,14,0"/><TextBlock Text="Ogólne"/></StackPanel></ListBoxItem>
@@ -1419,6 +1525,23 @@ function New-UstawieniaUI {
         </StackPanel>
         <StackPanel x:Name="Str_Gra" Visibility="Collapsed">
           <TextBlock Text="Tryb gry" Style="{StaticResource Tytul}"/>
+          <TextBlock Text="Optymalizacja gry przy starcie" Style="{StaticResource Grupa}"/>
+          <Border Style="{StaticResource Wiersz}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+            <TextBlock Style="{StaticResource Ik}" Text="&#xE7FC;"/>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Style="{StaticResource WTytul}" Text="Tryb gry przygotowuje komputer i grę przy każdym starcie – po grze wszystko wraca"/><TextBlock Style="{StaticResource WOpis}" Text="Zawsze: ustawienia gry z wzorca, limit klatek, dźwięk, zamknięte programy w tle (OneDrive, iCloud, Łącze z telefonem) i strażnik przeszkód w tle. Do tego przełączniki poniżej i funkcje na stronie System."/>
+              <TextBlock x:Name="OptStan" Style="{StaticResource WOpis}" Margin="0,6,0,0" Foreground="$akc"/></StackPanel></Grid></Border>
+          <Border Style="{StaticResource Wiersz}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <TextBlock Style="{StaticResource Ik}" Text="&#xE7F8;"/>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Style="{StaticResource WTytul}" Text="Tryb własny Legion na czas gry"/><TextBlock x:Name="OptLegionOpis" Style="{StaticResource WOpis}" Text="Legion Toolkit przełącza laptop w Tryb własny (pełna moc procesora i karty graficznej) przy starcie trybu gry; po grze wraca poprzedni tryb."/></StackPanel>
+            <CheckBox x:Name="OptLegion" Grid.Column="2" Margin="16,0,0,0"/></Grid></Border>
+          <Border Style="{StaticResource Wiersz}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <TextBlock Style="{StaticResource Ik}" Text="&#xE945;"/>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Style="{StaticResource WTytul}" Text="Zasilanie Windows: Najlepsza wydajność na czas gry"/><TextBlock Style="{StaticResource WOpis}" Text="Tryb zasilania z Ustawień Windows (System → Zasilanie) przełączany przy starcie trybu gry, po grze wraca poprzedni. Bez uprawnień administratora."/></StackPanel>
+            <CheckBox x:Name="OptZasilanie" Grid.Column="2" Margin="16,0,0,0"/></Grid></Border>
+          <Border Style="{StaticResource Wiersz}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <TextBlock Style="{StaticResource Ik}" Text="&#xE770;"/>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Style="{StaticResource WTytul}" Text="Więcej optymalizacji Windows"/><TextBlock Style="{StaticResource WOpis}" Text="Wstrzymanie Windows Update i indeksowania, Wi-Fi wyłączone przy kablu, karta sieciowa bez oszczędzania energii, wyższy priorytet gry, wykluczenia Defendera."/></StackPanel>
+            <Button x:Name="OptSystem" Grid.Column="2" Style="{StaticResource Btn}" Content="Otwórz stronę System" Margin="16,0,0,0"/></Grid></Border>
           <TextBlock Text="Na czas gry" Style="{StaticResource Grupa}"/>
           <Border Style="{StaticResource Wiersz}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
             <TextBlock Style="{StaticResource Ik}" Text="&#xE9CA;"/>
@@ -1608,8 +1731,8 @@ function New-UstawieniaUI {
         </StackPanel>
       </Grid>
     </ScrollViewer>
-    <Border Grid.Row="2" Grid.ColumnSpan="2" BorderBrush="#12FFFFFF" BorderThickness="0,1,0,0" Margin="0,10,0,0" Padding="22,12,22,14"><Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-      <TextBlock x:Name="Info" FontFamily="$ft" FontSize="12.5" Foreground="#9AFFFFFF" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,16,0"/>
+    <Border Grid.Row="2" Grid.ColumnSpan="2" BorderBrush="#15FFFFFF" BorderThickness="0,1,0,0" Margin="0,10,0,0" Padding="22,12,22,14"><Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+      <TextBlock x:Name="Info" FontFamily="$ft" FontSize="12.5" Foreground="#C5FFFFFF" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,16,0"/>
       <StackPanel Grid.Column="1" Orientation="Horizontal">
         <Button x:Name="Anuluj" Style="{StaticResource Btn}" Content="Zamknij" Margin="0,0,8,0"/>
         <Button x:Name="Zapisz" Style="{StaticResource BtnAkcent}" Content="Zapisz" MinWidth="110"/>
@@ -1716,7 +1839,7 @@ function Initialize-UstawieniaV5($ui) {
     $u = Get-UstawieniaTrybu
     try { $lg = Get-PanelIkona 64; if ($lg) { $ui.FindName('LogoU').Source = $lg; $ui.FindName('LogoInfo').Source = $lg } } catch {}
     $wer = ''; try { $wer = Get-WersjaZainstalowana } catch {}   # v15
-    $ui.FindName('Podtytul').Text = 'COD Godmode' + $(if ($wer) { " $wer" } else { '' }) + ' · zmiany trybu gry działają od następnej sesji'
+    $ui.FindName('Podtytul').Text = 'COD Godmode' + $(if ($wer) { " $wer" } else { '' }) + ' · ' + (Tr 'Ustawienia')   # v23: nagłówek jak w panelu przy zegarze
     $ui.FindName('Wersja').Text = $(if ($wer) { "wersja $wer" } else { 'wersja nieznana' }) + ' · ' + (Get-NazwaKomputera) + ' · Call of Duty'
     $ui.FindName('InfoTekst').Text = "Folder: $(Split-Path $PSScriptRoot -Parent)`nDane: historia sesji, meczów, benchmarków i wersji w 03_Skrypty_i_narzedzia; raport w 07_Call_of_Duty_MW4.`nAutor: Marcin · skrypty: claude-opus-5-5"
     $zad = Test-StartZadanie
@@ -1727,6 +1850,10 @@ function Initialize-UstawieniaV5($ui) {
     foreach ($k in 'gpu', 'cpu', 'siec', 'system') { $cb = $ui.FindName('Pod_' + $k); if ($cb) { $cb.IsChecked = ($u.podgladSekcje[$k] -ne $false) } }   # v7: Dodatki
     if ($tl -eq 'przejrzysty') { $ui.FindName('TloPrzejrzyste').IsChecked = $true } elseif ($tl -eq 'akryl') { $ui.FindName('TloAkryl').IsChecked = $true } else { $ui.FindName('TloDelikatne').IsChecked = $true }
     $ui.FindName('RaportAuto').IsChecked = [bool]$u.raportAuto
+    $ui.FindName('OptLegion').IsChecked = [bool]$u.optLegion; $ui.FindName('OptZasilanie').IsChecked = [bool]$u.optZasilanie   # v23: optymalizacja gry
+    if (-not (Test-LegionToolkit)) { $ui.FindName('OptLegion').IsEnabled = $false; $ui.FindName('OptLegionOpis').Text = 'Wymaga Lenovo Legion Toolkit (laptopy Lenovo Legion) – na tym komputerze go nie ma.' }
+    try { $ui.FindName('OptStan').Text = Get-OptStanTekst } catch {}
+    $ui.FindName('OptSystem').add_Click({ try { foreach ($it in $script:uiUst.FindName('Nav').Items) { if ([string]$it.Tag -eq 'System') { $it.IsSelected = $true } } } catch {} })
     foreach ($k in @($u.powiadomienia.Keys)) { $cb = $ui.FindName('Pow_' + $k); if ($cb) { $cb.IsChecked = [bool]$u.powiadomienia[$k] } }
     $ui.FindName('CiszaNocna').IsChecked = [bool]$u.ciszaNocna
     $ui.FindName('Diagnostyka').IsChecked = [bool]$u.diagnostyka
@@ -1762,16 +1889,7 @@ function Initialize-UstawieniaV5($ui) {
     try { $ui.FindName('SysStraznik').Text = (Tr (Get-StraznikTekst)) } catch {}
     Update-UstSystem $ui
     $ui.FindName('SysLog').add_Click({ $p = Join-Path $script:PomocnikKatalog 'pomocnik.log'; if (Test-Path $p) { Start-Process notepad.exe -ArgumentList ('"' + $p + '"') } })
-    $ui.FindName('SysInstaluj').add_Click({
-        $src = Join-Path $PSScriptRoot 'Pomocnik_COD.ps1'
-        if (-not (Test-Path $src)) { $script:sysInfo = 'brak pliku Pomocnik_COD.ps1 – zainstaluj COD Godmode ponownie'; Update-UstSystem $script:uiUst; return }
-        try {
-            $kto = [Security.Principal.WindowsIdentity]::GetCurrent().Name
-            Start-Process powershell.exe -Verb RunAs -WindowStyle Hidden -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $src + '"'), '-Instaluj', '-Uzytkownik', ('"' + $kto + '"'), '-Wymiana', ('"' + $script:PomocnikWymiana + '"'))
-            $script:sysInfo = 'czekam na zgodę administratora…'; LogZ 'Pomocnik: instalacja – okno zgody administratora'
-        } catch { $script:sysInfo = 'zgoda administratora nie została udzielona'; LogZ ('Pomocnik: instalacja anulowana – ' + $_.Exception.Message) }
-        Update-UstSystem $script:uiUst
-    })
+    $ui.FindName('SysInstaluj').add_Click({ if (Start-PomocnikInstalacja) { $script:pomKonfigPoInst = $true }; Update-UstSystem $script:uiUst })   # v23: wspólne z Zapisz
     $ui.FindName('SysUsun').Tag = @{ t = [string]$ui.FindName('SysUsun').Content; czas = $null }
     $ui.FindName('SysUsun').add_Click({ param($s, $e)
         $d = $s.Tag
@@ -1840,6 +1958,8 @@ function Save-UstawieniaZOkna($ui) {
         if ($ui.FindName('TloPrzejrzyste').IsChecked) { $u.panelTlo = 'przejrzysty' } elseif ($ui.FindName('TloAkryl').IsChecked) { $u.panelTlo = 'akryl' } else { $u.panelTlo = 'szklo' }   # v7: przezroczystość w %, nie „mocniej / delikatnie”
         $psk = [ordered]@{}; foreach ($k in 'gpu', 'cpu', 'siec', 'system') { $cb = $ui.FindName('Pod_' + $k); $psk[$k] = [bool]($cb -and $cb.IsChecked) }; $u.podgladSekcje = $psk
         $u.raportAuto = [bool]$ui.FindName('RaportAuto').IsChecked
+        $oL = [bool]$ui.FindName('OptLegion').IsChecked; $oZ = [bool]$ui.FindName('OptZasilanie').IsChecked   # v23: optymalizacja gry
+        if ($oL -ne [bool]$u.optLegion -or $oZ -ne [bool]$u.optZasilanie) { $u.optLegion = $oL; $u.optZasilanie = $oZ; $zm += 'optymalizacja gry' }
         foreach ($k in @($u.powiadomienia.Keys)) { $cb = $ui.FindName('Pow_' + $k); if ($cb) { $u.powiadomienia[$k] = [bool]$cb.IsChecked } }
         $u.ciszaNocna = [bool]$ui.FindName('CiszaNocna').IsChecked; $u.diagnostyka = [bool]$ui.FindName('Diagnostyka').IsChecked
         $u.aktualizacjeAuto = [bool]$ui.FindName('AktAuto').IsChecked; $script:aktAuto = [bool]$u.aktualizacjeAuto   # v9
@@ -1847,9 +1967,15 @@ function Save-UstawieniaZOkna($ui) {
         $plN = $(if ($ui.FindName('PlatSteam').IsChecked) { 'steam' } elseif ($ui.FindName('PlatBnet').IsChecked) { 'battlenet' } elseif ($ui.FindName('PlatXbox').IsChecked) { 'xbox' } else { 'auto' })   # v12
         if ($plN -ne [string]$u.platforma) { $u.platforma = $plN; $script:platZm = $true }
         $sysPrzed = @{ siec = [bool]$u.sysSiec; priorytet = [bool]$u.sysPriorytet; defender = [bool]$u.sysDefender }   # v21: strona System
-        foreach ($n in 'SysSesja', 'SysWifi', 'SysSiec', 'SysPriorytet', 'SysDefender') { $cb = $ui.FindName($n); if ($cb -and $cb.IsEnabled) { $u[$n.Substring(0, 1).ToLower() + $n.Substring(1)] = [bool]$cb.IsChecked } }
+        foreach ($n in 'SysSesja', 'SysWifi', 'SysSiec', 'SysPriorytet', 'SysDefender') { $cb = $ui.FindName($n); if ($cb) { $u[$n.Substring(0, 1).ToLower() + $n.Substring(1)] = [bool]$cb.IsChecked } }   # v23: zawsze do zaznaczenia
         $sysPo = @{ siec = [bool]$u.sysSiec; priorytet = [bool]$u.sysPriorytet; defender = [bool]$u.sysDefender }
-        if (($sysPo.siec -ne $sysPrzed.siec) -or ($sysPo.priorytet -ne $sysPrzed.priorytet) -or ($sysPo.defender -ne $sysPrzed.defender)) { if (Invoke-Pomocnik 'konfiguruj' $sysPo) { $zm += 'funkcje systemowe'; LogZ ('Pomocnik: konfiguracja – karta sieciowa ' + $sysPo.siec + ', priorytet gry ' + $sysPo.priorytet + ', Defender ' + $sysPo.defender) } }
+        $sysWl = [bool]($u.sysSesja -or $u.sysWifi -or $u.sysSiec -or $u.sysPriorytet -or $u.sysDefender)
+        if (-not (Get-PomocnikStan)) {   # v23: pomocnik niewłączony – po Zapisz jedna zgoda administratora, potem ustawienia na stałe same
+            if ($sysWl -and -not $script:pomKonfigPoInst) {
+                if (Start-PomocnikInstalacja) { $script:pomKonfigPoInst = $true; $zm += 'pomocnik systemowy (zgoda administratora)' }
+                else { $script:uiBlad = 'Funkcje systemowe zapisane, ale bez zgody administratora nie zadziałają – System → Włącz pomocnika.' }
+            }
+        } elseif (($sysPo.siec -ne $sysPrzed.siec) -or ($sysPo.priorytet -ne $sysPrzed.priorytet) -or ($sysPo.defender -ne $sysPrzed.defender)) { if (Invoke-Pomocnik 'konfiguruj' $sysPo) { $zm += 'funkcje systemowe'; LogZ ('Pomocnik: konfiguracja – karta sieciowa ' + $sysPo.siec + ', priorytet gry ' + $sysPo.priorytet + ', Defender ' + $sysPo.defender) } }
         foreach ($k in 'PanelKoniecSek', 'ProgPing', 'ProgTemp', 'CiszaOd', 'CiszaDo', 'KopieIle', 'PanelPrzezr') { if ($script:uiKroki[$k]) { $u[$k.Substring(0, 1).ToLower() + $k.Substring(1)] = [int]$script:uiKroki[$k].v } }
         if (($u | ConvertTo-Json -Depth 4 -Compress) -ne $przed) {
             if (Test-Path $ustawieniaPath) { Copy-KopiaUstawien $ustawieniaPath }
@@ -2035,14 +2161,15 @@ function Update-UstSystem($ui) {
     try {
         $ps = Get-PomocnikStan; $wzr = Get-PomocnikWersjaZrodla
         if ($ps -and $script:sysInfo -like 'czekam*') { $script:sysInfo = $null; LogZ ('Pomocnik: włączony (wersja ' + $ps.wersja + ')') }
-        $tx = $(if (-not $ps) { 'Pomocnik nie jest włączony – funkcje poniżej wymagają jednej zgody administratora' }
+        Test-PomocnikPoInstalacji   # v23
+        $tx = $(if (-not $ps) { 'Pomocnik nie jest włączony – zaznacz funkcje poniżej i kliknij Zapisz (Windows poprosi raz o zgodę administratora)' }
                 elseif ([int]$ps.wersja -lt $wzr) { 'Pomocnik włączony – jest nowsza wersja: kliknij Zaktualizuj pomocnika' }
                 else { 'Pomocnik włączony · bez okien zgody przy grze' + $(if ($ps.sesja -and $ps.sesja.aktywna) { ' · teraz aktywne zmiany na czas gry' } else { '' }) })
         $ui.FindName('SysStan').Text = (Tr $tx) + $(if ($script:sysInfo) { ' · ' + (Tr $script:sysInfo) } else { '' })
         $b = $ui.FindName('SysInstaluj'); $b.Content = (Tr $(if (-not $ps) { 'Włącz pomocnika (zgoda administratora)' } else { 'Zaktualizuj pomocnika (zgoda administratora)' }))
         $b.Visibility = $(if (-not $ps -or [int]$ps.wersja -lt $wzr) { 'Visible' } else { 'Collapsed' })
         $ui.FindName('SysUsun').Visibility = $(if ($ps) { 'Visible' } else { 'Collapsed' }); $ui.FindName('SysLog').Visibility = $(if ($ps) { 'Visible' } else { 'Collapsed' })
-        foreach ($n in 'SysSesja', 'SysWifi', 'SysSiec', 'SysPriorytet', 'SysDefender') { $ui.FindName($n).IsEnabled = [bool]$ps }
+        foreach ($n in 'SysSesja', 'SysWifi', 'SysSiec', 'SysPriorytet', 'SysDefender') { $ui.FindName($n).IsEnabled = $true }   # v23: zawsze do zaznaczenia (wcześniej wyszarzone bez pomocnika)
     } catch {}
 }
 function Get-StraznikTekst {   # ostatnia sesja – przeszkody w tle
@@ -2053,6 +2180,40 @@ function Get-StraznikTekst {   # ostatnia sesja – przeszkody w tle
         if (-not [string]$h.tlo_skoki) { return ('Ostatnia sesja (' + $d + ' ' + $h.start + '): bez skoków w tle.') }
         return ('Ostatnia sesja (' + $d + ' ' + $h.start + '): ' + [string]$h.tlo_skoki)
     } catch { return '' }
+}
+function Start-PomocnikInstalacja {   # v23: włączenie / aktualizacja pomocnika – jedno okno zgody administratora (przycisk albo Zapisz)
+    $src = Join-Path $PSScriptRoot 'Pomocnik_COD.ps1'
+    if (-not (Test-Path $src)) { $script:sysInfo = 'brak pliku Pomocnik_COD.ps1 – zainstaluj COD Godmode ponownie'; return $false }
+    try {
+        $kto = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+        Start-Process powershell.exe -Verb RunAs -WindowStyle Hidden -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $src + '"'), '-Instaluj', '-Uzytkownik', ('"' + $kto + '"'), '-Wymiana', ('"' + $script:PomocnikWymiana + '"'))
+        $script:sysInfo = 'czekam na zgodę administratora…'; $script:pomInstStart = Get-Date; LogZ 'Pomocnik: instalacja – okno zgody administratora'
+        return $true
+    } catch { $script:sysInfo = 'zgoda administratora nie została udzielona'; LogZ ('Pomocnik: instalacja anulowana – ' + $_.Exception.Message); return $false }
+}
+function Test-PomocnikPoInstalacji {   # v23: zaraz po włączeniu pomocnika – ustawienia „na stałe” zaznaczone w Ustawieniach (bez drugiego Zapisz)
+    if (-not $script:pomKonfigPoInst) { return }
+    if (-not (Get-PomocnikStan)) { if ($script:pomInstStart -and ((Get-Date) - $script:pomInstStart).TotalMinutes -gt 10) { $script:pomKonfigPoInst = $false }; return }
+    $script:pomKonfigPoInst = $false
+    try {
+        $u = Get-UstawieniaTrybu; $o = @{ siec = [bool]$u.sysSiec; priorytet = [bool]$u.sysPriorytet; defender = [bool]$u.sysDefender }
+        if ($o.siec -or $o.priorytet -or $o.defender) { if (Invoke-Pomocnik 'konfiguruj' $o) { LogZ ('Pomocnik: po włączeniu – karta sieciowa ' + $o.siec + ', priorytet gry ' + $o.priorytet + ', Defender ' + $o.defender) } }
+    } catch { LogZ ('Pomocnik: konfiguracja po włączeniu – ' + $_.Exception.Message) }
+}
+$script:pomKonfigPoInst = $false; $script:pomInstStart = $null
+function Get-OptStanTekst {   # v23: co tryb gry przełączy przy starcie (Ustawienia → Tryb gry) – tryb Legion z ostatniego sprawdzenia gotowości
+    $u = Get-UstawieniaTrybu; $c = New-Object System.Collections.Generic.List[string]
+    $nz = @{ godmode = 'Tryb własny'; performance = 'Wydajność'; balance = 'Zrównoważony'; quiet = 'Cichy'; extreme = 'Ekstremalny' }
+    if ($u.optLegion -and (Test-LegionToolkit)) {
+        $lt = $(if ($script:got) { [string]$script:got.legionTryb } else { '' })
+        $c.Add($(if ($lt -eq 'godmode') { 'Legion: ' + (Tr 'Tryb własny') + ' ✓' } elseif ($lt) { 'Legion: ' + (Tr $(if ($nz[$lt]) { $nz[$lt] } else { $lt })) + ' → ' + (Tr 'Tryb własny') + ' ' + (Tr 'w grze') } else { 'Legion: ' + (Tr 'Tryb własny') + ' ' + (Tr 'w grze') }))
+    }
+    if ($u.optZasilanie) {
+        $g = $null; try { $g = Get-TrybZasilaniaWindows } catch {}
+        $c.Add($(if ($g -eq $script:ZasilanieNajlepsza) { (Tr 'zasilanie') + ': ' + (Tr 'Najlepsza wydajność') + ' ✓' } elseif ($g) { (Tr 'zasilanie') + ': ' + (Tr (Get-NazwaZasilania $g)) + ' → ' + (Tr 'Najlepsza wydajność') + ' ' + (Tr 'w grze') } else { (Tr 'zasilanie') + ': ' + (Tr 'Najlepsza wydajność') + ' ' + (Tr 'w grze') }))
+    }
+    if (-not $c.Count) { return (Tr 'Teraz: bez przełączania trybów zasilania') }
+    return ((Tr 'Teraz') + ': ' + ($c -join ' · '))
 }
 function Receive-PomocnikWyniki {
     foreach ($w in @(Get-PomocnikWyniki)) {
@@ -2080,18 +2241,26 @@ function Show-Ustawienia {
         if ($script:ustStrona) { try { foreach ($it in $ui.FindName('Nav').Items) { if ([string]$it.Tag -eq $script:ustStrona) { $it.IsSelected = $true } } } catch {}; $script:ustStrona = $null }   # v9: z powiadomienia → O programie
         $script:akcjaPoUst = $null
         $win = New-Object System.Windows.Window
-        $win.Title = (Tr 'Ustawienia') + ' · COD Godmode'; $win.Content = $ui; $win.SizeToContent = 'WidthAndHeight'; $win.ResizeMode = 'NoResize'
+        $win.Title = (Tr 'Ustawienia') + ' · COD Godmode'; $win.Content = $ui; $win.SizeToContent = 'WidthAndHeight'; $win.ResizeMode = 'CanMinimize'
         $win.WindowStartupLocation = 'CenterScreen'; $win.Background = (New-Object System.Windows.Media.BrushConverter).ConvertFrom('#202020')
+        # v23 (1.23.0): okno jak panel trybu gry przy zegarze – bez paska tytułu Windows, szkło z tonem paneli, rogi i cień Windows 11, nagłówek z ikoną i X
+        $win.WindowStyle = 'None'; $win.AllowsTransparency = $false
+        $ui.FindName('Naglowek').add_MouseLeftButtonDown({ param($s, $e) try { if ($e.ClickCount -eq 1) { $win.DragMove() } } catch {} })
+        $ui.FindName('ZamknijX').add_Click({ $win.Close() })
+        $win.add_KeyDown({ param($s, $e) if ($e.Key -eq 'Escape') { $sz = $ui.FindName('Szukaj'); if ($sz.Text) { $sz.Text = '' } else { $win.Close() }; $e.Handled = $true } })
         $wi = $null; try { $wi = Get-PanelIkona 64 } catch {}   # v3: złoty pocisk
         if ($wi) { $win.Icon = $wi } elseif (Test-Path $ikonaApp) { try { $win.Icon = [System.Windows.Media.Imaging.BitmapFrame]::Create((New-Object Uri $ikonaApp)) } catch {} }
         $win.add_SourceInitialized({
             $hw = (New-Object System.Windows.Interop.WindowInteropHelper($win)).Handle
             try { [ZasobnikNat]::CiemnyPasek($hw) } catch {}
-            try {   # v7: okno Ustawień jak panele – mrożona szyba (rozmyta tapeta, ciemniejszy ton dla czytelności tekstu)
-                if ($script:PanelTlo.tryb -ne 'akryl' -and (Initialize-PanelDwm)) {
-                    $c = [System.Windows.Media.ColorConverter]::ConvertFromString('#141416'); $a = [Math]::Min(230, [int]$script:PanelTlo.alfa + 120)
+            try {   # v23: to samo szkło co panele przy zegarze (ton i przezroczystość z Ustawienia → Ogólne), trochę ciemniejsze dla czytelności opisów
+                if (Initialize-PanelDwm) {
+                    $ok = $false
                     ([System.Windows.Interop.HwndSource]::FromHwnd($hw)).CompositionTarget.BackgroundColor = [System.Windows.Media.Colors]::Transparent
-                    if ([PanelDwm]::Szklo($hw, [BitConverter]::ToInt32([byte[]]@($c.R, $c.G, $c.B, [byte]$a), 0)) -ne 0) { $win.Background = [System.Windows.Media.Brushes]::Transparent; $ui.Background = [System.Windows.Media.Brushes]::Transparent }
+                    if ($script:PanelTlo.tryb -eq 'akryl') { $ok = ([PanelDwm]::Ustaw($hw) -eq 0) }
+                    else { $c = [System.Windows.Media.ColorConverter]::ConvertFromString([string]$script:PanelTlo.kolor); $a = [Math]::Min(210, [int]$script:PanelTlo.alfa + 70); $ok = ([PanelDwm]::Szklo($hw, [BitConverter]::ToInt32([byte[]]@($c.R, $c.G, $c.B, [byte]$a), 0)) -ne 0) }
+                    if ($ok) { $win.Background = [System.Windows.Media.Brushes]::Transparent; $ui.Background = [System.Windows.Media.Brushes]::Transparent }
+                    else { ([System.Windows.Interop.HwndSource]::FromHwnd($hw)).CompositionTarget.BackgroundColor = [System.Windows.Media.Color]::FromRgb(32, 32, 32) }
                 }
             } catch {}
         })
@@ -2325,11 +2494,17 @@ if ($TestPanel) {
     } catch { $wyn += 'benchmark: ' + $_.Exception.Message }
     try {   # v5: każda strona Ustawień do osobnego PNG
         $ui = New-UstawieniaUI
+        # v23: podgląd PNG jak okno na pulpicie – tapeta (turkus → czerwień) pod szkłem w tonie paneli
+        $tl = New-Object System.Windows.Controls.Grid; $gr = New-Object System.Windows.Media.LinearGradientBrush; $gr.StartPoint = '0,0'; $gr.EndPoint = '1,1'
+        foreach ($gs in @(@('#0E3A44', 0), @('#2A0C14', 0.55), @('#6E0E1A', 1))) { $gr.GradientStops.Add((New-Object System.Windows.Media.GradientStop([System.Windows.Media.ColorConverter]::ConvertFromString($gs[0]), $gs[1]))) }
+        $tl.Background = $gr; $ui.Margin = '24'
+        try { $ui.Background = ConvertTo-PanelBrush ([string]$script:PanelTlo.kolor) ([Math]::Min(210, [int]$script:PanelTlo.alfa + 70) + 40) } catch {}   # +40 ≈ rozmycie tapety
+        [void]$tl.Children.Add($ui)
         foreach ($str in 'Ogolne', 'Gra', 'Wzorzec', 'System', 'Pow', 'Prog', 'Dzwiek', 'Diag', 'Dodatki', 'Info') {
             foreach ($n in 'Ogolne', 'Gra', 'Wzorzec', 'System', 'Pow', 'Prog', 'Dzwiek', 'Diag', 'Dodatki', 'Info') { $ui.FindName('Str_' + $n).Visibility = $(if ($n -eq $str) { 'Visible' } else { 'Collapsed' }) }
             foreach ($it in $ui.FindName('Nav').Items) { $it.IsSelected = ([string]$it.Tag -eq $str) }
-            $ui.Measure([System.Windows.Size]::new([double]::PositiveInfinity, [double]::PositiveInfinity)); $ui.Arrange([System.Windows.Rect]::new($ui.DesiredSize)); $ui.UpdateLayout()
-            $rtb = New-Object System.Windows.Media.Imaging.RenderTargetBitmap([int]($ui.ActualWidth * 2), [int]($ui.ActualHeight * 2), 192, 192, [System.Windows.Media.PixelFormats]::Pbgra32); $rtb.Render($ui)
+            $tl.Measure([System.Windows.Size]::new([double]::PositiveInfinity, [double]::PositiveInfinity)); $tl.Arrange([System.Windows.Rect]::new($tl.DesiredSize)); $tl.UpdateLayout()
+            $rtb = New-Object System.Windows.Media.Imaging.RenderTargetBitmap([int]($tl.ActualWidth * 2), [int]($tl.ActualHeight * 2), 192, 192, [System.Windows.Media.PixelFormats]::Pbgra32); $rtb.Render($tl)
             $enc = New-Object System.Windows.Media.Imaging.PngBitmapEncoder; $enc.Frames.Add([System.Windows.Media.Imaging.BitmapFrame]::Create($rtb))
             $fs = [IO.File]::Create((Join-Path $TestOut ('ustawienia_' + $str + '.png'))); $enc.Save($fs); $fs.Close()
         }
@@ -2374,8 +2549,9 @@ function Invoke-TickGlowny {
     if (($teraz - $script:tPow).TotalSeconds -ge 2) {
         $script:tPow = $teraz; Show-PowiadomieniaZKolejki; Test-RaportGotowy
         if ($script:toasty.Count) { Receive-KlikniecieToast }   # v3
+        try { Receive-AkcjaKlik } catch {}   # v23: kliknięcie w powiadomienie (skrót .lnk)
         if ($script:naprawSpr -or $script:naprawProc) { try { Receive-Naprawa } catch {} }   # v6: naprawa skończona po zamknięciu panelu
-        if ($script:statOk) { try { Receive-PomocnikWyniki } catch {} }   # v21: odpowiedzi pomocnika systemowego
+        if ($script:statOk) { try { Receive-PomocnikWyniki } catch {}; try { Test-PomocnikPoInstalacji } catch {} }   # v21: odpowiedzi pomocnika systemowego; v23: konfiguracja po włączeniu
         if ($script:statOk -and -not $script:pomSpr -and ($teraz - $script:startZ).TotalSeconds -ge 60 -and -not $script:sesja -and -not $script:graDziala) {   # v21: przerwana sesja zostawiła zmiany na czas gry
             $script:pomSpr = $true
             try { $psS = Get-PomocnikStan; if ($psS -and $psS.sesja -and $psS.sesja.aktywna -and -not (Test-Path (Join-Path $PSScriptRoot 'Graj_COD.stan.json'))) { LogZ 'Pomocnik: zmiany na czas gry zostały po przerwanej sesji – przywracam'; [void](Stop-PomocnikSesja) } } catch {}

@@ -60,6 +60,7 @@ DOK = {
 'Windows Update instaluje aktualizacje w tle': 'Windows Update is installing updates in the background', 'Windows czeka na restart po aktualizacji': 'Windows is waiting for a restart after an update',
 'Xbox Game Bar nagrywa w tle: Ustawienia → Granie → Przechwytywanie → Nagrywaj, co się stało': 'Xbox Game Bar is recording in the background: Settings → Gaming → Captures → Record what happened',
 'brak wzorca ustawień gry – menu Start → „Zapisz moje ustawienia gry jako wzorzec”': 'no game settings template – Start menu → "Save my game settings as template"',
+'brak wzorca ustawień gry – Ustawienia → Ustawienia gry → „Zapisz obecne ustawienia gry jako wzorzec”': 'no game settings template – Settings → Game settings → "Save current game settings as template"',
 'gra czeka na aktualizację w Steam': 'the game is waiting for an update in Steam', 'gra pójdzie przez Wi-Fi – podłącz kabel sieciowy, Wi-Fi daje skoki pingu': 'the game will use Wi-Fi – plug in a network cable, Wi-Fi causes ping spikes',
 'harmonogram GPU (HAGS) wyłączony – Frame Generation go wymaga: Ustawienia → System → Ekran → Grafika': 'GPU scheduling (HAGS) is off – Frame Generation needs it: Settings → System → Display → Graphics',
 'integralność pamięci (izolacja rdzenia) włączona – kosztuje kilka % FPS; to wybór: bezpieczeństwo czy wydajność': 'memory integrity (core isolation) is on – costs a few % FPS; your choice: security or performance',
@@ -482,3 +483,25 @@ FR = [
  ('luźna', 'casual'), ('krótka', 'short'), ('w meczach', 'in matches'), ('na każde', 'per'), ('vs poprzedni', 'vs previous'), ('poprzedni', 'previous'),
  ('sterownik', 'driver'), ('h gry', 'h played'), ('min gry', 'min played'), ('bateria', 'battery'), ('zasilacz', 'charger'),
 ]
+
+# 1.23.0 (09.12.2026): okno Ustawień jak panel, optymalizacja gry, pomocnik po Zapisz
+DOK.update({
+'Włączone': 'On', 'Wyłączone': 'Off', 'Zamknij (Esc)': 'Close (Esc)', 'COD Godmode · Ustawienia': 'COD Godmode · Settings',
+'Optymalizacja gry przy starcie': 'Game optimisation at start',
+'Tryb gry przygotowuje komputer i grę przy każdym starcie – po grze wszystko wraca': 'Game mode prepares the PC and the game on every start – everything returns after the game',
+'Zawsze: ustawienia gry z wzorca, limit klatek, dźwięk, zamknięte programy w tle (OneDrive, iCloud, Łącze z telefonem) i strażnik przeszkód w tle. Do tego przełączniki poniżej i funkcje na stronie System.': 'Always: game settings from the template, frame limit, audio, background apps closed (OneDrive, iCloud, Phone Link) and the background watchdog. Plus the switches below and the features on the System page.',
+'Tryb własny Legion na czas gry': 'Legion Custom mode while playing',
+'Legion Toolkit przełącza laptop w Tryb własny (pełna moc procesora i karty graficznej) przy starcie trybu gry; po grze wraca poprzedni tryb.': 'Legion Toolkit switches the laptop to Custom mode (full CPU and GPU power) when game mode starts; the previous mode returns after the game.',
+'Zasilanie Windows: Najlepsza wydajność na czas gry': 'Windows power mode: Best performance while playing',
+'Tryb zasilania z Ustawień Windows (System → Zasilanie) przełączany przy starcie trybu gry, po grze wraca poprzedni. Bez uprawnień administratora.': 'The power mode from Windows Settings (System → Power) is switched when game mode starts; the previous one returns after the game. No administrator rights needed.',
+'Więcej optymalizacji Windows': 'More Windows optimisations',
+'Wstrzymanie Windows Update i indeksowania, Wi-Fi wyłączone przy kablu, karta sieciowa bez oszczędzania energii, wyższy priorytet gry, wykluczenia Defendera.': 'Pausing Windows Update and indexing, Wi-Fi off on cable, network adapter without power saving, higher game priority, Defender exclusions.',
+'Otwórz stronę System': 'Open the System page',
+'Wymaga Lenovo Legion Toolkit (laptopy Lenovo Legion) – na tym komputerze go nie ma.': 'Requires Lenovo Legion Toolkit (Lenovo Legion laptops) – not found on this PC.',
+'Tryb własny': 'Custom mode', 'w grze': 'in game', 'zasilanie': 'power', 'Najlepsza wydajność': 'Best performance', 'Zrównoważony': 'Balanced',
+'Lepsza bateria': 'Better battery', 'Najlepsza efektywność energetyczna': 'Best power efficiency', 'Wydajność': 'Performance', 'Cichy': 'Quiet', 'Ekstremalny': 'Extreme',
+'Teraz': 'Now', 'Teraz: bez przełączania trybów zasilania': 'Now: no power mode switching',
+'Pomocnik nie jest włączony – zaznacz funkcje poniżej i kliknij Zapisz (Windows poprosi raz o zgodę administratora)': 'Helper is not enabled – tick the features below and click Save (Windows asks once for administrator consent)',
+'pomocnik systemowy (zgoda administratora)': 'system helper (administrator consent)', 'optymalizacja gry': 'game optimisation',
+'Funkcje systemowe zapisane, ale bez zgody administratora nie zadziałają – System → Włącz pomocnika.': 'System features saved, but they will not work without administrator consent – System → Enable helper.',
+})

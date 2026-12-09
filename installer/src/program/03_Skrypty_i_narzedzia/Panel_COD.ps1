@@ -12,6 +12,7 @@
 #      czas na 240 Hz, kształt = lekki / ciężki, najlepszy ▲ i najsłabszy ▼, klik → raport na tym meczu); przyciski z potwierdzeniem
 #      (.potw) i opisem (.opis), dwa rzędy przy długich etykietach. Podgląd po najechaniu znika od razu po zjechaniu z ikony.
 #      Kliknięcie poza panelem (Gotowość, na żywo, koniec) zamyka go.
+# v24 (09.12.2026, 1.23.0): Hide-CodPodglad bez cichego błędu, gdy typ podglądu nie był jeszcze wczytany.
 # v23 (08.12.2026, 1.22.0): podgląd po najechaniu chowany prawym kliknięciem i zablokowany, dopóki menu ikony jest otwarte (+1,5 s po
 #      zamknięciu) – wcześniej ruch myszy nad ikoną pokazywał go znowu nad menu.
 # v22 (08.12.2026, 1.21.3): przycisk w wierszu uwagi z potwierdzeniem (.potw – pierwsze kliknięcie pyta, drugie w ciągu 4 s wykonuje),
@@ -1022,7 +1023,7 @@ function Hide-CodPodglad {
     if ($p) { try { $p.timer.Stop() } catch {}; try { $p.win.Close() } catch {} }
     foreach ($w in @($script:CodPodgladOkna)) { try { if ($w.IsVisible -or $w.IsLoaded) { $w.Close() } } catch { try { $w.Hide() } catch {} } }   # v15: także okienka bez właściciela
     $script:CodPodgladOkna.Clear()
-    try { [CodGm.Podglad]::StopPing() } catch {}
+    if ('CodGm.Podglad' -as [type]) { try { [CodGm.Podglad]::StopPing() } catch {} }   # v24: bez cichego błędu, gdy podgląd jeszcze nie był użyty
 }
 function Show-CodPodglad([string]$RenderTo) {
     if (-not $RenderTo) {
