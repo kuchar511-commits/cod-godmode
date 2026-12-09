@@ -505,3 +505,8 @@ DOK.update({
 'pomocnik systemowy (zgoda administratora)': 'system helper (administrator consent)', 'optymalizacja gry': 'game optimisation',
 'Funkcje systemowe zapisane, ale bez zgody administratora nie zadziałają – System → Włącz pomocnika.': 'System features saved, but they will not work without administrator consent – System → Enable helper.',
 })
+
+# 1.23.2 (09.12.2026): pomocnik v2
+DOK.update({
+'pomocnik systemowy do aktualizacji – Ustawienia → System → Zaktualizuj pomocnika (naprawi Wi-Fi wyłączone po grze)': 'system helper needs an update – Settings → System → Update helper (fixes Wi-Fi left off after the game)',
+})

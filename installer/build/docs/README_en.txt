@@ -1,8 +1,11 @@
-﻿COD Godmode v1.23.1 (09.12.2026)
+﻿COD Godmode v1.23.2 (09.12.2026)
 Game mode, overlay and performance tracker for Call of Duty (Call of Duty HQ – Modern Warfare / Warzone: Steam, Battle.net or the Xbox app / PC Game Pass)
 Author: Marcin · scripts: claude-opus-5-5 · github.com/kuchar511-commits/cod-godmode
 
 WHAT IT DOES
+• Fix in 1.23.2: system helper version 2 really turns Wi-Fi back on and resumes services after the game (version 1 did
+  not). If the helper is enabled: Settings → System → "Update helper" (one administrator consent); the update turns
+  back on the Wi-Fi that version 1 left off.
 • Fix in 1.23.1: the Settings window pages switch again when clicked.
 • New in 1.23.0: game mode now optimises the game first – on start Legion Custom mode (Legion Toolkit) and the Windows
   power mode "Best performance", and after the game (also after a crash) the previous ones return (Settings → Game mode →

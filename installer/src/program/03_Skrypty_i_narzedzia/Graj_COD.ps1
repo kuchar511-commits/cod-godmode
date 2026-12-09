@@ -256,6 +256,8 @@ function Show-PytanieZamknijGre {
         Log ("Wyjście z gry z panelu trybu gry (jak Alt+F4; okien: $n)")
     }
 }
+# v46 (09.12.2026, COD Godmode 1.23.2): wpis „Strażnik w tle” w dzienniku czytelny (lista skoków była zagnieżdżona przez @()),
+#     koniec sesji pomocnika opisany zgodnie z prawdą (prośba wysłana – wynik w dzienniku ikony).
 # v45 (09.12.2026, COD Godmode 1.23.0): optymalizacja na czas gry – nadrzędne zadanie trybu gry: Tryb własny Legion (Legion Toolkit)
 #     i tryb zasilania Windows „Najlepsza wydajność” przy starcie (Start-OptymalizacjaGry), po grze powrót do poprzednich
 #     (Stop-OptymalizacjaGry; po awarii – Strażnik v9); przerwana sesja przekazuje, do czego wrócić.
@@ -1632,7 +1634,7 @@ finally {
     if ($oneDriveWasRunning) { Start-Process $oneDrive -ArgumentList '/background'; Log 'OneDrive: przywrócony' }
     if ($iCloudWasRunning)   { Start-Process 'explorer.exe' -ArgumentList 'shell:AppsFolder\AppleInc.iCloud_nzyj5cx40ttqa!iCloud'; Log 'iCloud: przywrócony' }
     if ($phoneWasRunning)    { Log 'Łącze z telefonem: wznowi się samo' }
-    if ($script:pomSesja) { try { if (Stop-PomocnikSesja) { Log 'Pomocnik systemowy: zmiany na czas gry cofnięte' } } catch {} }   # v44
+    if ($script:pomSesja) { try { if (Stop-PomocnikSesja) { Log 'Pomocnik systemowy: prośba o cofnięcie zmian na czas gry wysłana – wynik w dzienniku ikony i pomocnika' } } catch {} }   # v44; v46: opis zgodny z prawdą
     if ($script:statOk -and $script:optSesja -and $script:optSesja.Count) { try { Stop-OptymalizacjaGry $script:optSesja } catch {} }   # v45
     # 5b. v7: programy w tle z powrotem, wentylatory z powrotem na krzywą Legion
     $chlodzenieSesji = $script:chlodzenieOn
@@ -1735,7 +1737,7 @@ finally {
             $doradca = Get-Doradca -Gpu (Get-GpuSummary) -Cpu (Get-CpuSummary) -Net $net -Bench $(if (@($script:benchThisSession).Count) { $script:lastBench } else { $null }) -Roznice @($roznice).Count -Chlodzenie ([bool]$chlodzenieSesji) -Klatki (Get-KlatkiSummary) -Tlo (Get-TloTop 3 -BezSystemowych)
             Log ('Doradca: ' + $doradca.tekst)
         } catch {}
-        try { $tsk = @(Get-TloSkoki 3); if ($tsk.Count) { Log ('Strażnik w tle: ' + (Format-TloSkoki $tsk) + ' – ' + ((@($tsk) | ForEach-Object { $_.nazwa + ': ' + (Get-RadaPrzeszkody $_.nazwa) }) -join '; ')) } else { Log 'Strażnik w tle: bez skoków procesora i dysku w tle' } } catch {}   # v44
+        try { $tsk = Get-TloSkoki 3; if (@($tsk).Count) { Log ('Strażnik w tle: ' + (Format-TloSkoki $tsk) + ' – ' + ((@($tsk) | ForEach-Object { $_.nazwa + ': ' + (Get-RadaPrzeszkody $_.nazwa) }) -join '; ')) } else { Log 'Strażnik w tle: bez skoków procesora i dysku w tle' } } catch {}   # v44
     }
 
     # Sesja zakończona poprawnie → usuń plik stanu

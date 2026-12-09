@@ -11,9 +11,13 @@
 #   usun                       : cofa wszystko, usuwa zadanie i folder w Program Files
 # Każda zmiana ma zapisany stan sprzed zmiany (pomocnik_stan.json) – cofnięcie przywraca dokładnie to, co było.
 # Autor: claude-opus-5-5, 08.12.2026 (v1, COD Godmode 1.22.0)
+# v2 (09.12.2026, COD Godmode 1.23.2): POPRAWKA – w v1 sesja na czas gry nie była zapamiętywana ($s i $S to w PowerShellu ta sama
+#    zmienna), więc po grze Wi-Fi zostawało wyłączone, a usługi zatrzymane. v2 zapisuje sesję poprawnie i jednorazowo naprawia
+#    pozostałości v1 (Restore-PozostalosciV1): włącza karty Wi-Fi, które v1 wyłączył (wg pomocnik.log) i które nadal są wyłączone,
+#    oraz uruchamia zatrzymane przez v1 usługi z autostartem. Pauza Windows Update z v1 wygasa sama (12 h).
 param([switch]$Instaluj, [string]$Uzytkownik, [string]$Wymiana, [switch]$Test)
 
-$wersjaPomocnika = 1
+$wersjaPomocnika = 2
 $ErrorActionPreference = 'Continue'
 try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } catch {}
 $kat = Join-Path $env:ProgramFiles 'COD Godmode'
@@ -157,7 +161,7 @@ function Test-InstalacjaTrwa {   # TiWorker pracuje (instalacja w toku) – wted
 function Start-Sesja($S, $O) {
     $w = @()
     if ($S.sesja -and $S.sesja.aktywna) { $w += 'sesja już trwa – bez zmian' ; return $w }
-    $s = [ordered]@{ aktywna = $true; start = (Get-Date).ToString('s'); wu = $null; uslugi = @(); wifi = @() }
+    $ses = [ordered]@{ aktywna = $true; start = (Get-Date).ToString('s'); wu = $null; uslugi = @(); wifi = @() }
     if ($O.wu) {
         $p = Get-ItemProperty $wuKlucz -ErrorAction SilentlyContinue
         $exp = $null; try { if ($p -and $p.PauseUpdatesExpiryTime) { $exp = [datetime]::Parse([string]$p.PauseUpdatesExpiryTime, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AdjustToUniversal) } } catch {}
@@ -168,37 +172,61 @@ function Start-Sesja($S, $O) {
             if (-not (Test-Path $wuKlucz)) { New-Item $wuKlucz -Force | Out-Null }
             foreach ($n in 'PauseUpdatesStartTime', 'PauseFeatureUpdatesStartTime', 'PauseQualityUpdatesStartTime') { New-ItemProperty $wuKlucz -Name $n -Value $t0 -PropertyType String -Force | Out-Null }
             foreach ($n in 'PauseUpdatesExpiryTime', 'PauseFeatureUpdatesEndTime', 'PauseQualityUpdatesEndTime') { New-ItemProperty $wuKlucz -Name $n -Value $t1 -PropertyType String -Force | Out-Null }
-            $s.wu = [ordered]@{ poprzednie = $pop; do = $t1 }
+            $ses.wu = [ordered]@{ poprzednie = $pop; do = $t1 }
             $w += 'Windows Update: wstrzymany na czas gry (sam wygaśnie po 12 h)'
         }
         if (Test-InstalacjaTrwa) { $w += 'Windows Update: instalacja w toku – usług nie zatrzymuję' }
-        else { foreach ($u in 'wuauserv', 'BITS', 'DoSvc') { try { $sv = Get-Service $u -ErrorAction Stop; if ($sv.Status -eq 'Running') { Stop-Service $u -Force -ErrorAction Stop; $s.uslugi += $u } } catch { Log ("usługa $u – " + $_.Exception.Message) } } }
+        else { foreach ($u in 'wuauserv', 'BITS', 'DoSvc') { try { $sv = Get-Service $u -ErrorAction Stop; if ($sv.Status -eq 'Running') { Stop-Service $u -Force -ErrorAction Stop; $ses.uslugi += $u } } catch { Log ("usługa $u – " + $_.Exception.Message) } } }
     }
-    if ($O.indeks) { try { $sv = Get-Service WSearch -ErrorAction Stop; if ($sv.Status -eq 'Running') { Stop-Service WSearch -Force -ErrorAction Stop; $s.uslugi += 'WSearch' } } catch { Log ('usługa WSearch – ' + $_.Exception.Message) } }
-    if (@($s.uslugi).Count) { $w += ('zatrzymane na czas gry: ' + (@($s.uslugi) -join ', ')) }
+    if ($O.indeks) { try { $sv = Get-Service WSearch -ErrorAction Stop; if ($sv.Status -eq 'Running') { Stop-Service WSearch -Force -ErrorAction Stop; $ses.uslugi += 'WSearch' } } catch { Log ('usługa WSearch – ' + $_.Exception.Message) } }
+    if (@($ses.uslugi).Count) { $w += ('zatrzymane na czas gry: ' + (@($ses.uslugi) -join ', ')) }
     if ($O.wifi) {
         $a = Get-LaczeGlowne
-        if (Test-Kabel $a) { foreach ($x in (Get-KartyWifi $a.ifIndex)) { if ($x.Status -eq 'Disabled') { continue }; try { Disable-NetAdapter -Name $x.Name -Confirm:$false -ErrorAction Stop; $s.wifi += [string]$x.Name } catch { Log ("Wi-Fi $($x.Name) – " + $_.Exception.Message) } }; if (@($s.wifi).Count) { $w += ('Wi-Fi wyłączone na czas gry: ' + (@($s.wifi) -join ', ')) } }
+        if (Test-Kabel $a) { foreach ($x in (Get-KartyWifi $a.ifIndex)) { if ($x.Status -eq 'Disabled') { continue }; try { Disable-NetAdapter -Name $x.Name -Confirm:$false -ErrorAction Stop; $ses.wifi += [string]$x.Name } catch { Log ("Wi-Fi $($x.Name) – " + $_.Exception.Message) } }; if (@($ses.wifi).Count) { $w += ('Wi-Fi wyłączone na czas gry: ' + (@($ses.wifi) -join ', ')) } }
         else { $w += 'Wi-Fi: zostaje – internet nie idzie po kablu' }
     }
-    $S.sesja = $s
+    $S.sesja = $ses
     return $w
 }
 function Stop-Sesja($S) {
     $w = @()
     if (-not $S.sesja -or -not $S.sesja.aktywna) { return @('sesja nie trwała – bez zmian') }
-    $s = $S.sesja
-    foreach ($x in @($s.wifi)) { if (-not $x) { continue }; try { Enable-NetAdapter -Name ([string]$x) -Confirm:$false -ErrorAction Stop; $w += "Wi-Fi włączone: $x" } catch { $w += "Wi-Fi ${x}: nie udało się włączyć – " + $_.Exception.Message } }
-    if ($s.wu) {
+    $ses = $S.sesja
+    foreach ($x in @($ses.wifi)) { if (-not $x) { continue }; try { Enable-NetAdapter -Name ([string]$x) -Confirm:$false -ErrorAction Stop; $w += "Wi-Fi włączone: $x" } catch { $w += "Wi-Fi ${x}: nie udało się włączyć – " + $_.Exception.Message } }
+    if ($ses.wu) {
         $p = Get-ItemProperty $wuKlucz -ErrorAction SilentlyContinue
-        if ($p -and [string]$p.PauseUpdatesExpiryTime -eq [string]$s.wu.do) {
-            foreach ($n in $wuNazwy) { $v = $s.wu.poprzednie[$n]; if ($null -eq $v) { Remove-ItemProperty $wuKlucz -Name $n -ErrorAction SilentlyContinue } else { New-ItemProperty $wuKlucz -Name $n -Value ([string]$v) -PropertyType String -Force | Out-Null } }
+        if ($p -and [string]$p.PauseUpdatesExpiryTime -eq [string]$ses.wu.do) {
+            foreach ($n in $wuNazwy) { $v = $ses.wu.poprzednie[$n]; if ($null -eq $v) { Remove-ItemProperty $wuKlucz -Name $n -ErrorAction SilentlyContinue } else { New-ItemProperty $wuKlucz -Name $n -Value ([string]$v) -PropertyType String -Force | Out-Null } }
             $w += 'Windows Update: wznowiony'
         } else { $w += 'Windows Update: pauza zmieniona w międzyczasie – zostawiam' }
     }
-    foreach ($u in @($s.uslugi)) { if (-not $u) { continue }; try { Start-Service ([string]$u) -ErrorAction Stop } catch { Log ("usługa $u (start) – " + $_.Exception.Message) } }
-    if (@($s.uslugi).Count) { $w += ('wznowione: ' + (@($s.uslugi) -join ', ')) }
+    foreach ($u in @($ses.uslugi)) { if (-not $u) { continue }; try { Start-Service ([string]$u) -ErrorAction Stop } catch { Log ("usługa $u (start) – " + $_.Exception.Message) } }
+    if (@($ses.uslugi).Count) { $w += ('wznowione: ' + (@($ses.uslugi) -join ', ')) }
     $S.sesja = [ordered]@{ aktywna = $false; koniec = (Get-Date).ToString('s') }
+    return $w
+}
+
+function Restore-PozostalosciV1($S) {   # v2: jednorazowo – to, czego v1 nie cofnął po grze (wg własnego dziennika)
+    if ($S.naprawaV1) { return @() }
+    $w = @(); $wyl = @{}; $usl = @{}
+    try {
+        if (Test-Path $logP) {
+            foreach ($l in [IO.File]::ReadAllLines($logP, $utf8)) {
+                if ($l -match 'sesja-start: Wi-Fi wyłączone na czas gry: (.+)$') { foreach ($n in ($matches[1] -split ', ')) { if ($n.Trim()) { $wyl[$n.Trim()] = $true } } }
+                elseif ($l -match 'sesja-koniec: Wi-Fi włączone: (.+)$') { $wyl.Remove($matches[1].Trim()) }
+                elseif ($l -match 'sesja-start: zatrzymane na czas gry: (.+)$') { foreach ($n in ($matches[1] -split ', ')) { if ($n.Trim()) { $usl[$n.Trim()] = $true } } }
+            }
+        }
+        foreach ($n in @($wyl.Keys)) {
+            $k = Get-NetAdapter -Name $n -ErrorAction SilentlyContinue
+            if ($k -and $k.Status -eq 'Disabled') { try { Enable-NetAdapter -Name $n -Confirm:$false -ErrorAction Stop; $w += "naprawa po v1: Wi-Fi włączone: $n" } catch { $w += "naprawa po v1: Wi-Fi ${n}: nie udało się włączyć – " + $_.Exception.Message } }
+        }
+        foreach ($u in @($usl.Keys)) {
+            try { $sv = Get-Service $u -ErrorAction Stop; if ($sv.Status -ne 'Running' -and [string]$sv.StartType -eq 'Automatic') { Start-Service $u -ErrorAction Stop; $w += "naprawa po v1: usługa uruchomiona: $u" } } catch { Log ("naprawa po v1: usługa $u – " + $_.Exception.Message) }
+        }
+    } catch { $w += 'naprawa po v1: ' + $_.Exception.Message }
+    $S.naprawaV1 = (Get-Date).ToString('s')
+    if (-not $w.Count) { $w += 'naprawa po v1: nic do naprawienia' }
     return $w
 }
 
@@ -233,8 +261,9 @@ if ($Instaluj) {
     Register-ScheduledTask -TaskName $zadNazwa -TaskPath $zadSciezka -Action $akc -Principal $pri -Settings $set -Force -Description 'COD Godmode: zmiany w Windows na czas gry i na stałe (z cofaniem). Uruchamiane tylko przez COD Godmode; usuwanie: Ustawienia → System → Usuń pomocnika.' | Out-Null
     $S = Get-Stan; $S.wersja = $wersjaPomocnika; $S.uzytkownik = $Uzytkownik; $S.wymiana = $Wymiana; $S.zainstalowano = (Get-Date).ToString('s')
     foreach ($k in 'sesja', 'siec', 'priorytet', 'defender') { if (-not $S.Contains($k)) { $S[$k] = $null } }
-    Save-Stan $S
     Log ("instalacja v$wersjaPomocnika (zadanie $zadSciezka$zadNazwa, użytkownik $Uzytkownik)")
+    foreach ($x in @(Restore-PozostalosciV1 $S)) { Log $x }   # v2: od razu przy aktualizacji z v1
+    Save-Stan $S
     'OK'
     exit 0
 }
@@ -242,6 +271,7 @@ if ($Instaluj) {
 # ---------------------------------------------------------------------------------------------------- prośby od COD Godmode (uruchomienie z zadania)
 $S = Get-Stan
 if (-not $S.wymiana -or -not (Test-Path ([string]$S.wymiana))) { Log 'brak folderu próśb'; exit }
+if (-not $S.naprawaV1) { foreach ($x in @(Restore-PozostalosciV1 $S)) { Log $x }; Save-Stan $S }   # v2: gdyby aktualizacja ominęła naprawę
 $prosby = @(Get-ChildItem ([string]$S.wymiana) -Filter 'pomocnik_zadanie_*.json' -ErrorAction SilentlyContinue | Sort-Object Name)
 foreach ($f in $prosby) {
     $z = $null; try { $z = [IO.File]::ReadAllText($f.FullName) | ConvertFrom-Json } catch {}

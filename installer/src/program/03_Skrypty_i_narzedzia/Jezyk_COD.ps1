@@ -3474,6 +3474,10 @@ $script:TrDaneEN = @'
 [
 "Funkcje systemowe zapisane, ale bez zgody administratora nie zadziałają – System → Włącz pomocnika.",
 "System features saved, but they will not work without administrator consent – System → Enable helper."
+],
+[
+"pomocnik systemowy do aktualizacji – Ustawienia → System → Zaktualizuj pomocnika (naprawi Wi-Fi wyłączone po grze)",
+"system helper needs an update – Settings → System → Update helper (fixes Wi-Fi left off after the game)"
 ]
 ],
 "wz": [

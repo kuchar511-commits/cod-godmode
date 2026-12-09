@@ -13,6 +13,7 @@
 #      panelu i powiadomień przez krótki zegar akcji) – mniej CPU w spoczynku; gra wykrywana z migawki systemu (Initialize-Migawka,
 #      bez otwierania procesów), Get-Process tylko gdy gra jest; tryb diagnostyczny (Save-BledyCiche co 5 min); porządek w kopiach
 #      zapasowych raz na uruchomienie (5 najnowszych wersji, starsze do archiwum ZIP); tryby testowe piszą do %TEMP%.
+# v23.2 (09.12.2026, 1.23.2): uwaga w gotowości, gdy pomocnik systemowy jest w starszej wersji (v1 nie cofał zmian po grze).
 # v23.1 (09.12.2026, 1.23.1): POPRAWKA – zakładki Ustawień znów się przełączają (ListBoxItem z Focusable=False nie zaznacza się
 #      po kliknięciu – WPF wybiera element tylko, gdy dostanie fokus); przyciski bez ramki fokusu zamiast Focusable=False.
 # v23 (09.12.2026, 1.23.0): okno Ustawień spójne z panelem trybu gry przy zegarze – bez paska tytułu Windows, szkło w tonie paneli,
@@ -270,6 +271,7 @@ function Get-UwagiGotowosci {
         foreach ($x in @($g.kontrola.uwagi)) { if ($x -match 'NVIDIA') { $u.Add(([string]$x -replace '^UWAGA: ', '' -replace ' - zmienione w sterowniku.*$', ' – zmienione w sterowniku NVIDIA')) } elseif ($x -match 'dzwiek') { $u.Add('słuchawki niepodłączone – dźwięk w grze bez zmian') } }
         if ($g.kontrola.brakWzorca) { $u.Add('brak wzorca ustawień gry – Ustawienia → Ustawienia gry → „Zapisz obecne ustawienia gry jako wzorzec”') }
     }
+    try { if ($script:statOk) { $pst = Get-PomocnikStan; if ($pst -and [int]$pst.wersja -lt (Get-PomocnikWersjaZrodla)) { $u.Add('pomocnik systemowy do aktualizacji – Ustawienia → System → Zaktualizuj pomocnika (naprawi Wi-Fi wyłączone po grze)') } } } catch {}   # v23.2
     if ($g.awarieMecz -ge 2) { $u.Add("gra wywaliła się w meczu $($g.awarieMecz) razy w 7 dni – w raporcie stabilność gry na wersję sterownika") }   # v8
     $optL = $true; try { $optL = [bool](Get-UstawieniaTrybu).optLegion } catch {}   # v23: tryb gry sam włącza Tryb własny na czas gry
     if ($g.legionTryb -and $g.legionTryb -ne 'godmode' -and -not $optL) { $u.Add('Legion Toolkit nie jest w trybie własnym – ustaw Tryb własny') }

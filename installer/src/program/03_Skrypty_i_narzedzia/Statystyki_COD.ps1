@@ -15,6 +15,9 @@
 # v25 (29.11.2026, 1.10.0): Get-RaportSkok – raport otwarty od razu na meczu / sekcji (plik przejściowy z przekierowaniem,
 #      bo Windows gubi #kotwicę przy otwieraniu pliku); Start-Raport -Kotwica. 1.10.1: VRAM w statystykach GPU (vMax, vTot, v95Pct),
 #      „brak zdarzeń w dzienniku” jako szum diagnostyki.
+# v37 (09.12.2026, 1.23.2): pomocnik systemowy w wersji 1 (błąd: nie cofał zmian na czas gry) nie dostaje już próśb sesja-start –
+#      do aktualizacji pomocnika (Ustawienia → System); Update-HistoriaWersji: $teraz nadpisywał parametr $Teraz (PowerShell nie
+#      rozróżnia wielkości liter) – przy dwóch zmianach naraz druga trafiała do historii dopiero przy następnym starcie.
 # v36 (09.12.2026, 1.23.0): optymalizacja gry w trybie gry – Tryb własny Legion (Get-/Set-LegionTryb) i tryb zasilania Windows
 #      „Najlepsza wydajność” (powrprof, bez uprawnień administratora) na czas gry; ustawienia optLegion / optZasilanie (domyślnie wł.);
 #      Get-RejWartosc przez .NET (brak wartości w rejestrze nie jest już cichym błędem w diagnostyce).
@@ -1369,9 +1372,9 @@ function Update-HistoriaWersji($Teraz, [switch]$BezZapisu) {   # v20: -BezZapisu
             $x = $Teraz[$sk]; if (-not $x -or -not $x.w) { continue }
             $ost = @($h | Where-Object { $_.skladnik -eq $sk }) | Select-Object -Last 1
             if ($ost -and [string]$ost.wersja -eq [string]$x.w) { if ($sk -eq 'grafika' -and -not $BezZapisu -and -not (Test-Path $grafikaPath)) { Save-GrafikaStan $x.ust }; continue }
-            $teraz = Get-Date; $od = $teraz
+            $czasTeraz = Get-Date; $od = $czasTeraz   # v37: nie $teraz – to ta sama zmienna co parametr $Teraz
             $ostOd = $null; if ($ost -and $ost.od) { try { $ostOd = [datetime]::ParseExact([string]$ost.od, 'yyyy-MM-dd HH:mm', $statIc) } catch {} }
-            if ($x.od -and [datetime]$x.od -le $teraz -and (-not $ostOd -or [datetime]$x.od -gt $ostOd)) { $od = [datetime]$x.od }
+            if ($x.od -and [datetime]$x.od -le $czasTeraz -and (-not $ostOd -or [datetime]$x.od -gt $ostOd)) { $od = [datetime]$x.od }
             $opis = if ($sk -eq 'grafika') { Get-OpisZmianyGrafiki $x.ust } else { [string]$x.opis }
             $r = @{ od = $od.ToString('yyyy-MM-dd HH:mm'); skladnik = $sk; wersja = [string]$x.w; poprzednia = $(if ($ost) { [string]$ost.wersja } else { '' }); opis = $opis }
             if ($BezZapisu) { if ($ost) { $zm.Add([pscustomobject]$r) }; continue }
@@ -2110,6 +2113,7 @@ function Get-PomocnikWyniki {   # odpowiedzi pomocnika (odczyt i usunięcie plik
 function Start-PomocnikSesja {   # tryb gry, start: wstrzymanie Windows Update / indeksowania, Wi-Fi przy kablu (wg Ustawień)
     try { $u = Get-UstawieniaTrybu; $o = @{ wu = [bool]$u.sysSesja; indeks = [bool]$u.sysSesja; wifi = [bool]$u.sysWifi } } catch { return $null }
     if (-not ($o.wu -or $o.wifi)) { return $null }
+    $ps = Get-PomocnikStan; if ($ps -and [int]$ps.wersja -lt 2) { Stat-Log 'Pomocnik systemowy: wersja 1 nie cofała zmian po grze – zmiany na czas gry pominięte; zaktualizuj pomocnika: Ustawienia → System'; return $null }   # v37
     return (Invoke-Pomocnik 'sesja-start' $o)
 }
 function Stop-PomocnikSesja { return (Invoke-Pomocnik 'sesja-koniec' @{}) }

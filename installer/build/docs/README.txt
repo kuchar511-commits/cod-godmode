@@ -1,8 +1,11 @@
-﻿COD Godmode v1.23.1 (09.12.2026)   (do wersji 1.6.7: COD_goodmode)
+﻿COD Godmode v1.23.2 (09.12.2026)   (do wersji 1.6.7: COD_goodmode)
 Nakładka i tracker trybu gry dla Call of Duty (Call of Duty HQ – MW4 / Warzone: Steam, Battle.net albo aplikacja Xbox / PC Game Pass)
 Autor: Marcin · skrypty: claude-opus-5-5
 
 CO ROBI
+• Poprawka 1.23.2: pomocnik systemowy w wersji 2 – po grze naprawdę włącza z powrotem Wi-Fi i wznawia usługi (wersja 1
+  tego nie robiła). Jeśli pomocnik jest włączony: Ustawienia → System → „Zaktualizuj pomocnika” (jedna zgoda administratora);
+  aktualizacja od razu włącza Wi-Fi, które wersja 1 zostawiła wyłączone.
 • Poprawka 1.23.1: zakładki w oknie Ustawień znów się przełączają po kliknięciu.
 • Nowe w 1.23.0: tryb gry przede wszystkim optymalizuje grę – przy starcie Tryb własny Legion (Legion Toolkit) i tryb
   zasilania Windows „Najlepsza wydajność”, po grze (także po awarii) wraca to, co było (Ustawienia → Tryb gry →
