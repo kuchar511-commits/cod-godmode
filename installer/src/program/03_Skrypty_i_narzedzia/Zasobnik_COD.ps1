@@ -13,6 +13,8 @@
 #      panelu i powiadomień przez krótki zegar akcji) – mniej CPU w spoczynku; gra wykrywana z migawki systemu (Initialize-Migawka,
 #      bez otwierania procesów), Get-Process tylko gdy gra jest; tryb diagnostyczny (Save-BledyCiche co 5 min); porządek w kopiach
 #      zapasowych raz na uruchomienie (5 najnowszych wersji, starsze do archiwum ZIP); tryby testowe piszą do %TEMP%.
+# v23.1 (09.12.2026, 1.23.1): POPRAWKA – zakładki Ustawień znów się przełączają (ListBoxItem z Focusable=False nie zaznacza się
+#      po kliknięciu – WPF wybiera element tylko, gdy dostanie fokus); przyciski bez ramki fokusu zamiast Focusable=False.
 # v23 (09.12.2026, 1.23.0): okno Ustawień spójne z panelem trybu gry przy zegarze – bez paska tytułu Windows, szkło w tonie paneli,
 #      nagłówek z ikoną i X (przeciąganie za nagłówek, Esc zamyka); kontrolki Windows 11 wg motywu Fluent z dotnet/wpf (MIT): przełącznik
 #      z napisem Włączone/Wyłączone, pole wyboru, przyciski, lista, pole tekstowe, cienki pasek przewijania. Strona System: przełączniki
@@ -1338,7 +1340,7 @@ function New-UstawieniaUI {
     </Style>
     <!-- przyciski: ControlFill Default / Secondary / Tertiary (#0F / #15 / #08), obrys #17, rogi 4 – jak przyciski panelu przy zegarze -->
     <Style x:Key="Btn" TargetType="Button">
-      <Setter Property="Foreground" Value="#FFFFFFFF"/><Setter Property="FontFamily" Value="$ft"/><Setter Property="FontSize" Value="13"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Focusable" Value="False"/>
+      <Setter Property="Foreground" Value="#FFFFFFFF"/><Setter Property="FontFamily" Value="$ft"/><Setter Property="FontSize" Value="13"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
       <Setter Property="Background" Value="#0FFFFFFF"/><Setter Property="BorderBrush" Value="#17FFFFFF"/><Setter Property="Padding" Value="12,5"/><Setter Property="MinWidth" Value="96"/><Setter Property="MinHeight" Value="32"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
         <Border x:Name="B" CornerRadius="4" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/></Border>
@@ -1436,7 +1438,7 @@ function New-UstawieniaUI {
       </ControlTemplate></Setter.Value></Setter>
     </Style>
     <Style x:Key="NavItem" TargetType="ListBoxItem">
-      <Setter Property="Foreground" Value="#FFFFFFFF"/><Setter Property="FontFamily" Value="$ft"/><Setter Property="FontSize" Value="14"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Margin" Value="0,1"/><Setter Property="Focusable" Value="False"/>
+      <Setter Property="Foreground" Value="#FFFFFFFF"/><Setter Property="FontFamily" Value="$ft"/><Setter Property="FontSize" Value="14"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Margin" Value="0,1"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
         <Grid><Border x:Name="Bg" CornerRadius="4" Background="Transparent" Padding="12,8"><ContentPresenter/></Border>
           <Border x:Name="Pas" Width="3" Height="16" CornerRadius="1.5" HorizontalAlignment="Left" Background="$akc" Visibility="Collapsed"/></Grid>
@@ -2509,6 +2511,13 @@ if ($TestPanel) {
             $fs = [IO.File]::Create((Join-Path $TestOut ('ustawienia_' + $str + '.png'))); $enc.Save($fs); $fs.Close()
         }
         $wyn += 'ustawienia: OK (10 stron)'
+        try {   # v23.1: zakładki – zmiana zaznaczenia w nawigacji przełącza stronę; element nawigacji musi przyjmować fokus (inaczej klik nie zaznacza)
+            foreach ($n in 'Ogolne', 'Gra', 'Wzorzec', 'System', 'Pow', 'Prog', 'Dzwiek', 'Diag', 'Dodatki', 'Info') { $ui.FindName('Str_' + $n).Visibility = $(if ($n -eq 'Ogolne') { 'Visible' } else { 'Collapsed' }) }
+            $ui.FindName('Nav').SelectedIndex = 0; $ui.FindName('Nav').SelectedIndex = 4
+            $navF = @($ui.FindResource('NavItem').Setters | Where-Object { $_.Property -and $_.Property.Name -eq 'Focusable' -and -not $_.Value }).Count
+            $navI = @($ui.FindName('Nav').Items | Where-Object { -not $_.Focusable }).Count
+            $wyn += 'ustawienia: zakładki – po wyborze Powiadomień widać ' + (@('Ogolne', 'Gra', 'Wzorzec', 'System', 'Pow', 'Prog', 'Dzwiek', 'Diag', 'Dodatki', 'Info') | Where-Object { $ui.FindName('Str_' + $_).Visibility -eq 'Visible' }) + ' · elementy nawigacji przyjmują fokus: ' + (-not $navF -and -not $navI)
+        } catch { $wyn += 'ustawienia: zakładki – ' + $_.Exception.Message }
         try { $wyn += ('ustawienia gry: ' + $(if ($script:uiWz) { $script:uiWz.Count } else { 0 }) + ' wierszy · jedna wartość do wyboru: ' + ((@($script:uiWz | Where-Object { $_.cb.Items.Count -lt 2 }) | ForEach-Object { $_.k }) -join ', ') + ' · system: ' + $ui.FindName('SysStan').Text + ' · strażnik: ' + $ui.FindName('SysStraznik').Text) } catch { $wyn += 'ustawienia gry: ' + $_.Exception.Message }   # v21
         $mA = [System.Diagnostics.Process]::GetCurrentProcess().PrivateMemorySize64   # v8.1: pamięć zwolniona po zamknięciu Ustawień
         $script:uiUst = $null; $script:uiKroki = @{}; $script:uiProg = $null; $ui = $null; try { [System.Runtime.GCSettings]::LargeObjectHeapCompactionMode = 'CompactOnce' } catch {}; Clear-Pamiec

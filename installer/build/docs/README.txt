@@ -1,8 +1,9 @@
-﻿COD Godmode v1.23.0 (09.12.2026)   (do wersji 1.6.7: COD_goodmode)
+﻿COD Godmode v1.23.1 (09.12.2026)   (do wersji 1.6.7: COD_goodmode)
 Nakładka i tracker trybu gry dla Call of Duty (Call of Duty HQ – MW4 / Warzone: Steam, Battle.net albo aplikacja Xbox / PC Game Pass)
 Autor: Marcin · skrypty: claude-opus-5-5
 
 CO ROBI
+• Poprawka 1.23.1: zakładki w oknie Ustawień znów się przełączają po kliknięciu.
 • Nowe w 1.23.0: tryb gry przede wszystkim optymalizuje grę – przy starcie Tryb własny Legion (Legion Toolkit) i tryb
   zasilania Windows „Najlepsza wydajność”, po grze (także po awarii) wraca to, co było (Ustawienia → Tryb gry →
   Optymalizacja gry przy starcie). Okno Ustawień wygląda jak panel przy zegarze (szkło, kontrolki Windows 11), przełączniki
