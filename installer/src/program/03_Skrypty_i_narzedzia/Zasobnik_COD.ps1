@@ -13,6 +13,8 @@
 #      panelu i powiadomień przez krótki zegar akcji) – mniej CPU w spoczynku; gra wykrywana z migawki systemu (Initialize-Migawka,
 #      bez otwierania procesów), Get-Process tylko gdy gra jest; tryb diagnostyczny (Save-BledyCiche co 5 min); porządek w kopiach
 #      zapasowych raz na uruchomienie (5 najnowszych wersji, starsze do archiwum ZIP); tryby testowe piszą do %TEMP%.
+# v25 (10.12.2026, 1.25.0): uwaga o aktualizacji pomocnika mówi, co da v3 (diagnostyka procesu System na czas gry); opis „Sesja bez
+#      przeszkód” wspomina pomiar procesu System.
 # v24 (10.12.2026, 1.24.0): test klikalności okna Ustawień w -TestPanel (każda kontrolka na każdej stronie: włączona, niczym niezasłonięta
 #      – test trafienia w jej środku; zakładki przełączają strony) – wydanie przerywa się, gdy coś jest zasłonięte.
 # v23.2 (09.12.2026, 1.23.2): uwaga w gotowości, gdy pomocnik systemowy jest w starszej wersji (v1 nie cofał zmian po grze).
@@ -273,7 +275,7 @@ function Get-UwagiGotowosci {
         foreach ($x in @($g.kontrola.uwagi)) { if ($x -match 'NVIDIA') { $u.Add(([string]$x -replace '^UWAGA: ', '' -replace ' - zmienione w sterowniku.*$', ' – zmienione w sterowniku NVIDIA')) } elseif ($x -match 'dzwiek') { $u.Add('słuchawki niepodłączone – dźwięk w grze bez zmian') } }
         if ($g.kontrola.brakWzorca) { $u.Add('brak wzorca ustawień gry – Ustawienia → Ustawienia gry → „Zapisz obecne ustawienia gry jako wzorzec”') }
     }
-    try { if ($script:statOk) { $pst = Get-PomocnikStan; if ($pst -and [int]$pst.wersja -lt (Get-PomocnikWersjaZrodla)) { $u.Add('pomocnik systemowy do aktualizacji – Ustawienia → System → Zaktualizuj pomocnika (naprawi Wi-Fi wyłączone po grze)') } } } catch {}   # v23.2
+    try { if ($script:statOk) { $pst = Get-PomocnikStan; if ($pst -and [int]$pst.wersja -lt (Get-PomocnikWersjaZrodla)) { $u.Add('pomocnik systemowy do aktualizacji – Ustawienia → System → Zaktualizuj pomocnika (pomiar procesu System w czasie gry)') } } } catch {}   # v23.2
     if ($g.awarieMecz -ge 2) { $u.Add("gra wywaliła się w meczu $($g.awarieMecz) razy w 7 dni – w raporcie stabilność gry na wersję sterownika") }   # v8
     $optL = $true; try { $optL = [bool](Get-UstawieniaTrybu).optLegion } catch {}   # v23: tryb gry sam włącza Tryb własny na czas gry
     if ($g.legionTryb -and $g.legionTryb -ne 'godmode' -and -not $optL) { $u.Add('Legion Toolkit nie jest w trybie własnym – ustaw Tryb własny') }
@@ -1593,7 +1595,7 @@ function New-UstawieniaUI {
           <TextBlock Text="Na czas gry – po grze wraca" Style="{StaticResource Grupa}"/>
           <Border Style="{StaticResource Wiersz}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
             <TextBlock Style="{StaticResource Ik}" Text="&#xE895;"/>
-            <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Style="{StaticResource WTytul}" Text="Sesja bez przeszkód: wstrzymaj Windows Update i indeksowanie"/><TextBlock Style="{StaticResource WOpis}" Text="Pauza aktualizacji (sama wygasa po 12 h), zatrzymane pobieranie w tle i indeksowanie plików. Trwającej instalacji nie przerywa. OneDrive, iCloud i Łącze z telefonem tryb gry zamyka już teraz."/></StackPanel>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Style="{StaticResource WTytul}" Text="Sesja bez przeszkód: wstrzymaj Windows Update i indeksowanie"/><TextBlock Style="{StaticResource WOpis}" Text="Pauza aktualizacji (sama wygasa po 12 h), zatrzymane pobieranie w tle i indeksowanie plików. Trwającej instalacji nie przerywa. Do tego pomiar, które sterowniki obciążają proces System (tylko odczyt). OneDrive, iCloud i Łącze z telefonem tryb gry zamyka już teraz."/></StackPanel>
             <CheckBox x:Name="SysSesja" Grid.Column="2" Margin="16,0,0,0"/></Grid></Border>
           <Border Style="{StaticResource Wiersz}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
             <TextBlock Style="{StaticResource Ik}" Text="&#xE701;"/>

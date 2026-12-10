@@ -1,8 +1,11 @@
-﻿COD Godmode v1.24.0 (10.12.2026)
+﻿COD Godmode v1.25.0 (10.12.2026)
 Game mode, overlay and performance tracker for Call of Duty (Call of Duty HQ – Modern Warfare / Warzone: Steam, Battle.net or the Xbox app / PC Game Pass)
 Author: Marcin · scripts: claude-opus-5-5 · github.com/kuchar511-commits/cod-godmode
 
 WHAT IT DOES
+• New in 1.25.0: system helper version 3 – with "Uninterrupted session" it measures during the game how much CPU the
+  System process uses and in which drivers its threads start (read-only, without opening the game process); after the
+  session a "System process in session" entry in the log. If the helper is enabled: Settings → System → "Update helper".
 • New in 1.24.0: every stutter in a match is linked to the program that was using the CPU or disk at that moment – in the
   report next to the match "background program 5 (MsMpEng 3, Discord 2)"; VERSION CHANGES gets REAL FRAMES and STUTTERS
   IN MATCHES columns (before → after each graphics, driver or game change); automatic Settings clickability test before

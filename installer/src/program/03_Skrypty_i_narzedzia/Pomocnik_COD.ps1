@@ -8,6 +8,7 @@
 #   konfiguruj {siec, priorytet, defender} : na stałe z cofaniem – karta sieciowa bez oszczędzania energii, wysoki priorytet
 #                                procesora i dysku dla gry (Image File Execution Options\cod.exe\PerfOptions – bez dotykania procesu
 #                                gry), wykluczenia Microsoft Defender (folder gry ze Steama, cache shaderów NVIDIA i DirectX)
+#   diag-test                  : v3 – próbka procesu System (sterowniki) bez zmian w systemie – do sprawdzenia diagnostyki
 #   usun                       : cofa wszystko, usuwa zadanie i folder w Program Files
 # Każda zmiana ma zapisany stan sprzed zmiany (pomocnik_stan.json) – cofnięcie przywraca dokładnie to, co było.
 # Autor: claude-opus-5-5, 08.12.2026 (v1, COD Godmode 1.22.0)
@@ -15,9 +16,14 @@
 #    zmienna), więc po grze Wi-Fi zostawało wyłączone, a usługi zatrzymane. v2 zapisuje sesję poprawnie i jednorazowo naprawia
 #    pozostałości v1 (Restore-PozostalosciV1): włącza karty Wi-Fi, które v1 wyłączył (wg pomocnik.log) i które nadal są wyłączone,
 #    oraz uruchamia zatrzymane przez v1 usługi z autostartem. Pauza Windows Update z v1 wygasa sama (12 h).
-param([switch]$Instaluj, [string]$Uzytkownik, [string]$Wymiana, [switch]$Test)
+# v3 (10.12.2026, COD Godmode 1.25.0): diagnostyka procesu System na czas gry – osobny proces pomocnika (-Probkuj, niski priorytet)
+#    co 3 s liczy czas procesora wątków procesu System z migawki systemu (NtQuerySystemInformation – bez otwierania procesów, także
+#    gry) i przypisuje go do sterownika, w którym wątek startuje (EnumDeviceDrivers – adresy widoczne tylko z SeDebugPrivilege).
+#    Tylko odczyt, nic nie zmienia. Wyniki: Program Files\COD Godmode\system_watki_RRRRMMDD_GGMM.csv (chwile ≥450 ms / 3 s) i
+#    system_sterowniki.csv (podsumowanie sesji). Kończy się sam: koniec sesji, 5 min bez gry, 8 h. Akcja diag-test – próbka 2 s.
+param([switch]$Instaluj, [string]$Uzytkownik, [string]$Wymiana, [switch]$Test, [switch]$Probkuj)
 
-$wersjaPomocnika = 2
+$wersjaPomocnika = 3
 $ErrorActionPreference = 'Continue'
 try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } catch {}
 $kat = Join-Path $env:ProgramFiles 'COD Godmode'
@@ -146,6 +152,138 @@ function Set-WykluczeniaDefendera($S, [bool]$Wl) {
     return $null
 }
 
+# ---------------------------------------------------------------------------------------------------- v3: diagnostyka procesu System
+$sysTyp = @'
+using System; using System.Runtime.InteropServices; using System.Collections.Generic; using System.Text;
+public static class CodSysWatki {
+    [DllImport("ntdll.dll")] static extern int NtQuerySystemInformation(int cls, IntPtr buf, int len, out int ret);
+    [DllImport("psapi.dll", SetLastError = true)] static extern bool EnumDeviceDrivers([Out] UIntPtr[] a, uint cb, out uint need);
+    [DllImport("psapi.dll", CharSet = CharSet.Unicode)] static extern uint GetDeviceDriverBaseNameW(UIntPtr b, StringBuilder n, uint sz);
+    // wątki procesu System (PID 4) z migawki systemu (bez otwierania procesów): [adres startu, czas CPU w 100 ns, id wątku]
+    public static ulong[][] Probka() {
+        int len = 1 << 20; IntPtr buf = IntPtr.Zero; int ret;
+        for (int proba = 0; proba < 6; proba++) {
+            buf = Marshal.AllocHGlobal(len);
+            int st = NtQuerySystemInformation(5, buf, len, out ret);
+            if (st == unchecked((int)0xC0000004)) { Marshal.FreeHGlobal(buf); buf = IntPtr.Zero; len = Math.Max(len * 2, ret + 65536); continue; }
+            if (st != 0) { Marshal.FreeHGlobal(buf); return null; }
+            break;
+        }
+        if (buf == IntPtr.Zero) return null;
+        try {
+            long off = 0;
+            while (true) {
+                IntPtr p = new IntPtr(buf.ToInt64() + off);
+                int next = Marshal.ReadInt32(p, 0); int n = Marshal.ReadInt32(p, 4);
+                if (Marshal.ReadIntPtr(p, 0x50).ToInt64() == 4) {
+                    ulong[][] r = new ulong[n][];
+                    for (int i = 0; i < n; i++) {
+                        IntPtr t = new IntPtr(p.ToInt64() + 0x100 + (long)i * 0x50);
+                        long czas = Marshal.ReadInt64(t, 0) + Marshal.ReadInt64(t, 8);
+                        r[i] = new ulong[] { unchecked((ulong)Marshal.ReadIntPtr(t, 0x20).ToInt64()), (ulong)czas, (ulong)Marshal.ReadIntPtr(t, 0x30).ToInt64() };
+                    }
+                    return r;
+                }
+                if (next == 0) break; off += next;
+            }
+        } finally { Marshal.FreeHGlobal(buf); }
+        return null;
+    }
+    // sterowniki jądra: adresy bazowe rosnąco + nazwy (adresy niezerowe tylko z włączonym SeDebugPrivilege – pomocnik)
+    public static KeyValuePair<ulong, string>[] Sterowniki() {
+        uint need; EnumDeviceDrivers(null, 0, out need);
+        UIntPtr[] a = new UIntPtr[need / (uint)UIntPtr.Size]; if (a.Length == 0 || !EnumDeviceDrivers(a, need, out need)) return new KeyValuePair<ulong, string>[0];
+        List<KeyValuePair<ulong, string>> l = new List<KeyValuePair<ulong, string>>();
+        foreach (UIntPtr b in a) { if (b.ToUInt64() == 0) continue; StringBuilder sb = new StringBuilder(260); GetDeviceDriverBaseNameW(b, sb, 260); l.Add(new KeyValuePair<ulong, string>(b.ToUInt64(), sb.ToString())); }
+        l.Sort((x, y) => x.Key.CompareTo(y.Key)); return l.ToArray();
+    }
+    public static string Modul(KeyValuePair<ulong, string>[] s, ulong adr) {
+        if (adr == 0 || s.Length == 0) return "?";
+        int lo = 0, hi = s.Length - 1, best = -1;
+        while (lo <= hi) { int m = (lo + hi) / 2; if (s[m].Key <= adr) { best = m; lo = m + 1; } else hi = m - 1; }
+        return best < 0 ? "?" : s[best].Value;
+    }
+    static Dictionary<ulong, ulong> pop = null;
+    public static Dictionary<string, double> Suma = new Dictionary<string, double>();
+    public static double Razem = 0; public static int Probek = 0;
+    // krok co kilka sekund: czas CPU wątków Systemu od poprzedniej próbki (ms) w podziale na sterownik startu wątku
+    public static Dictionary<string, double> Krok(KeyValuePair<ulong, string>[] s) {
+        ulong[][] a = Probka(); if (a == null) return null;
+        Dictionary<ulong, ulong> teraz = new Dictionary<ulong, ulong>(a.Length); Dictionary<string, double> mod = new Dictionary<string, double>();
+        foreach (ulong[] x in a) {
+            teraz[x[2]] = x[1]; ulong p;
+            if (pop != null && pop.TryGetValue(x[2], out p) && x[1] > p) { double d = (x[1] - p) / 10000.0; string m = Modul(s, x[0]); double v; mod.TryGetValue(m, out v); mod[m] = v + d; }
+        }
+        bool pierwsza = (pop == null); pop = teraz; if (pierwsza) return null;
+        Probek++; foreach (KeyValuePair<string, double> kv in mod) { double v; Suma.TryGetValue(kv.Key, out v); Suma[kv.Key] = v + kv.Value; Razem += kv.Value; }
+        return mod;
+    }
+    public static double Razem_(Dictionary<string, double> d) { double t = 0; foreach (double v in d.Values) t += v; return t; }
+    public static string Top(Dictionary<string, double> d, int ile, double proc) {   // proc > 0: udział w % tej sumy zamiast ms
+        List<KeyValuePair<string, double>> l = new List<KeyValuePair<string, double>>(d); l.Sort((x, y) => y.Value.CompareTo(x.Value));
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < l.Count && i < ile; i++) { if (sb.Length > 0) sb.Append('|'); sb.Append(l[i].Key).Append(' ').Append(proc > 0 ? Math.Round(100.0 * l[i].Value / proc).ToString() + '%' : ((long)Math.Round(l[i].Value)).ToString()); }
+        return sb.ToString();
+    }
+}
+'@
+function Initialize-SysWatki {   # klasa + włączone SeDebugPrivilege (adresy sterowników); $true = adresy dostępne
+    try { [void][Diagnostics.Process]::EnterDebugMode() } catch {}
+    if (-not ('CodSysWatki' -as [type])) { Add-Type -TypeDefinition $sysTyp -ErrorAction Stop }
+    return ([CodSysWatki]::Sterowniki().Count -gt 0)
+}
+function Start-Probkowanie {   # osobny proces pomocnika na czas gry (zadanie kończy się od razu, próbkowanie trwa dalej)
+    try {
+        $cel = Join-Path $kat 'Pomocnik_COD.ps1'; if (-not (Test-Path $cel)) { return 'diagnostyka procesu System: brak pliku pomocnika w Program Files' }
+        $ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+        $p = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\conhost.exe') -ArgumentList ('--headless "' + $ps + '" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + $cel + '" -Probkuj') -WindowStyle Hidden -PassThru -ErrorAction Stop
+        return ('diagnostyka procesu System: włączona na czas gry (proces ' + $p.Id + ', próbki co 3 s)')
+    } catch { return ('diagnostyka procesu System: nie uruchomiona – ' + $_.Exception.Message) }
+}
+function Invoke-Probkowanie {   # pętla procesu -Probkuj
+    try { [Diagnostics.Process]::GetCurrentProcess().PriorityClass = 'BelowNormal' } catch {}
+    $pidP = Join-Path $kat 'probkowanie.pid'   # jeden proces próbkowania naraz
+    try { if (Test-Path $pidP) { $sp0 = [int]([IO.File]::ReadAllText($pidP).Trim()); if ($sp0 -and $sp0 -ne $PID -and (Get-Process -Id $sp0 -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -eq 'powershell' -and $_.StartTime -le (Get-Item $pidP).LastWriteTime })) { return } } } catch {}   # ten sam proces (nie PID użyty ponownie po restarcie)
+    try { [IO.File]::WriteAllText($pidP, [string]$PID, $utf8) } catch {}
+    try { Invoke-ProbkowaniePetla } finally { try { Remove-Item $pidP -Force -ErrorAction SilentlyContinue } catch {} }
+}
+function Invoke-ProbkowaniePetla {
+    $adresy = $false; try { $adresy = Initialize-SysWatki } catch { Log ('diagnostyka procesu System: ' + $_.Exception.Message); return }
+    $ster = [CodSysWatki]::Sterowniki(); $start = Get-Date
+    $plik = Join-Path $kat ('system_watki_{0:yyyyMMdd_HHmm}.csv' -f $start)
+    try { [IO.File]::WriteAllText($plik, "czas;system_ms;moduly`r`n", $utf8) } catch { Log ('diagnostyka procesu System: ' + $_.Exception.Message); return }
+    Log ('diagnostyka procesu System: start (' + $(if ($adresy) { 'sterowników: ' + $ster.Count } else { 'BEZ adresów sterowników – tylko suma' }) + ')')
+    $ostGra = $start; $graBylo = $false; $ostStan = $start; $powod = 'limit 8 h'; $nZap = 0
+    while (((Get-Date) - $start).TotalHours -lt 8) {
+        Start-Sleep -Seconds 3
+        $t = Get-Date
+        if (($t - $ostStan).TotalSeconds -ge 6) { $ostStan = $t; $st = Get-Stan; if ($st.Contains('wersja') -and -not ($st.sesja -and $st.sesja.aktywna)) { $powod = 'koniec sesji'; break } }   # nieudany odczyt (zapis w toku) – bez przerywania
+        if (@(Get-Process -Name 'cod', 'sp26-cod' -ErrorAction SilentlyContinue).Count) { $ostGra = $t; $graBylo = $true }   # po nazwie – bez uchwytu do gry
+        elseif (($t - $ostGra).TotalMinutes -ge $(if ($graBylo) { 5 } else { 15 })) { $powod = $(if ($graBylo) { '5 min bez gry' } else { 'gra nie wystartowała w 15 min' }); break }
+        $m = $null; try { $m = [CodSysWatki]::Krok($ster) } catch {}
+        if (-not $m) { continue }
+        $tot = [CodSysWatki]::Razem_($m)
+        if ($tot -ge 450 -and $nZap -lt 20000) { $nZap++; try { [IO.File]::AppendAllText($plik, ('{0:HH:mm:ss};{1};{2}' -f $t, [int][Math]::Round($tot), [CodSysWatki]::Top($m, 4, 0)) + "`r`n", $utf8) } catch {} }
+    }
+    $koniec = Get-Date; $n = [CodSysWatki]::Probek; $raz = [CodSysWatki]::Razem
+    $rdz = $(if ($n) { [Math]::Round(100.0 * $raz / ($n * 3000.0), 1) } else { 0 })
+    $mod = [CodSysWatki]::Top([CodSysWatki]::Suma, 6, [Math]::Max($raz, 1))
+    $sp = Join-Path $kat 'system_sterowniki.csv'
+    try {
+        if (-not (Test-Path $sp)) { [IO.File]::WriteAllText($sp, "data;start;koniec;minuty;rdzen_proc;chwil_450ms;adresy;moduly;plik`r`n", $utf8) }
+        [IO.File]::AppendAllText($sp, (@($start.ToString('yyyy-MM-dd'), $start.ToString('HH:mm'), $koniec.ToString('HH:mm'), [int][Math]::Round(($koniec - $start).TotalMinutes), ([string]$rdz).Replace('.', ','), $nZap, $(if ($adresy) { 'tak' } else { 'nie' }), $mod, (Split-Path $plik -Leaf)) -join ';') + "`r`n", $utf8)
+    } catch {}
+    try { Get-ChildItem $kat -Filter 'system_watki_*.csv' -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -Skip 30 | Remove-Item -Force -ErrorAction SilentlyContinue } catch {}
+    Log ('diagnostyka procesu System: koniec (' + $powod + ') – śr. ' + ([string]$rdz).Replace('.', ',') + '% jednego rdzenia, chwil ≥450 ms/3 s: ' + $nZap + $(if ($mod) { ' · ' + ($mod -replace '\|', ', ') } else { '' }))
+}
+function Get-DiagTest {   # akcja diag-test: dwie migawki co 2 s, bez zapisu plików
+    $adresy = Initialize-SysWatki; $ster = [CodSysWatki]::Sterowniki(); $a = [CodSysWatki]::Probka()
+    $w = @('wątków procesu System: ' + @($a).Count + ' · z adresem startu: ' + @($a | Where-Object { $_[0] -ne 0 }).Count + ' · sterowników z adresem: ' + $ster.Count)
+    [void][CodSysWatki]::Krok($ster); Start-Sleep -Seconds 2; $m = [CodSysWatki]::Krok($ster)
+    if ($m) { $w += ('2 s: ' + [int][CodSysWatki]::Razem_($m) + ' ms CPU · ' + ([CodSysWatki]::Top($m, 5, 0) -replace '\|', ', ')) }
+    return $w
+}
+
 # ---------------------------------------------------------------------------------------------------- na czas gry
 $wuKlucz = 'HKLM:\SOFTWARE\Microsoft\WindowsUpdate\UX\Settings'
 $wuNazwy = @('PauseUpdatesStartTime', 'PauseUpdatesExpiryTime', 'PauseFeatureUpdatesStartTime', 'PauseFeatureUpdatesEndTime', 'PauseQualityUpdatesStartTime', 'PauseQualityUpdatesEndTime')
@@ -186,6 +324,7 @@ function Start-Sesja($S, $O) {
         else { $w += 'Wi-Fi: zostaje – internet nie idzie po kablu' }
     }
     $S.sesja = $ses
+    if ($O.diag) { $w += Start-Probkowanie }   # v3: po zapisaniu sesji (proces próbkowania czyta stan sesji)
     return $w
 }
 function Stop-Sesja($S) {
@@ -243,8 +382,12 @@ if ($Test) {
     $p = Get-ItemProperty $wuKlucz -ErrorAction SilentlyContinue; 'Windows Update – pauza teraz: ' + $(if ($p -and $p.PauseUpdatesExpiryTime) { $p.PauseUpdatesExpiryTime } else { 'brak' })
     'IFEO cod.exe PerfOptions: ' + (Test-Path (Join-Path $ifeo 'cod.exe\PerfOptions'))
     'TiWorker pracuje: ' + (Test-InstalacjaTrwa)
+    try { [void](Initialize-SysWatki); $a = [CodSysWatki]::Probka(); 'proces System (migawka): wątków ' + @($a).Count + ' · z adresem startu ' + @($a | Where-Object { $_[0] -ne 0 }).Count + ' (bez administratora 0)' } catch { 'proces System (migawka): błąd – ' + $_.Exception.Message }
     exit
 }
+
+# ---------------------------------------------------------------------------------------------------- v3: próbkowanie procesu System (osobny proces na czas gry)
+if ($Probkuj) { Invoke-Probkowanie; exit }
 
 # ---------------------------------------------------------------------------------------------------- instalacja (z okna zgody administratora)
 if ($Instaluj) {
@@ -283,13 +426,14 @@ foreach ($f in $prosby) {
         if ($wiek -gt 30 -and [string]$z.akcja -ne 'sesja-koniec') { $wyn += 'prośba sprzed ponad 30 min – pominięta' }
         else {
             switch ([string]$z.akcja) {
-                'sesja-start' { $wyn += Start-Sesja $S @{ wu = [bool]$z.opcje.wu; indeks = [bool]$z.opcje.indeks; wifi = [bool]$z.opcje.wifi } }
+                'sesja-start' { $wyn += Start-Sesja $S @{ wu = [bool]$z.opcje.wu; indeks = [bool]$z.opcje.indeks; wifi = [bool]$z.opcje.wifi; diag = [bool]$z.opcje.diag } }   # v3: diag
                 'sesja-koniec' { $wyn += Stop-Sesja $S }
                 'konfiguruj' {
                     foreach ($r in @((Set-SiecBezOszczedzania $S ([bool]$z.opcje.siec)), (Set-PriorytetGry $S ([bool]$z.opcje.priorytet)), (Set-WykluczeniaDefendera $S ([bool]$z.opcje.defender)))) { if ($r) { $wyn += $r } }
                     if (-not $wyn.Count) { $wyn += 'bez zmian' }
                 }
                 'stan' { $wyn += 'pomocnik v' + $wersjaPomocnika + ' działa' }
+                'diag-test' { $wyn += Get-DiagTest }   # v3: tylko odczyt
                 'usun' {
                     if ($S.sesja -and $S.sesja.aktywna) { $wyn += Stop-Sesja $S }
                     foreach ($r in @((Set-SiecBezOszczedzania $S $false), (Set-PriorytetGry $S $false), (Set-WykluczeniaDefendera $S $false))) { if ($r) { $wyn += $r } }

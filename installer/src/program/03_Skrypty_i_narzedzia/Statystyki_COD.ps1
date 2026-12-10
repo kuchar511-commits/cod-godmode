@@ -15,6 +15,8 @@
 # v25 (29.11.2026, 1.10.0): Get-RaportSkok – raport otwarty od razu na meczu / sekcji (plik przejściowy z przekierowaniem,
 #      bo Windows gubi #kotwicę przy otwieraniu pliku); Start-Raport -Kotwica. 1.10.1: VRAM w statystykach GPU (vMax, vTot, v95Pct),
 #      „brak zdarzeń w dzienniku” jako szum diagnostyki.
+# v39 (10.12.2026, 1.25.0): pomocnik v3 – diagnostyka procesu System na czas gry (opcja diag w sesja-start razem z „Sesja bez
+#      przeszkód”); Get-SystemSterowniki / Format-SystemSterowniki – podsumowanie sesji z Program Files\COD Godmode\system_sterowniki.csv.
 # v38 (10.12.2026, 1.24.0): strażnik w tle zapisuje skoki z każdej próbki ($script:tlo.wiersz → kolumna „tlo” w pliku łącza), żeby każde
 #      przycięcie w meczu dało się połączyć z programem, który w tej chwili zajmował procesor lub dysk (Raport v33); Doradca: „program w tle”.
 # v37 (09.12.2026, 1.23.2): pomocnik systemowy w wersji 1 (błąd: nie cofał zmian na czas gry) nie dostaje już próśb sesja-start –
@@ -2117,12 +2119,28 @@ function Get-PomocnikWyniki {   # odpowiedzi pomocnika (odczyt i usunięcie plik
     return $w
 }
 function Start-PomocnikSesja {   # tryb gry, start: wstrzymanie Windows Update / indeksowania, Wi-Fi przy kablu (wg Ustawień)
-    try { $u = Get-UstawieniaTrybu; $o = @{ wu = [bool]$u.sysSesja; indeks = [bool]$u.sysSesja; wifi = [bool]$u.sysWifi } } catch { return $null }
+    try { $u = Get-UstawieniaTrybu; $o = @{ wu = [bool]$u.sysSesja; indeks = [bool]$u.sysSesja; wifi = [bool]$u.sysWifi; diag = [bool]$u.sysSesja } } catch { return $null }   # v39: diag – pomocnik v3 (starszy pomija)
     if (-not ($o.wu -or $o.wifi)) { return $null }
     $ps = Get-PomocnikStan; if ($ps -and [int]$ps.wersja -lt 2) { Stat-Log 'Pomocnik systemowy: wersja 1 nie cofała zmian po grze – zmiany na czas gry pominięte; zaktualizuj pomocnika: Ustawienia → System'; return $null }   # v37
     return (Invoke-Pomocnik 'sesja-start' $o)
 }
 function Stop-PomocnikSesja { return (Invoke-Pomocnik 'sesja-koniec' @{}) }
+# v39 (1.25.0): proces System w sesji – podsumowanie diagnostyki pomocnika v3 (sterowniki, w których startują wątki zajmujące procesor)
+function Get-SystemSterowniki([datetime]$Od) {   # wiersz sesji, która trwała jeszcze po $Od (start gry); $null = brak
+    try {
+        $p = Join-Path $script:PomocnikKatalog 'system_sterowniki.csv'; if (-not (Test-Path $p)) { return $null }
+        $w = @(Import-Csv $p -Delimiter ';' -Encoding UTF8 | Where-Object { $_.data -and $_.koniec })
+        for ($i = $w.Count - 1; $i -ge 0 -and $i -ge $w.Count - 5; $i--) {
+            $r = $w[$i]; $k = [datetime]::ParseExact($r.data + ' ' + $r.koniec, 'yyyy-MM-dd HH:mm', $null); if ($k -lt [datetime]::ParseExact($r.data + ' ' + $r.start, 'yyyy-MM-dd HH:mm', $null)) { $k = $k.AddDays(1) }   # po północy
+            if ($k -ge $Od.AddMinutes(-1)) { return $r }
+        }
+    } catch {}
+    return $null
+}
+function Format-SystemSterowniki($R) {
+    if (-not $R) { return '' }
+    return ('śr. ' + $R.rdzen_proc + '% jednego rdzenia, chwil ≥450 ms/3 s: ' + $R.chwil_450ms + $(if ([string]$R.adresy -eq 'tak' -and $R.moduly) { ' · ' + (([string]$R.moduly) -replace '\|', ', ') } elseif ([string]$R.adresy -ne 'tak') { ' · bez nazw sterowników (brak uprawnień)' } else { '' }))
+}
 # v36 (1.23.0): optymalizacja na czas gry (bez uprawnień administratora). Zwraca, co przestawiono – do pliku stanu, żeby po grze
 # (albo po awarii – Strażnik) wrócić do poprzednich ustawień. Przywraca tylko, jeśli w międzyczasie nikt nie zmienił trybu ręcznie.
 function Start-OptymalizacjaGry {

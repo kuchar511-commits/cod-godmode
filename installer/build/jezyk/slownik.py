@@ -517,3 +517,9 @@ DOK.update({
 'z programem w tle (skok procesora albo dysku) – nazwy przy meczu w tabeli MECZE': 'with a background program (CPU or disk spike) – names next to the match in the MATCHES table',
 'z programem w tle (skok procesora albo dysku) – nazwy w raporcie przy meczu': 'with a background program (CPU or disk spike) – names in the report next to the match',
 })
+
+# 1.25.0 (10.12.2026): pomocnik v3 – diagnostyka procesu System na czas gry
+DOK.update({
+'pomocnik systemowy do aktualizacji – Ustawienia → System → Zaktualizuj pomocnika (pomiar procesu System w czasie gry)': 'system helper needs an update – Settings → System → Update helper (measuring the System process during the game)',
+'Pauza aktualizacji (sama wygasa po 12 h), zatrzymane pobieranie w tle i indeksowanie plików. Trwającej instalacji nie przerywa. Do tego pomiar, które sterowniki obciążają proces System (tylko odczyt). OneDrive, iCloud i Łącze z telefonem tryb gry zamyka już teraz.': 'Update pause (expires by itself after 12 h), background downloads and file indexing stopped. A running installation is not interrupted. Plus a measurement of which drivers load the System process (read-only). Game mode already closes OneDrive, iCloud and Phone Link.',
+})

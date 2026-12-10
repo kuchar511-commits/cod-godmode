@@ -1,8 +1,11 @@
-﻿COD Godmode v1.24.0 (10.12.2026)   (do wersji 1.6.7: COD_goodmode)
+﻿COD Godmode v1.25.0 (10.12.2026)   (do wersji 1.6.7: COD_goodmode)
 Nakładka i tracker trybu gry dla Call of Duty (Call of Duty HQ – MW4 / Warzone: Steam, Battle.net albo aplikacja Xbox / PC Game Pass)
 Autor: Marcin · skrypty: claude-opus-5-5
 
 CO ROBI
+• Nowe w 1.25.0: pomocnik systemowy w wersji 3 – przy „Sesji bez przeszkód” mierzy w czasie gry, ile procesora zajmuje
+  proces System i w których sterownikach startują jego wątki (tylko odczyt, bez otwierania procesu gry); po sesji wpis
+  „Proces System w sesji” w dzienniku. Jeśli pomocnik jest włączony: Ustawienia → System → „Zaktualizuj pomocnika”.
 • Nowe w 1.24.0: każde przycięcie w meczu łączone z programem, który w tej chwili zajmował procesor albo dysk – w raporcie
   przy meczu „program w tle 5 (MsMpEng 3, Discord 2)”; w ZMIANACH WERSJI kolumny PRAWDZIWE KLATKI i PRZYCIĘCIA W MECZACH
   (przed → po każdej zmianie grafiki, sterownika, gry); automatyczny test klikalności okna Ustawień przed każdym wydaniem.
