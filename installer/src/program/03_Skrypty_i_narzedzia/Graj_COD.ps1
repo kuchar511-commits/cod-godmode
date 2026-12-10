@@ -256,6 +256,8 @@ function Show-PytanieZamknijGre {
         Log ("Wyjście z gry z panelu trybu gry (jak Alt+F4; okien: $n)")
     }
 }
+# v50 (10.12.2026, COD Godmode 1.25.1): na podsumowanie procesu System czeka do 15 s (w krótkiej sesji 10.12 o 18:48 pomocnik zapisał
+#     je sekundę po 8-sekundowym czekaniu).
 # v49 (10.12.2026, COD Godmode 1.25.0): na końcu sesji wpis „Proces System w sesji” – podsumowanie diagnostyki pomocnika v3
 #     (ile procesora zajmował proces System i w których sterownikach startują jego wątki); tylko gdy pomocnik v3 prowadził sesję.
 # v48 (10.12.2026, COD Godmode 1.24.0): plik łącza ma kolumnę „tlo” (skoki procesora i dysku programów w tle z próbki strażnika) –
@@ -1749,7 +1751,7 @@ finally {
     }
 
     if ($script:statOk -and $sessionStart -and $script:pomSesja) {   # v49: proces System (pomocnik v3 kończy próbkowanie kilka sekund po prośbie sesja-koniec)
-        try { $pst = Get-PomocnikStan; if ($pst -and [int]$pst.wersja -ge 3) { $sS = $null; for ($i = 0; $i -lt 8 -and -not $sS; $i++) { $sS = Get-SystemSterowniki $sessionStart; if (-not $sS) { Start-Sleep -Seconds 1 } }; if ($sS) { Log ('Proces System w sesji: ' + (Format-SystemSterowniki $sS)) } else { Log 'Proces System w sesji: brak podsumowania od pomocnika (dziennik pomocnika)' } } } catch {}
+        try { $pst = Get-PomocnikStan; if ($pst -and [int]$pst.wersja -ge 3) { $sS = $null; for ($i = 0; $i -lt 15 -and -not $sS; $i++) { $sS = Get-SystemSterowniki $sessionStart; if (-not $sS) { Start-Sleep -Seconds 1 } }; if ($sS) { Log ('Proces System w sesji: ' + (Format-SystemSterowniki $sS)) } else { Log 'Proces System w sesji: brak podsumowania od pomocnika (dziennik pomocnika)' } } } catch {}
     }
 
     # Sesja zakończona poprawnie → usuń plik stanu

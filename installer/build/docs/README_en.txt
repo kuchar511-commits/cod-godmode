@@ -1,8 +1,11 @@
-﻿COD Godmode v1.25.0 (10.12.2026)
+﻿COD Godmode v1.25.1 (10.12.2026)
 Game mode, overlay and performance tracker for Call of Duty (Call of Duty HQ – Modern Warfare / Warzone: Steam, Battle.net or the Xbox app / PC Game Pass)
 Author: Marcin · scripts: claude-opus-5-5 · github.com/kuchar511-commits/cod-godmode
 
 WHAT IT DOES
+• Fix in 1.25.1: the System process measurement now names drivers loaded during the game correctly (the game's anti-cheat
+  threads were attributed to MSI Afterburner), and the log describes known drivers (Windows kernel, DirectX scheduler,
+  NVIDIA driver, game anti-cheat). Helper version 4 – Settings → System → "Update helper".
 • New in 1.25.0: system helper version 3 – with "Uninterrupted session" it measures during the game how much CPU the
   System process uses and in which drivers its threads start (read-only, without opening the game process); after the
   session a "System process in session" entry in the log. If the helper is enabled: Settings → System → "Update helper".

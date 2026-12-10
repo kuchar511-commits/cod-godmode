@@ -15,6 +15,8 @@
 # v25 (29.11.2026, 1.10.0): Get-RaportSkok – raport otwarty od razu na meczu / sekcji (plik przejściowy z przekierowaniem,
 #      bo Windows gubi #kotwicę przy otwieraniu pliku); Start-Raport -Kotwica. 1.10.1: VRAM w statystykach GPU (vMax, vTot, v95Pct),
 #      „brak zdarzeń w dzienniku” jako szum diagnostyki.
+# v40 (10.12.2026, 1.25.1): Format-SystemSterowniki – opisy znanych sterowników (jądro Windows, planista DirectX, sterownik NVIDIA,
+#      antycheat gry, MSI Afterburner, Microsoft Defender) i kolumna chwil_30proc (pomocnik v4).
 # v39 (10.12.2026, 1.25.0): pomocnik v3 – diagnostyka procesu System na czas gry (opcja diag w sesja-start razem z „Sesja bez
 #      przeszkód”); Get-SystemSterowniki / Format-SystemSterowniki – podsumowanie sesji z Program Files\COD Godmode\system_sterowniki.csv.
 # v38 (10.12.2026, 1.24.0): strażnik w tle zapisuje skoki z każdej próbki ($script:tlo.wiersz → kolumna „tlo” w pliku łącza), żeby każde
@@ -2137,9 +2139,14 @@ function Get-SystemSterowniki([datetime]$Od) {   # wiersz sesji, która trwała 
     } catch {}
     return $null
 }
+$script:SterownikiOpisy = @{ 'ntoskrnl.exe' = 'jądro Windows'; 'dxgmms2.sys' = 'planista DirectX'; 'dxgkrnl.sys' = 'jądro grafiki DirectX'; 'nvlddmkm.sys' = 'sterownik NVIDIA'; 'Randgrid.sys' = 'antycheat gry'; 'RTCore64.sys' = 'MSI Afterburner'; 'WdFilter.sys' = 'Microsoft Defender'; 'tcpip.sys' = 'sieć'; 'ndis.sys' = 'sieć' }   # v40
 function Format-SystemSterowniki($R) {
     if (-not $R) { return '' }
-    return ('śr. ' + $R.rdzen_proc + '% jednego rdzenia, chwil ≥450 ms/3 s: ' + $R.chwil_450ms + $(if ([string]$R.adresy -eq 'tak' -and $R.moduly) { ' · ' + (([string]$R.moduly) -replace '\|', ', ') } elseif ([string]$R.adresy -ne 'tak') { ' · bez nazw sterowników (brak uprawnień)' } else { '' }))
+    $ch = $(if ($R.PSObject.Properties['chwil_30proc']) { $(if ([string]$R.chwil_30proc) { ', chwil ≥30% rdzenia: ' + $R.chwil_30proc } else { '' }) } elseif ($R.PSObject.Properties['chwil_450ms']) { ', chwil ≥450 ms/3 s: ' + $R.chwil_450ms } else { '' })   # v40: kolumna pomocnika v4 (v3: chwil_450ms)
+    $mod = ''
+    if ([string]$R.adresy -eq 'tak' -and $R.moduly) { $mod = ' · ' + ((([string]$R.moduly) -split '\|' | ForEach-Object { $n = ($_ -split ' ')[0]; $_ + $(if ($script:SterownikiOpisy[$n]) { ' (' + $script:SterownikiOpisy[$n] + ')' } else { '' }) }) -join ', ') }
+    elseif ([string]$R.adresy -ne 'tak') { $mod = ' · bez nazw sterowników (brak uprawnień)' }
+    return ('śr. ' + $R.rdzen_proc + '% jednego rdzenia' + $ch + $mod)
 }
 # v36 (1.23.0): optymalizacja na czas gry (bez uprawnień administratora). Zwraca, co przestawiono – do pliku stanu, żeby po grze
 # (albo po awarii – Strażnik) wrócić do poprzednich ustawień. Przywraca tylko, jeśli w międzyczasie nikt nie zmienił trybu ręcznie.

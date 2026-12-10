@@ -21,9 +21,14 @@
 #    gry) i przypisuje go do sterownika, w którym wątek startuje (EnumDeviceDrivers – adresy widoczne tylko z SeDebugPrivilege).
 #    Tylko odczyt, nic nie zmienia. Wyniki: Program Files\COD Godmode\system_watki_RRRRMMDD_GGMM.csv (chwile ≥450 ms / 3 s) i
 #    system_sterowniki.csv (podsumowanie sesji). Kończy się sam: koniec sesji, 5 min bez gry, 8 h. Akcja diag-test – próbka 2 s.
+# v4 (10.12.2026, COD Godmode 1.25.1): lista sterowników odświeżana po starcie gry i co ~30 s – w v3 brana raz na starcie, więc wątki
+#    sterownika załadowanego później (antycheat gry Randgrid.sys ładuje się ze startem gry) trafiały do sterownika o najbliższym
+#    niższym adresie (w sesjach 10.12 – RTCore64.sys, MSI Afterburner). Chwila zapisywana od 900 ms / 3 s (30% rdzenia; w grze
+#    proces System prawie zawsze ma ≥450 ms); kolumna podsumowania chwil_30proc (stary nagłówek chwil_450ms – zamieniany raz,
+#    stare wartości wyczyszczone).
 param([switch]$Instaluj, [string]$Uzytkownik, [string]$Wymiana, [switch]$Test, [switch]$Probkuj)
 
-$wersjaPomocnika = 3
+$wersjaPomocnika = 4
 $ErrorActionPreference = 'Continue'
 try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } catch {}
 $kat = Join-Path $env:ProgramFiles 'COD Godmode'
@@ -253,28 +258,33 @@ function Invoke-ProbkowaniePetla {
     $plik = Join-Path $kat ('system_watki_{0:yyyyMMdd_HHmm}.csv' -f $start)
     try { [IO.File]::WriteAllText($plik, "czas;system_ms;moduly`r`n", $utf8) } catch { Log ('diagnostyka procesu System: ' + $_.Exception.Message); return }
     Log ('diagnostyka procesu System: start (' + $(if ($adresy) { 'sterowników: ' + $ster.Count } else { 'BEZ adresów sterowników – tylko suma' }) + ')')
-    $ostGra = $start; $graBylo = $false; $ostStan = $start; $powod = 'limit 8 h'; $nZap = 0
+    $ostGra = $start; $graBylo = $false; $ostStan = $start; $powod = 'limit 8 h'; $nZap = 0; $nKrok = 0
     while (((Get-Date) - $start).TotalHours -lt 8) {
         Start-Sleep -Seconds 3
         $t = Get-Date
         if (($t - $ostStan).TotalSeconds -ge 6) { $ostStan = $t; $st = Get-Stan; if ($st.Contains('wersja') -and -not ($st.sesja -and $st.sesja.aktywna)) { $powod = 'koniec sesji'; break } }   # nieudany odczyt (zapis w toku) – bez przerywania
-        if (@(Get-Process -Name 'cod', 'sp26-cod' -ErrorAction SilentlyContinue).Count) { $ostGra = $t; $graBylo = $true }   # po nazwie – bez uchwytu do gry
+        if (@(Get-Process -Name 'cod', 'sp26-cod' -ErrorAction SilentlyContinue).Count) { $ostGra = $t; if (-not $graBylo) { try { $ster = [CodSysWatki]::Sterowniki() } catch {} }; $graBylo = $true }   # po nazwie – bez uchwytu do gry; v4: sterowniki gry
         elseif (($t - $ostGra).TotalMinutes -ge $(if ($graBylo) { 5 } else { 15 })) { $powod = $(if ($graBylo) { '5 min bez gry' } else { 'gra nie wystartowała w 15 min' }); break }
+        $nKrok++; if (($nKrok % 10) -eq 0) { try { $ster = [CodSysWatki]::Sterowniki() } catch {} }   # v4: sterowniki załadowane w trakcie (np. antycheat)
         $m = $null; try { $m = [CodSysWatki]::Krok($ster) } catch {}
         if (-not $m) { continue }
         $tot = [CodSysWatki]::Razem_($m)
-        if ($tot -ge 450 -and $nZap -lt 20000) { $nZap++; try { [IO.File]::AppendAllText($plik, ('{0:HH:mm:ss};{1};{2}' -f $t, [int][Math]::Round($tot), [CodSysWatki]::Top($m, 4, 0)) + "`r`n", $utf8) } catch {} }
+        if ($tot -ge 900 -and $nZap -lt 20000) { $nZap++; try { [IO.File]::AppendAllText($plik, ('{0:HH:mm:ss};{1};{2}' -f $t, [int][Math]::Round($tot), [CodSysWatki]::Top($m, 4, 0)) + "`r`n", $utf8) } catch {} }   # v4: próg 30% rdzenia
     }
     $koniec = Get-Date; $n = [CodSysWatki]::Probek; $raz = [CodSysWatki]::Razem
     $rdz = $(if ($n) { [Math]::Round(100.0 * $raz / ($n * 3000.0), 1) } else { 0 })
     $mod = [CodSysWatki]::Top([CodSysWatki]::Suma, 6, [Math]::Max($raz, 1))
     $sp = Join-Path $kat 'system_sterowniki.csv'
     try {
-        if (-not (Test-Path $sp)) { [IO.File]::WriteAllText($sp, "data;start;koniec;minuty;rdzen_proc;chwil_450ms;adresy;moduly;plik`r`n", $utf8) }
+        if (-not (Test-Path $sp)) { [IO.File]::WriteAllText($sp, "data;start;koniec;minuty;rdzen_proc;chwil_30proc;adresy;moduly;plik`r`n", $utf8) }
+        else {   # v4: nagłówek v3 (chwil_450ms) → chwil_30proc, stare liczby (inny próg) wyczyszczone
+            $lin = [IO.File]::ReadAllLines($sp, $utf8)
+            if ($lin.Count -and $lin[0] -match 'chwil_450ms') { $lin[0] = $lin[0].Replace('chwil_450ms', 'chwil_30proc'); for ($i = 1; $i -lt $lin.Count; $i++) { $c = $lin[$i] -split ';'; if ($c.Count -ge 6) { $c[5] = ''; $lin[$i] = $c -join ';' } }; [IO.File]::WriteAllLines($sp, $lin, $utf8) }
+        }
         [IO.File]::AppendAllText($sp, (@($start.ToString('yyyy-MM-dd'), $start.ToString('HH:mm'), $koniec.ToString('HH:mm'), [int][Math]::Round(($koniec - $start).TotalMinutes), ([string]$rdz).Replace('.', ','), $nZap, $(if ($adresy) { 'tak' } else { 'nie' }), $mod, (Split-Path $plik -Leaf)) -join ';') + "`r`n", $utf8)
     } catch {}
     try { Get-ChildItem $kat -Filter 'system_watki_*.csv' -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -Skip 30 | Remove-Item -Force -ErrorAction SilentlyContinue } catch {}
-    Log ('diagnostyka procesu System: koniec (' + $powod + ') – śr. ' + ([string]$rdz).Replace('.', ',') + '% jednego rdzenia, chwil ≥450 ms/3 s: ' + $nZap + $(if ($mod) { ' · ' + ($mod -replace '\|', ', ') } else { '' }))
+    Log ('diagnostyka procesu System: koniec (' + $powod + ') – śr. ' + ([string]$rdz).Replace('.', ',') + '% jednego rdzenia, chwil ≥30% rdzenia: ' + $nZap + $(if ($mod) { ' · ' + ($mod -replace '\|', ', ') } else { '' }))
 }
 function Get-DiagTest {   # akcja diag-test: dwie migawki co 2 s, bez zapisu plików
     $adresy = Initialize-SysWatki; $ster = [CodSysWatki]::Sterowniki(); $a = [CodSysWatki]::Probka()
