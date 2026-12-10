@@ -13,6 +13,8 @@
 #      panelu i powiadomień przez krótki zegar akcji) – mniej CPU w spoczynku; gra wykrywana z migawki systemu (Initialize-Migawka,
 #      bez otwierania procesów), Get-Process tylko gdy gra jest; tryb diagnostyczny (Save-BledyCiche co 5 min); porządek w kopiach
 #      zapasowych raz na uruchomienie (5 najnowszych wersji, starsze do archiwum ZIP); tryby testowe piszą do %TEMP%.
+# v26 (10.12.2026, 1.26.0): Ustawienia → Tryb gry – „Programy w tle na rdzenie oszczędne” (optTlo) i „Dźwięk po skanie startowym
+#      gry” (skanDzwiek).
 # v25 (10.12.2026, 1.25.0): uwaga o aktualizacji pomocnika mówi, co da v3 (diagnostyka procesu System na czas gry); opis „Sesja bez
 #      przeszkód” wspomina pomiar procesu System.
 # v24 (10.12.2026, 1.24.0): test klikalności okna Ustawień w -TestPanel (każda kontrolka na każdej stronie: włączona, niczym niezasłonięta
@@ -1547,6 +1549,14 @@ function New-UstawieniaUI {
             <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Style="{StaticResource WTytul}" Text="Zasilanie Windows: Najlepsza wydajność na czas gry"/><TextBlock Style="{StaticResource WOpis}" Text="Tryb zasilania z Ustawień Windows (System → Zasilanie) przełączany przy starcie trybu gry, po grze wraca poprzedni. Bez uprawnień administratora."/></StackPanel>
             <CheckBox x:Name="OptZasilanie" Grid.Column="2" Margin="16,0,0,0"/></Grid></Border>
           <Border Style="{StaticResource Wiersz}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <TextBlock Style="{StaticResource Ik}" Text="&#xEC4A;"/>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Style="{StaticResource WTytul}" Text="Programy w tle na rdzenie oszczędne na czas gry"/><TextBlock Style="{StaticResource WOpis}" Text="Tryb wydajności Windows dla programów w tle (Steam, SteelSeries, Afterburner, Legion Toolkit, iCloud, WebView): procesor wykonuje je na rdzeniach oszczędnych, rdzenie wydajne zostają dla gry. Nic nie jest zamykane, po grze wraca normalnie."/></StackPanel>
+            <CheckBox x:Name="OptTlo" Grid.Column="2" Margin="16,0,0,0"/></Grid></Border>
+          <Border Style="{StaticResource Wiersz}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <TextBlock Style="{StaticResource Ik}" Text="&#xE767;"/>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Style="{StaticResource WTytul}" Text="Dźwięk po skanie startowym gry"/><TextBlock Style="{StaticResource WOpis}" Text="Przez pierwsze minuty po starcie gry proces System zajmuje cały rdzeń (najpewniej antycheat) i przycięć jest więcej. Krótki dźwięk, gdy to minie – wtedy najlepiej zaczynać mecz."/></StackPanel>
+            <CheckBox x:Name="OptSkan" Grid.Column="2" Margin="16,0,0,0"/></Grid></Border>
+          <Border Style="{StaticResource Wiersz}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
             <TextBlock Style="{StaticResource Ik}" Text="&#xE770;"/>
             <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Style="{StaticResource WTytul}" Text="Więcej optymalizacji Windows"/><TextBlock Style="{StaticResource WOpis}" Text="Wstrzymanie Windows Update i indeksowania, Wi-Fi wyłączone przy kablu, karta sieciowa bez oszczędzania energii, wyższy priorytet gry, wykluczenia Defendera."/></StackPanel>
             <Button x:Name="OptSystem" Grid.Column="2" Style="{StaticResource Btn}" Content="Otwórz stronę System" Margin="16,0,0,0"/></Grid></Border>
@@ -1859,6 +1869,7 @@ function Initialize-UstawieniaV5($ui) {
     if ($tl -eq 'przejrzysty') { $ui.FindName('TloPrzejrzyste').IsChecked = $true } elseif ($tl -eq 'akryl') { $ui.FindName('TloAkryl').IsChecked = $true } else { $ui.FindName('TloDelikatne').IsChecked = $true }
     $ui.FindName('RaportAuto').IsChecked = [bool]$u.raportAuto
     $ui.FindName('OptLegion').IsChecked = [bool]$u.optLegion; $ui.FindName('OptZasilanie').IsChecked = [bool]$u.optZasilanie   # v23: optymalizacja gry
+    $ui.FindName('OptTlo').IsChecked = [bool]$u.optTlo; $ui.FindName('OptSkan').IsChecked = [bool]$u.skanDzwiek   # v26
     if (-not (Test-LegionToolkit)) { $ui.FindName('OptLegion').IsEnabled = $false; $ui.FindName('OptLegionOpis').Text = 'Wymaga Lenovo Legion Toolkit (laptopy Lenovo Legion) – na tym komputerze go nie ma.' }
     try { $ui.FindName('OptStan').Text = Get-OptStanTekst } catch {}
     $ui.FindName('OptSystem').add_Click({ try { foreach ($it in $script:uiUst.FindName('Nav').Items) { if ([string]$it.Tag -eq 'System') { $it.IsSelected = $true } } } catch {} })
@@ -1968,6 +1979,8 @@ function Save-UstawieniaZOkna($ui) {
         $u.raportAuto = [bool]$ui.FindName('RaportAuto').IsChecked
         $oL = [bool]$ui.FindName('OptLegion').IsChecked; $oZ = [bool]$ui.FindName('OptZasilanie').IsChecked   # v23: optymalizacja gry
         if ($oL -ne [bool]$u.optLegion -or $oZ -ne [bool]$u.optZasilanie) { $u.optLegion = $oL; $u.optZasilanie = $oZ; $zm += 'optymalizacja gry' }
+        $optTl = [bool]$ui.FindName('OptTlo').IsChecked; $optSk = [bool]$ui.FindName('OptSkan').IsChecked   # v26
+        if ($optTl -ne [bool]$u.optTlo -or $optSk -ne [bool]$u.skanDzwiek) { $u.optTlo = $optTl; $u.skanDzwiek = $optSk; $zm += 'programy w tle' }
         foreach ($k in @($u.powiadomienia.Keys)) { $cb = $ui.FindName('Pow_' + $k); if ($cb) { $u.powiadomienia[$k] = [bool]$cb.IsChecked } }
         $u.ciszaNocna = [bool]$ui.FindName('CiszaNocna').IsChecked; $u.diagnostyka = [bool]$ui.FindName('Diagnostyka').IsChecked
         $u.aktualizacjeAuto = [bool]$ui.FindName('AktAuto').IsChecked; $script:aktAuto = [bool]$u.aktualizacjeAuto   # v9

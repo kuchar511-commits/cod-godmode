@@ -256,6 +256,9 @@ function Show-PytanieZamknijGre {
         Log ("Wyjście z gry z panelu trybu gry (jak Alt+F4; okien: $n)")
     }
 }
+# v51 (10.12.2026, COD Godmode 1.26.0): programy w tle w trybie wydajności Windows na czas gry (Start-/Stop-TloOszczedne – rdzenie E
+#     dla tła, rdzenie P dla gry; nowe procesy z listy dopisywane co 60 s) i skan startowy gry: proces System z migawki systemu co ~5 s,
+#     po końcu skanu (najpewniej antycheat) wpis w dzienniku i dźwięk (Ustawienia → Tryb gry).
 # v50 (10.12.2026, COD Godmode 1.25.1): na podsumowanie procesu System czeka do 15 s (w krótkiej sesji 10.12 o 18:48 pomocnik zapisał
 #     je sekundę po 8-sekundowym czekaniu).
 # v49 (10.12.2026, COD Godmode 1.25.0): na końcu sesji wpis „Proces System w sesji” – podsumowanie diagnostyki pomocnika v3
@@ -830,6 +833,28 @@ function Probe-Net {
     } elseif ($in -gt 150) {
         Log ("Łącze: skok opóźnienia – internet $in ms (antena $(if ($gw -ne $null) { "$gw ms" } else { 'brak' }))")
     }
+}
+# v51 (1.26.0): skan startowy gry – proces System (PID 4) z migawki systemu, bez otwierania procesów; logika w Step-SkanStartowy (Statystyki)
+$script:skanStart = $null; $script:skanStartDzw = $null
+function Update-SkanStartowy {
+    $s = $script:skanStart; if (-not $s -or $s.wynik) { return }
+    if (-not (Initialize-Migawka)) { $s.wynik = 'blad'; return }
+    $p = $null; foreach ($x in [CodGm.Procesy]::Wszystkie()) { if ($x.Id -eq 4) { $p = $x; break } }
+    if (-not $p) { return }
+    $t = Get-Date
+    if ($null -ne $s.cpu -and $s.t) {
+        $dt = ($t - $s.t).TotalSeconds
+        if ($dt -gt 0.5) {
+            $proc = ([double]($p.Cpu - $s.cpu) / 10000.0) / ($dt * 1000.0) * 100.0
+            $r = Step-SkanStartowy $s $proc $dt $t
+            if ($r -eq 'gotowe') {
+                Log ('Skan startowy gry zakończony – proces System zajmował rdzeń przez ' + ([string][Math]::Round(($t - $s.od).TotalMinutes, 1)).Replace('.', ',') + ' min (najpewniej antycheat); można zaczynać mecz')
+                if ($s.dzwiek) { try { $wav = Join-Path $env:WINDIR 'Media\Windows Notify System Generic.wav'; if (Test-Path $wav) { $script:skanStartDzw = New-Object System.Media.SoundPlayer $wav; $script:skanStartDzw.Play() } else { [System.Media.SystemSounds]::Asterisk.Play() } } catch {} }
+                try { if (-not $script:CodPodgladWl) { $tray.Text = 'COD Godmode · skan startowy zakończony – można grać' } } catch {}
+            } elseif ($r -eq 'brak') { Log 'Skan startowy gry: bez długiego obciążenia procesu System w pierwszych 10 min' }
+        }
+    }
+    $s.cpu = $p.Cpu; $s.t = $t
 }
 # --- Status na żywo (menu w zasobniku + panel HUD) ---
 function Get-Status {
@@ -1416,6 +1441,15 @@ if ($script:statOk -and -not $TestStatus) {
         foreach ($k in 'zasilanie', 'legion') { try { if ($prev.opt.$k -and -not $script:optSesja[$k]) { $script:optSesja[$k] = [string]$prev.opt.$k } } catch {} }
     }
 }
+# 1e. v51 (1.26.0): programy w tle w trybie wydajności Windows (rdzenie E) i skan startowy gry (wg Ustawienia → Tryb gry)
+$script:tloOsz = @(); $script:tloOszWl = $false; $script:tloOszT = Get-Date
+if ($script:statOk -and -not $TestStatus) {
+    $uT = $null; try { $uT = Get-UstawieniaTrybu } catch {}
+    if ($uT -and $uT.optTlo) {
+        try { $script:tloOsz = @(Start-TloOszczedne $null); $script:tloOszWl = $true; Log ('Programy w tle: tryb wydajności Windows (rdzenie E) na czas gry – ' + @($script:tloOsz).Count + ' proc.: ' + (Format-TloOszczedne $script:tloOsz)) } catch { Log ('Programy w tle (tryb wydajności): ' + $_.Exception.Message) }
+    }
+    $script:skanStart = @{ wys = 0.0; nis = 0.0; wykryty = $false; wynik = $null; od = $null; poczatek = $null; koniec = $null; cpu = $null; t = $null; dzwiek = [bool]($uT -and $uT.skanDzwiek) }
+}
 try {
     @{ start = (Get-Date).ToString('s'); pid = $PID; oneDrive = $oneDriveWasRunning; iCloud = $iCloudWasRunning; phone = $phoneWasRunning
        programy = @($programyZamkniete); chlodzenie = $script:chlodzenieOn; pomocnik = $script:pomSesja; opt = $script:optSesja } | ConvertTo-Json -Depth 4 |
@@ -1602,6 +1636,8 @@ try {
             if ($script:statOk -and $sessionStart -and ((Get-Date) - $script:tPunkt).TotalMinutes -ge 10) { $script:tPunkt = Get-Date; try { [void](Save-PunktSesji $sessionStart $net $(if ($script:netCsv) { Split-Path $script:netCsv -Leaf } else { '' })) } catch {} }   # v37: punkt kontrolny
             if (Test-Game) {
                 $gone = 0; Probe-Net
+                if ($script:skanStart) { try { Update-SkanStartowy } catch {} }   # v51
+                if ($script:tloOszWl -and ((Get-Date) - $script:tloOszT).TotalSeconds -ge 60) { $script:tloOszT = Get-Date; try { $script:tloOsz = @(Start-TloOszczedne $script:tloOsz) } catch {} }   # v51: nowe procesy z listy
                 $skan++; if ($script:statOk -and ($skan % 3) -eq 0) { try { [void](Invoke-BenchmarkScan) } catch {} }   # nowy raport benchmarku (co ~15 s)
                 if (Test-OknoGry) { $script:oknoWidziane = $true; $bezOkna = 0 } elseif ($script:oknoWidziane) { $bezOkna += 5 }   # v23
                 if ($bezOkna -ge 15) { $script:koniecPoOknie = $true; break }
@@ -1646,6 +1682,7 @@ finally {
     if ($phoneWasRunning)    { Log 'Łącze z telefonem: wznowi się samo' }
     if ($script:pomSesja) { try { if (Stop-PomocnikSesja) { Log 'Pomocnik systemowy: prośba o cofnięcie zmian na czas gry wysłana – wynik w dzienniku ikony i pomocnika' } } catch {} }   # v44; v46: opis zgodny z prawdą
     if ($script:statOk -and $script:optSesja -and $script:optSesja.Count) { try { Stop-OptymalizacjaGry $script:optSesja } catch {} }   # v45
+    if ($script:statOk -and $script:tloOszWl) { try { $nO = Stop-TloOszczedne $script:tloOsz; Log ('Programy w tle: tryb wydajności wyłączony – ' + $nO + ' z ' + @($script:tloOsz).Count + ' proc. (reszta zakończyła się w trakcie)') } catch {} }   # v51
     # 5b. v7: programy w tle z powrotem, wentylatory z powrotem na krzywą Legion
     $chlodzenieSesji = $script:chlodzenieOn
     if ($script:statOk) {

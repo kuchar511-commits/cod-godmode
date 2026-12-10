@@ -15,6 +15,8 @@
 # v25 (29.11.2026, 1.10.0): Get-RaportSkok – raport otwarty od razu na meczu / sekcji (plik przejściowy z przekierowaniem,
 #      bo Windows gubi #kotwicę przy otwieraniu pliku); Start-Raport -Kotwica. 1.10.1: VRAM w statystykach GPU (vMax, vTot, v95Pct),
 #      „brak zdarzeń w dzienniku” jako szum diagnostyki.
+# v41 (10.12.2026, 1.26.0): programy w tle w trybie wydajności Windows na czas gry (Start-/Stop-TloOszczedne, ustawienie optTlo) i
+#      skan startowy gry (Step-SkanStartowy, ustawienie skanDzwiek) – sygnał, gdy proces System przestaje zajmować rdzeń po starcie gry.
 # v40 (10.12.2026, 1.25.1): Format-SystemSterowniki – opisy znanych sterowników (jądro Windows, planista DirectX, sterownik NVIDIA,
 #      antycheat gry, MSI Afterburner, Microsoft Defender) i kolumna chwil_30proc (pomocnik v4).
 # v39 (10.12.2026, 1.25.0): pomocnik v3 – diagnostyka procesu System na czas gry (opcja diag w sesja-start razem z „Sesja bez
@@ -1596,6 +1598,8 @@ $script:UstawieniaDomyslne = [ordered]@{
     aktualizacjeAuto = $true                # v29 (1.14.0): sprawdzanie nowych wersji na GitHubie przy starcie ikony i co 24 h
     optLegion      = $true                  # v36 (1.23.0): Tryb własny Legion na czas gry (po grze wraca poprzedni)
     optZasilanie   = $true                  # v36: tryb zasilania Windows „Najlepsza wydajność” na czas gry
+    optTlo         = $true                  # v41 (1.26.0): programy w tle w trybie wydajności Windows (rdzenie E) na czas gry
+    skanDzwiek     = $true                  # v41: dźwięk, gdy skan startowy gry (proces System) się skończy
     sysSesja       = $false                 # v35 (1.22.0): na czas gry wstrzymanie Windows Update i indeksowania (pomocnik systemowy)
     sysWifi        = $false                 # v35: Wi-Fi wyłączone na czas gry, gdy działa kabel
     sysSiec        = $false                 # v35: karta sieciowa bez oszczędzania energii (na stałe, z cofaniem)
@@ -2170,6 +2174,88 @@ function Stop-OptymalizacjaGry($St) {
     $z = [string]$St.zasilanie; $l = [string]$St.legion
     if ($l) { try { if ((Get-LegionTryb) -eq 'godmode' -and (Set-LegionTryb $l)) { Stat-Log ('Optymalizacja: Legion z powrotem ' + $l) } } catch {} }
     if ($z) { try { if ((Get-TrybZasilaniaWindows) -eq $script:ZasilanieNajlepsza -and (Set-TrybZasilaniaWindows $z)) { Stat-Log ('Optymalizacja: zasilanie Windows z powrotem ' + (Get-NazwaZasilania $z)) } } catch {} }
+}
+# v41 (1.26.0): programy w tle w trybie wydajności Windows (EcoQoS + priorytet „poniżej normalnego”) na czas gry – procesor Intel
+# z rdzeniami P i E wykonuje je na rdzeniach oszczędnych, rdzenie wydajne zostają dla gry. Tylko procesy tego użytkownika z listy
+# (nic nie jest zamykane, gry nie otwieramy); po grze (albo po awarii – Strażnik) wraca: system sam decyduje, priorytet sprzed gry.
+$script:TloOszczedneNazwy = @('steamwebhelper', 'SteelSeriesGG', 'SteelSeriesGGEZ', 'SteelSeriesGGClient', 'SteelSeriesEngine', 'SteelSeriesPrism', 'MSIAfterburner',
+    'Lenovo Legion Toolkit', 'LenovoLegionToolkit', 'iCloudHome', 'iCloudServices', 'iCloudDrive', 'iCloudPhotos', 'iCloudChrome', 'msedgewebview2', 'wallpaper64', 'wallpaper32',
+    'now-playing', 'SearchHost', 'Widgets', 'WidgetService', 'PhoneExperienceHost', 'TranslucentTB', 'Rainmeter', 'GoogleDriveFS')
+$script:TloOszczedneSciezka = Join-Path $PSScriptRoot 'tlo_oszczedne.json'   # lista na czas gry – dla Strażnika po awarii
+$oszczedneSrc = @'
+using System; using System.Runtime.InteropServices;
+namespace CodGm {
+public static class Oszczedne {
+    [StructLayout(LayoutKind.Sequential)] struct Stan { public uint Wersja; public uint Maska; public uint Wartosc; }
+    [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr OpenProcess(uint dostep, bool dziedzicz, uint pid);
+    [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool SetProcessInformation(IntPtr h, int klasa, ref Stan s, uint rozmiar);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern uint GetPriorityClass(IntPtr h);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool SetPriorityClass(IntPtr h, uint p);
+    const uint Dostep = 0x0200 | 0x1000;   // PROCESS_SET_INFORMATION | PROCESS_QUERY_LIMITED_INFORMATION
+    // tryb wydajności: EcoQoS (ProcessPowerThrottling, EXECUTION_SPEED) + BELOW_NORMAL, gdy był NORMAL; zwraca poprzedni priorytet (0 = nie udało się)
+    public static uint Wlacz(uint pid) {
+        IntPtr h = OpenProcess(Dostep, false, pid); if (h == IntPtr.Zero) return 0;
+        try {
+            uint pop = GetPriorityClass(h); if (pop == 0) return 0;
+            Stan s = new Stan { Wersja = 1, Maska = 1, Wartosc = 1 };
+            if (!SetProcessInformation(h, 4, ref s, (uint)Marshal.SizeOf(typeof(Stan)))) return 0;
+            if (pop == 0x20) SetPriorityClass(h, 0x4000);
+            return pop;
+        } finally { CloseHandle(h); }
+    }
+    // powrót: EcoQoS decyduje system (maska 0), priorytet sprzed gry – tylko gdy nadal jest nasz BELOW_NORMAL
+    public static bool Wylacz(uint pid, uint pop) {
+        IntPtr h = OpenProcess(Dostep, false, pid); if (h == IntPtr.Zero) return false;
+        try {
+            Stan s = new Stan { Wersja = 1, Maska = 0, Wartosc = 0 };
+            bool ok = SetProcessInformation(h, 4, ref s, (uint)Marshal.SizeOf(typeof(Stan)));
+            if (pop != 0 && pop != 0x4000 && GetPriorityClass(h) == 0x4000) SetPriorityClass(h, pop);
+            return ok;
+        } finally { CloseHandle(h); }
+    }
+}
+}
+'@
+function Start-TloOszczedne($Jest, [string[]]$Nazwy) {   # $Jest – lista z wcześniejszego wywołania (dopisuje tylko nowe procesy); zwraca całą listę
+    $lista = New-Object System.Collections.Generic.List[object]; foreach ($x in @($Jest)) { if ($x -and $x.pid) { $lista.Add($x) } }
+    if (-not (Initialize-Migawka)) { return ,($lista.ToArray()) }
+    if (-not ('CodGm.Oszczedne' -as [type])) { if (-not (Add-TypeCache 'CodGm.Oszczedne' $oszczedneSrc)) { return ,($lista.ToArray()) } }
+    $znane = @{}; foreach ($x in $lista) { $znane[[string]$x.pid + '|' + [string]$x.start] = $true }
+    foreach ($p in [CodGm.Procesy]::Lista([string[]]$(if ($Nazwy) { $Nazwy } else { $script:TloOszczedneNazwy }))) {
+        $k = [string]$p.Id + '|' + [string]$p.Start.Ticks; if ($znane[$k]) { continue }
+        $pop = 0; try { $pop = [CodGm.Oszczedne]::Wlacz([uint32]$p.Id) } catch {}
+        if ($pop) { $lista.Add([pscustomobject]@{ pid = [int]$p.Id; start = [string]$p.Start.Ticks; nazwa = ($p.Nazwa -replace '\.exe$', ''); pop = [int]$pop }) }
+        $znane[$k] = $true
+    }
+    try { [IO.File]::WriteAllText($script:TloOszczedneSciezka, (ConvertTo-Json @($lista.ToArray()) -Depth 3), $statUtf8) } catch {}
+    return ,($lista.ToArray())
+}
+function Stop-TloOszczedne($Lista) {   # zwraca liczbę przywróconych (proces o tym samym PID i czasie startu)
+    $n = 0
+    if (-not @($Lista).Count) { try { Remove-Item $script:TloOszczedneSciezka -Force -ErrorAction SilentlyContinue } catch {}; return 0 }
+    if ((Initialize-Migawka) -and (('CodGm.Oszczedne' -as [type]) -or (Add-TypeCache 'CodGm.Oszczedne' $oszczedneSrc))) {
+        $zyja = @{}; foreach ($p in [CodGm.Procesy]::Wszystkie()) { $zyja[[string]$p.Id + '|' + [string]$p.Start.Ticks] = $true }
+        foreach ($x in @($Lista)) { if ($x -and $zyja[[string]$x.pid + '|' + [string]$x.start]) { try { if ([CodGm.Oszczedne]::Wylacz([uint32]$x.pid, [uint32]$x.pop)) { $n++ } } catch {} } }
+    }
+    try { Remove-Item $script:TloOszczedneSciezka -Force -ErrorAction SilentlyContinue } catch {}
+    return $n
+}
+function Format-TloOszczedne($Lista) {   # „SteelSeriesEngine, steamwebhelper ×6, …” (nazwy z liczbą procesów)
+    $g = @{}; foreach ($x in @($Lista)) { if ($x -and $x.nazwa) { $g[[string]$x.nazwa] = [int]$g[[string]$x.nazwa] + 1 } }
+    return ((@($g.Keys) | Sort-Object | ForEach-Object { $_ + $(if ($g[$_] -gt 1) { ' ×' + $g[$_] } else { '' }) }) -join ', ')
+}
+# v41 (1.26.0): skan startowy gry – w pierwszych minutach proces System zajmuje cały rdzeń (najpewniej antycheat sprawdzający system;
+# sesje 10.12: 4–5 min, przycięcia ok. 3× częstsze). Wykrycie: ≥60% rdzenia łącznie przez 30 s; koniec: <35% przez 10 s.
+# Bez skoku w ciągu 10 min od startu gry – koniec szukania. Stan: od (pierwsza wysoka próbka), wys, nis (s), wykryty, wynik.
+function Step-SkanStartowy($S, [double]$Proc, [double]$Dt, [datetime]$Teraz) {   # zwraca 'gotowe' (jeden raz), 'brak' (koniec szukania) albo ''
+    if ($S.wynik) { return '' }
+    if (-not $S.poczatek) { $S.poczatek = $Teraz }
+    if ($Proc -ge 60) { if (-not $S.od) { $S.od = $Teraz }; $S.wys += $Dt; $S.nis = 0; if ($S.wys -ge 30) { $S.wykryty = $true } }
+    elseif ($S.wykryty -and $Proc -lt 35) { $S.nis += $Dt; if ($S.nis -ge 10) { $S.wynik = 'gotowe'; $S.koniec = $Teraz; return 'gotowe' } }
+    else { $S.nis = 0 }
+    if (-not $S.wykryty -and ($Teraz - $S.poczatek).TotalMinutes -ge 10) { $S.wynik = 'brak'; return 'brak' }
+    return ''
 }
 function Get-OptymalizacjaOpis {   # do Ustawień / Gotowości: co tryb gry przestawi przy starcie
     $u = $null; try { $u = Get-UstawieniaTrybu } catch {}

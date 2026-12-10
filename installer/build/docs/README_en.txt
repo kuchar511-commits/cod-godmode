@@ -1,8 +1,12 @@
-﻿COD Godmode v1.25.1 (10.12.2026)
+﻿COD Godmode v1.26.0 (10.12.2026)
 Game mode, overlay and performance tracker for Call of Duty (Call of Duty HQ – Modern Warfare / Warzone: Steam, Battle.net or the Xbox app / PC Game Pass)
 Author: Marcin · scripts: claude-opus-5-5 · github.com/kuchar511-commits/cod-godmode
 
 WHAT IT DOES
+• New in 1.26.0: background programs run in Windows efficiency mode while playing – the CPU runs them on efficiency cores
+  and leaves the performance cores to the game (nothing is closed, everything returns afterwards); a short sound when the
+  start-up scan after launching the game is over (the System process stops keeping a core busy) – the best moment to start
+  a match. Both switches: Settings → Game mode.
 • Fix in 1.25.1: the System process measurement now names drivers loaded during the game correctly (the game's anti-cheat
   threads were attributed to MSI Afterburner), and the log describes known drivers (Windows kernel, DirectX scheduler,
   NVIDIA driver, game anti-cheat). Helper version 4 – Settings → System → "Update helper".

@@ -523,3 +523,11 @@ DOK.update({
 'pomocnik systemowy do aktualizacji – Ustawienia → System → Zaktualizuj pomocnika (pomiar procesu System w czasie gry)': 'system helper needs an update – Settings → System → Update helper (measuring the System process during the game)',
 'Pauza aktualizacji (sama wygasa po 12 h), zatrzymane pobieranie w tle i indeksowanie plików. Trwającej instalacji nie przerywa. Do tego pomiar, które sterowniki obciążają proces System (tylko odczyt). OneDrive, iCloud i Łącze z telefonem tryb gry zamyka już teraz.': 'Update pause (expires by itself after 12 h), background downloads and file indexing stopped. A running installation is not interrupted. Plus a measurement of which drivers load the System process (read-only). Game mode already closes OneDrive, iCloud and Phone Link.',
 })
+
+# 1.26.0 (10.12.2026): programy w tle na rdzenie oszczędne, dźwięk po skanie startowym gry
+DOK.update({
+'Programy w tle na rdzenie oszczędne na czas gry': 'Background programs on efficiency cores while playing',
+'Tryb wydajności Windows dla programów w tle (Steam, SteelSeries, Afterburner, Legion Toolkit, iCloud, WebView): procesor wykonuje je na rdzeniach oszczędnych, rdzenie wydajne zostają dla gry. Nic nie jest zamykane, po grze wraca normalnie.': 'Windows efficiency mode for background programs (Steam, SteelSeries, Afterburner, Legion Toolkit, iCloud, WebView): the CPU runs them on efficiency cores and leaves the performance cores to the game. Nothing is closed; everything returns to normal after the game.',
+'Dźwięk po skanie startowym gry': 'Sound after the game start-up scan', 'programy w tle': 'background programs',
+'Przez pierwsze minuty po starcie gry proces System zajmuje cały rdzeń (najpewniej antycheat) i przycięć jest więcej. Krótki dźwięk, gdy to minie – wtedy najlepiej zaczynać mecz.': 'For the first minutes after the game starts the System process keeps a whole core busy (most likely the anti-cheat) and stutters are more frequent. A short sound when it is over – the best moment to start a match.',
+})
