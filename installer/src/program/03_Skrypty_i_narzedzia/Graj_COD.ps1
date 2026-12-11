@@ -256,6 +256,8 @@ function Show-PytanieZamknijGre {
         Log ("Wyjście z gry z panelu trybu gry (jak Alt+F4; okien: $n)")
     }
 }
+# v53 (12.12.2026, COD Godmode 1.27.1): ikona przy zegarze w stylu ikon systemowych (biały obrys pocisku, kropka stanu); przy jasnym
+#     pasku zadań wariant z ciemnym obrysem (Get-PlikIkony, godmode_*_jasny.ico).
 # v52 (11.12.2026, COD Godmode 1.27.0): plik łącza – kolumny „przyc_rodzaj” (rodzaj przycięć w oknie: silnik gry:karta:wyświetlanie,
 #     Klatki v19) i „dpc” (przerwania sterowników: najbardziej obciążony rdzeń, %); w dzienniku rodzaj przycięć w grze i przerwania
 #     sterowników w sesji; programy w tle przypięte do rdzeni oszczędnych, gdy włączone (Ustawienia → Tryb gry, optTloE).
@@ -594,12 +596,18 @@ function Wait-IkonaProgramuSchowana {   # v42: maks. 2,5 s – aż ikona program
 $tray = New-Object System.Windows.Forms.NotifyIcon
 try { $tray.Icon = [System.Drawing.Icon]::ExtractAssociatedIcon($codExe) } catch { $tray.Icon = [System.Drawing.SystemIcons]::Application }
 # v30: ikona COD Godmode ze stanem (kropka w środku celownika): sesja / uwaga / brak łącza; brak plików = ikona gry jak dotąd
+function Get-PlikIkony([string]$Stan) {   # v53: ikona przy zegarze w stylu systemowym – przy jasnym pasku zadań wariant z ciemnym obrysem (zapas: zwykła)
+    if ($null -eq $script:ikonySuf) { $script:ikonySuf = ''; try { if ((Get-ItemPropertyValue 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize' 'SystemUsesLightTheme' -ErrorAction Stop) -eq 1) { $script:ikonySuf = '_jasny' } } catch {} }
+    $p = Join-Path $PSScriptRoot ('ikony\godmode_' + $Stan + $script:ikonySuf + '.ico')
+    if ($script:ikonySuf -and -not (Test-Path $p)) { $p = Join-Path $PSScriptRoot ('ikony\godmode_' + $Stan + '.ico') }
+    return $p
+}
 $script:ikony = @{}
-foreach ($ikN in 'sesja', 'uwaga', 'brak') { $ikP = Join-Path $PSScriptRoot "ikony\godmode_$ikN.ico"; if (Test-Path $ikP) { try { $script:ikony[$ikN] = New-Object System.Drawing.Icon($ikP, [System.Windows.Forms.SystemInformation]::SmallIconSize) } catch {} } }   # v32: złoty pocisk
+foreach ($ikN in 'sesja', 'uwaga', 'brak') { $ikP = Get-PlikIkony $ikN; if (Test-Path $ikP) { try { $script:ikony[$ikN] = New-Object System.Drawing.Icon($ikP, [System.Windows.Forms.SystemInformation]::SmallIconSize) } catch {} } }   # v32: złoty pocisk
 if (-not $script:ikony.Count -and (Get-Command New-IkonaStanuGry -ErrorAction SilentlyContinue)) {   # v31 jako zapas: ikona gry + kropka stanu
     foreach ($ikS in @(@('sesja', '#2EE66B'), @('uwaga', '#FFC400'), @('brak', '#FF3B30'))) { $ikI = New-IkonaStanuGry $codExe $ikS[1]; if ($ikI) { $script:ikony[$ikS[0]] = $ikI } }
 }
-if (-not $script:ikony.Count) { foreach ($ikN in 'sesja', 'uwaga', 'brak') { $ikP = Join-Path $PSScriptRoot "ikony\godmode_$ikN.ico"; if (Test-Path $ikP) { try { $script:ikony[$ikN] = New-Object System.Drawing.Icon($ikP, [System.Windows.Forms.SystemInformation]::SmallIconSize) } catch {} } } }
+if (-not $script:ikony.Count) { foreach ($ikN in 'sesja', 'uwaga', 'brak') { $ikP = Get-PlikIkony $ikN; if (Test-Path $ikP) { try { $script:ikony[$ikN] = New-Object System.Drawing.Icon($ikP, [System.Windows.Forms.SystemInformation]::SmallIconSize) } catch {} } } }
 if ($script:ikony.sesja) { try { $tray.Icon = $script:ikony.sesja } catch {} }   # v32: od razu złoty pocisk
 $script:ikonaStan = $null; $script:ikonaKand = $null; $script:ikonaIle = 0
 function Set-IkonaStanu([string]$Stan, [switch]$Od) {

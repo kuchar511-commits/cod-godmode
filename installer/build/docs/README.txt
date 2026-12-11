@@ -1,8 +1,10 @@
-﻿COD Godmode v1.27.0 (11.12.2026)   (do wersji 1.6.7: COD_goodmode)
+﻿COD Godmode v1.27.1 (12.12.2026)   (do wersji 1.6.7: COD_goodmode)
 Nakładka i tracker trybu gry dla Call of Duty (Call of Duty HQ – MW4 / Warzone: Steam, Battle.net albo aplikacja Xbox / PC Game Pass)
 Autor: Marcin · skrypty: claude-opus-5-5
 
 CO ROBI
+• Zmiana w 1.27.1: ikona przy zegarze w stylu ikon systemowych (sieć, głośnik) – biały obrys pocisku na całą wysokość
+  ikony, kropka stanu w rogu; przy jasnym pasku zadań ciemny obrys.
 • Nowe w 1.27.0: przy każdym przycięciu raport pokazuje, skąd się wzięło – silnik gry (procesor nie zdążył przygotować
   klatki), karta graficzna albo wyświetlanie (sterownik / system); pomiar przerwań sterowników (DPC i ISR) w czasie gry
   i powiązanie ich z przycięciami; pomocnik w wersji 5 przełącza na czas gry także programy uruchomione jako
@@ -48,7 +50,7 @@ CO ROBI
   jak w Legion Toolkit: karta graficzna, procesor, RAM, ping, tryb Legion, ostatnia sesja (w sesji: klatki, opóźnienie, ping).
   Podgląd to funkcja dodatkowa: Ustawienia → Dodatki (włącz / wyłącz, wybór sekcji). Panele i okno Ustawień – mrożona szyba
   (rozmyta tapeta), przezroczystość w Ustawienia → Ogólne.
-  Ikona COD Godmode – nabój ze złotym czubkiem i białą łuską, bez tła – z kropką stanu w rogu:
+  Ikona COD Godmode przy zegarze – obrys naboju w stylu ikon systemowych, z kropką stanu w rogu:
   szara – spoczynek, żółta – uwaga, czerwona – brak internetu, zielona – trwa sesja.
 • Gra uruchomiona bez trybu gry (np. prosto ze Steama, z Battle.net albo z aplikacji Xbox) – COD Godmode włącza tryb gry sam po ok. 10 s
   (pomiary i wyciszenie programów w tle; kontrola ustawień gry przy następnym starcie, bo pliku ustawień

@@ -13,6 +13,8 @@
 #      panelu i powiadomień przez krótki zegar akcji) – mniej CPU w spoczynku; gra wykrywana z migawki systemu (Initialize-Migawka,
 #      bez otwierania procesów), Get-Process tylko gdy gra jest; tryb diagnostyczny (Save-BledyCiche co 5 min); porządek w kopiach
 #      zapasowych raz na uruchomienie (5 najnowszych wersji, starsze do archiwum ZIP); tryby testowe piszą do %TEMP%.
+# v28 (12.12.2026, 1.27.1): ikona przy zegarze w stylu ikon systemowych (biały obrys pocisku, kropka stanu w rogu); przy jasnym pasku
+#      zadań wariant z ciemnym obrysem (Get-PlikIkony, pliki godmode_*_jasny.ico).
 # v27 (11.12.2026, 1.27.0): Ustawienia → Tryb gry – „Programy w tle tylko na rdzeniach oszczędnych (przypięcie)” (optTloE);
 #      uwaga o aktualizacji pomocnika mówi, co da v5 (programy administratora w tle na rdzenie oszczędne).
 # v26 (10.12.2026, 1.26.0): Ustawienia → Tryb gry – „Programy w tle na rdzenie oszczędne” (optTlo) i „Dźwięk po skanie startowym
@@ -146,9 +148,15 @@ if (-not $TestPanel) {
 }
 # v5: ikona przy zegarze od razu (tooltip „uruchamiam…”), moduły ładują się po niej; ta sama ikona zostaje później jako właściwa
 $script:trayStart = $null
+function Get-PlikIkony([string]$Stan) {   # v28: ikona przy zegarze w stylu systemowym – przy jasnym pasku zadań wariant z ciemnym obrysem (zapas: zwykła)
+    if ($null -eq $script:ikonySuf) { $script:ikonySuf = ''; try { if ((Get-ItemPropertyValue 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize' 'SystemUsesLightTheme' -ErrorAction Stop) -eq 1) { $script:ikonySuf = '_jasny' } } catch {} }
+    $p = Join-Path $PSScriptRoot ('ikony\godmode_' + $Stan + $script:ikonySuf + '.ico')
+    if ($script:ikonySuf -and -not (Test-Path $p)) { $p = Join-Path $PSScriptRoot ('ikony\godmode_' + $Stan + '.ico') }
+    return $p
+}
 if (-not $TestPanel) {
     try {
-        $p0 = Join-Path $PSScriptRoot 'ikony\godmode_spoczynek.ico'
+        $p0 = Get-PlikIkony 'spoczynek'   # v28
         $igS = $null; $igJest = $false; try { $igJest = [System.Threading.Mutex]::TryOpenExisting('Local\COD_Godmode_TrybGryIkona', [ref]$igS); if ($igS) { $igS.Dispose() } } catch {}   # v17: tryb gry ma już ikonę
         if ((Test-Path $p0) -and -not $igJest) { $script:trayStart = New-Object System.Windows.Forms.NotifyIcon; $script:trayStart.Icon = New-Object System.Drawing.Icon($p0, [System.Windows.Forms.SystemInformation]::SmallIconSize); $script:trayStart.Text = 'COD Godmode – uruchamiam…'; $script:trayStart.Visible = $true }
     } catch {}
@@ -298,11 +306,11 @@ function Get-StanGotowosci {
 # Ikona przy zegarze
 # =====================================================================================================
 $script:ikony = @{}
-foreach ($n in 'spoczynek', 'uwaga', 'brak') { $p = Join-Path $PSScriptRoot "ikony\godmode_$n.ico"; if (Test-Path $p) { try { $script:ikony[$n] = New-Object System.Drawing.Icon($p, [System.Windows.Forms.SystemInformation]::SmallIconSize) } catch {} } }   # v3: złoty pocisk
+foreach ($n in 'spoczynek', 'uwaga', 'brak') { $p = Get-PlikIkony $n; if (Test-Path $p) { try { $script:ikony[$n] = New-Object System.Drawing.Icon($p, [System.Windows.Forms.SystemInformation]::SmallIconSize) } catch {} } }   # v3: złoty pocisk; v28: obrys w stylu systemowym
 if (-not $script:ikony.Count -and $script:codExe -and (Get-Command New-IkonaStanuGry -ErrorAction SilentlyContinue)) {   # v2 jako zapas: ikona gry + kropka stanu
     foreach ($s in @(@('spoczynek', '#9AA0A6'), @('uwaga', '#FFC400'), @('brak', '#FF3B30'))) { $i = New-IkonaStanuGry $script:codExe $s[1]; if ($i) { $script:ikony[$s[0]] = $i } }
 }
-if (-not $script:ikony.Count) { foreach ($n in 'spoczynek', 'uwaga', 'brak') { $p = Join-Path $PSScriptRoot "ikony\godmode_$n.ico"; if (Test-Path $p) { try { $script:ikony[$n] = New-Object System.Drawing.Icon($p, [System.Windows.Forms.SystemInformation]::SmallIconSize) } catch {} } } }
+if (-not $script:ikony.Count) { foreach ($n in 'spoczynek', 'uwaga', 'brak') { $p = Get-PlikIkony $n; if (Test-Path $p) { try { $script:ikony[$n] = New-Object System.Drawing.Icon($p, [System.Windows.Forms.SystemInformation]::SmallIconSize) } catch {} } } }
 $tray = if ($script:trayStart) { $script:trayStart } else { New-Object System.Windows.Forms.NotifyIcon }   # v5: ta sama ikona co przy starcie
 $script:trayStart = $null
 if ($script:ikony.spoczynek) { $tray.Icon = $script:ikony.spoczynek } elseif (Test-Path $ikonaApp) { try { $tray.Icon = New-Object System.Drawing.Icon($ikonaApp) } catch {} }

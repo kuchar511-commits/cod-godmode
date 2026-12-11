@@ -20,8 +20,8 @@ Var GLOWNA   ; "1" = ta instalacja jest główną (wpis w Aplikacjach + skróty)
 !define APP      "COD Godmode"
 !define APPID    "COD_Godmode"
 !define OLDAPP   "COD_goodmode"
-!define VER      "1.27.0"
-!define VERFULL  "1.27.0.0"
+!define VER      "1.27.1"
+!define VERFULL  "1.27.1.0"
 !define SRC      "..\src\program\03_Skrypty_i_narzedzia"
 !define DANE     "..\src\dane"
 !define UNKEY    "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APPID}"
@@ -214,6 +214,10 @@ Section "$(S_Program)" SecProgram
   File "${SRC}\ikony\godmode_sesja.ico"
   File "${SRC}\ikony\godmode_uwaga.ico"
   File "${SRC}\ikony\godmode_brak.ico"
+  File "${SRC}\ikony\godmode_spoczynek_jasny.ico"   ; v1.27.1: ikona przy zegarze dla jasnego paska zadań (ciemny obrys)
+  File "${SRC}\ikony\godmode_sesja_jasny.ico"
+  File "${SRC}\ikony\godmode_uwaga_jasny.ico"
+  File "${SRC}\ikony\godmode_brak_jasny.ico"
   File "${SRC}\ikony\godmode_256.png"    ; v1.8: ikona powiadomień Windows i raportu
   File "${SRC}\ikony\godmode_64.png"
   File "${SRC}\ikony\godmode_32.png"
