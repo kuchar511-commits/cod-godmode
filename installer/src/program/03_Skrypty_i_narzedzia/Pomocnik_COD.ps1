@@ -26,9 +26,14 @@
 #    niższym adresie (w sesjach 10.12 – RTCore64.sys, MSI Afterburner). Chwila zapisywana od 900 ms / 3 s (30% rdzenia; w grze
 #    proces System prawie zawsze ma ≥450 ms); kolumna podsumowania chwil_30proc (stary nagłówek chwil_450ms – zamieniany raz,
 #    stare wartości wyczyszczone).
+# v5 (11.12.2026, COD Godmode 1.27.0): na czas gry tryb wydajności Windows (EcoQoS + priorytet „poniżej normalnego”) dla programów
+#    w tle uruchomionych jako administrator (Legion Toolkit, MSI Afterburner, Rainmeter, SteelSeries GG) – COD Godmode bez uprawnień
+#    administratora ich nie zmieni; z opcją tloE także przypięcie do rdzeni oszczędnych (CPU sets). Po grze wraca (sesja-koniec,
+#    także po awarii – Strażnik). Tylko procesy z tej listy; gry nie otwieramy.
 param([switch]$Instaluj, [string]$Uzytkownik, [string]$Wymiana, [switch]$Test, [switch]$Probkuj)
 
-$wersjaPomocnika = 4
+$wersjaPomocnika = 5
+$tloAdminNazwy = @('Lenovo Legion Toolkit', 'LenovoLegionToolkit', 'MSIAfterburner', 'Rainmeter', 'SteelSeriesGGEZ')   # v5: działają jako administrator
 $ErrorActionPreference = 'Continue'
 try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } catch {}
 $kat = Join-Path $env:ProgramFiles 'COD Godmode'
@@ -286,6 +291,81 @@ function Invoke-ProbkowaniePetla {
     try { Get-ChildItem $kat -Filter 'system_watki_*.csv' -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -Skip 30 | Remove-Item -Force -ErrorAction SilentlyContinue } catch {}
     Log ('diagnostyka procesu System: koniec (' + $powod + ') – śr. ' + ([string]$rdz).Replace('.', ',') + '% jednego rdzenia, chwil ≥30% rdzenia: ' + $nZap + $(if ($mod) { ' · ' + ($mod -replace '\|', ', ') } else { '' }))
 }
+# ---------------------------------------------------------------------------------------------------- v5: programy w tle (administrator)
+$tloTyp = @'
+using System; using System.Runtime.InteropServices; using System.Collections.Generic;
+public static class CodPomTlo {
+    [StructLayout(LayoutKind.Sequential)] struct Stan { public uint Wersja; public uint Maska; public uint Wartosc; }
+    [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr OpenProcess(uint dostep, bool dziedzicz, uint pid);
+    [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool SetProcessInformation(IntPtr h, int klasa, ref Stan s, uint rozmiar);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern uint GetPriorityClass(IntPtr h);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool SetPriorityClass(IntPtr h, uint p);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool GetSystemCpuSetInformation(IntPtr info, uint len, out uint ret, IntPtr proc, uint flags);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool SetProcessDefaultCpuSets(IntPtr h, uint[] ids, uint n);
+    const uint Dostep = 0x0200 | 0x1000 | 0x2000;
+    public static uint Wlacz(uint pid, uint[] rdzE) {   // EcoQoS + BELOW_NORMAL (gdy był NORMAL) + opcjonalnie rdzenie oszczędne; poprzedni priorytet albo 0
+        IntPtr h = OpenProcess(Dostep, false, pid); if (h == IntPtr.Zero) return 0;
+        try {
+            uint pop = GetPriorityClass(h); if (pop == 0) return 0;
+            Stan s = new Stan { Wersja = 1, Maska = 1, Wartosc = 1 };
+            if (!SetProcessInformation(h, 4, ref s, (uint)Marshal.SizeOf(typeof(Stan)))) return 0;
+            if (pop == 0x20) SetPriorityClass(h, 0x4000);
+            if (rdzE != null && rdzE.Length > 0) SetProcessDefaultCpuSets(h, rdzE, (uint)rdzE.Length);
+            return pop;
+        } finally { CloseHandle(h); }
+    }
+    public static bool Wylacz(uint pid, uint pop) {
+        IntPtr h = OpenProcess(Dostep, false, pid); if (h == IntPtr.Zero) return false;
+        try {
+            Stan s = new Stan { Wersja = 1, Maska = 0, Wartosc = 0 };
+            bool ok = SetProcessInformation(h, 4, ref s, (uint)Marshal.SizeOf(typeof(Stan)));
+            SetProcessDefaultCpuSets(h, null, 0);
+            if (pop != 0 && pop != 0x4000 && GetPriorityClass(h) == 0x4000) SetPriorityClass(h, pop);
+            return ok;
+        } finally { CloseHandle(h); }
+    }
+    public static uint[] RdzenieE() {
+        uint len; GetSystemCpuSetInformation(IntPtr.Zero, 0, out len, IntPtr.Zero, 0); if (len == 0) return new uint[0];
+        IntPtr buf = Marshal.AllocHGlobal((int)len);
+        try {
+            if (!GetSystemCpuSetInformation(buf, len, out len, IntPtr.Zero, 0)) return new uint[0];
+            List<uint> ids = new List<uint>(); List<byte> kl = new List<byte>(); int off = 0;
+            while (off + 20 <= (int)len) { int rozm = Marshal.ReadInt32(buf, off); if (rozm <= 0) break; if (Marshal.ReadInt32(buf, off + 4) == 0) { ids.Add((uint)Marshal.ReadInt32(buf, off + 8)); kl.Add(Marshal.ReadByte(buf, off + 18)); } off += rozm; }
+            if (kl.Count == 0) return new uint[0];
+            byte mn = 255, mx = 0; foreach (byte b in kl) { if (b < mn) mn = b; if (b > mx) mx = b; }
+            if (mn == mx) return new uint[0];
+            List<uint> w = new List<uint>(); for (int i = 0; i < ids.Count; i++) if (kl[i] == mn) w.Add(ids[i]);
+            return w.ToArray();
+        } finally { Marshal.FreeHGlobal(buf); }
+    }
+}
+'@
+function Start-TloAdmin($Ses, [bool]$RdzenieE) {
+    try { if (-not ('CodPomTlo' -as [type])) { Add-Type -TypeDefinition $tloTyp -ErrorAction Stop } } catch { return ('programy w tle (administrator): ' + $_.Exception.Message) }
+    $rdz = $null; if ($RdzenieE) { try { $rdz = [CodPomTlo]::RdzenieE(); if (-not $rdz -or $rdz.Length -eq 0) { $rdz = $null } } catch { $rdz = $null } }
+    $lista = @()
+    foreach ($p in @(Get-Process -Name $tloAdminNazwy -ErrorAction SilentlyContinue)) {
+        $st = ''; try { $st = [string]$p.StartTime.Ticks } catch { continue }
+        $pop = 0; try { $pop = [CodPomTlo]::Wlacz([uint32]$p.Id, [uint32[]]$rdz) } catch {}
+        if ($pop) { $lista += [ordered]@{ pid = [int]$p.Id; start = $st; nazwa = [string]$p.ProcessName; pop = [int]$pop } }
+    }
+    $Ses.tlo = @($lista)
+    if (-not $lista.Count) { return 'programy w tle (administrator): brak działających' }
+    return ('programy w tle (administrator) w trybie wydajności' + $(if ($rdz) { ' na rdzeniach oszczędnych' } else { '' }) + ': ' + ((@($lista | ForEach-Object { $_.nazwa }) | Select-Object -Unique) -join ', '))
+}
+function Stop-TloAdmin($Lista) {
+    $l = @($Lista | Where-Object { $_ -and $_.pid }); if (-not $l.Count) { return $null }
+    try { if (-not ('CodPomTlo' -as [type])) { Add-Type -TypeDefinition $tloTyp -ErrorAction Stop } } catch { return ('programy w tle (administrator): ' + $_.Exception.Message) }
+    $n = 0
+    foreach ($x in $l) {
+        $p = Get-Process -Id ([int]$x.pid) -ErrorAction SilentlyContinue; if (-not $p) { continue }
+        $st = ''; try { $st = [string]$p.StartTime.Ticks } catch {}
+        if ($st -ne [string]$x.start) { continue }   # inny proces z tym samym numerem
+        try { if ([CodPomTlo]::Wylacz([uint32]$x.pid, [uint32]$x.pop)) { $n++ } } catch {}
+    }
+    return ('programy w tle (administrator): tryb wydajności wyłączony (' + $n + ' z ' + $l.Count + ')')
+}
 function Get-DiagTest {   # akcja diag-test: dwie migawki co 2 s, bez zapisu plików
     $adresy = Initialize-SysWatki; $ster = [CodSysWatki]::Sterowniki(); $a = [CodSysWatki]::Probka()
     $w = @('wątków procesu System: ' + @($a).Count + ' · z adresem startu: ' + @($a | Where-Object { $_[0] -ne 0 }).Count + ' · sterowników z adresem: ' + $ster.Count)
@@ -334,6 +414,7 @@ function Start-Sesja($S, $O) {
         else { $w += 'Wi-Fi: zostaje – internet nie idzie po kablu' }
     }
     $S.sesja = $ses
+    if ($O.tlo) { $w += Start-TloAdmin $ses ([bool]$O.tloE) }   # v5: przed zapisem sesji (lista do cofnięcia trafia do stanu)
     if ($O.diag) { $w += Start-Probkowanie }   # v3: po zapisaniu sesji (proces próbkowania czyta stan sesji)
     return $w
 }
@@ -351,6 +432,7 @@ function Stop-Sesja($S) {
     }
     foreach ($u in @($ses.uslugi)) { if (-not $u) { continue }; try { Start-Service ([string]$u) -ErrorAction Stop } catch { Log ("usługa $u (start) – " + $_.Exception.Message) } }
     if (@($ses.uslugi).Count) { $w += ('wznowione: ' + (@($ses.uslugi) -join ', ')) }
+    if ($ses.tlo) { $rT = Stop-TloAdmin $ses.tlo; if ($rT) { $w += $rT } }   # v5
     $S.sesja = [ordered]@{ aktywna = $false; koniec = (Get-Date).ToString('s') }
     return $w
 }
@@ -392,6 +474,7 @@ if ($Test) {
     $p = Get-ItemProperty $wuKlucz -ErrorAction SilentlyContinue; 'Windows Update – pauza teraz: ' + $(if ($p -and $p.PauseUpdatesExpiryTime) { $p.PauseUpdatesExpiryTime } else { 'brak' })
     'IFEO cod.exe PerfOptions: ' + (Test-Path (Join-Path $ifeo 'cod.exe\PerfOptions'))
     'TiWorker pracuje: ' + (Test-InstalacjaTrwa)
+    try { if (-not ('CodPomTlo' -as [type])) { Add-Type -TypeDefinition $tloTyp -ErrorAction Stop }; 'rdzenie oszczędne (CPU sets): ' + @([CodPomTlo]::RdzenieE()).Count + ' · programy w tle (administrator) teraz: ' + ((@(Get-Process -Name $tloAdminNazwy -ErrorAction SilentlyContinue | ForEach-Object { $_.ProcessName }) | Select-Object -Unique) -join ', ') } catch { 'rdzenie oszczędne: błąd – ' + $_.Exception.Message }   # v5
     try { [void](Initialize-SysWatki); $a = [CodSysWatki]::Probka(); 'proces System (migawka): wątków ' + @($a).Count + ' · z adresem startu ' + @($a | Where-Object { $_[0] -ne 0 }).Count + ' (bez administratora 0)' } catch { 'proces System (migawka): błąd – ' + $_.Exception.Message }
     exit
 }
@@ -436,7 +519,7 @@ foreach ($f in $prosby) {
         if ($wiek -gt 30 -and [string]$z.akcja -ne 'sesja-koniec') { $wyn += 'prośba sprzed ponad 30 min – pominięta' }
         else {
             switch ([string]$z.akcja) {
-                'sesja-start' { $wyn += Start-Sesja $S @{ wu = [bool]$z.opcje.wu; indeks = [bool]$z.opcje.indeks; wifi = [bool]$z.opcje.wifi; diag = [bool]$z.opcje.diag } }   # v3: diag
+                'sesja-start' { $wyn += Start-Sesja $S @{ wu = [bool]$z.opcje.wu; indeks = [bool]$z.opcje.indeks; wifi = [bool]$z.opcje.wifi; diag = [bool]$z.opcje.diag; tlo = [bool]$z.opcje.tlo; tloE = [bool]$z.opcje.tloE } }   # v3: diag; v5: tlo, tloE
                 'sesja-koniec' { $wyn += Stop-Sesja $S }
                 'konfiguruj' {
                     foreach ($r in @((Set-SiecBezOszczedzania $S ([bool]$z.opcje.siec)), (Set-PriorytetGry $S ([bool]$z.opcje.priorytet)), (Set-WykluczeniaDefendera $S ([bool]$z.opcje.defender)))) { if ($r) { $wyn += $r } }

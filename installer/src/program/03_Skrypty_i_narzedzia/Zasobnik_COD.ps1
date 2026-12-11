@@ -13,6 +13,8 @@
 #      panelu i powiadomień przez krótki zegar akcji) – mniej CPU w spoczynku; gra wykrywana z migawki systemu (Initialize-Migawka,
 #      bez otwierania procesów), Get-Process tylko gdy gra jest; tryb diagnostyczny (Save-BledyCiche co 5 min); porządek w kopiach
 #      zapasowych raz na uruchomienie (5 najnowszych wersji, starsze do archiwum ZIP); tryby testowe piszą do %TEMP%.
+# v27 (11.12.2026, 1.27.0): Ustawienia → Tryb gry – „Programy w tle tylko na rdzeniach oszczędnych (przypięcie)” (optTloE);
+#      uwaga o aktualizacji pomocnika mówi, co da v5 (programy administratora w tle na rdzenie oszczędne).
 # v26 (10.12.2026, 1.26.0): Ustawienia → Tryb gry – „Programy w tle na rdzenie oszczędne” (optTlo) i „Dźwięk po skanie startowym
 #      gry” (skanDzwiek).
 # v25 (10.12.2026, 1.25.0): uwaga o aktualizacji pomocnika mówi, co da v3 (diagnostyka procesu System na czas gry); opis „Sesja bez
@@ -277,7 +279,7 @@ function Get-UwagiGotowosci {
         foreach ($x in @($g.kontrola.uwagi)) { if ($x -match 'NVIDIA') { $u.Add(([string]$x -replace '^UWAGA: ', '' -replace ' - zmienione w sterowniku.*$', ' – zmienione w sterowniku NVIDIA')) } elseif ($x -match 'dzwiek') { $u.Add('słuchawki niepodłączone – dźwięk w grze bez zmian') } }
         if ($g.kontrola.brakWzorca) { $u.Add('brak wzorca ustawień gry – Ustawienia → Ustawienia gry → „Zapisz obecne ustawienia gry jako wzorzec”') }
     }
-    try { if ($script:statOk) { $pst = Get-PomocnikStan; if ($pst -and [int]$pst.wersja -lt (Get-PomocnikWersjaZrodla)) { $u.Add('pomocnik systemowy do aktualizacji – Ustawienia → System → Zaktualizuj pomocnika (pomiar procesu System w czasie gry)') } } } catch {}   # v23.2
+    try { if ($script:statOk) { $pst = Get-PomocnikStan; if ($pst -and [int]$pst.wersja -lt (Get-PomocnikWersjaZrodla)) { $u.Add('pomocnik systemowy do aktualizacji – Ustawienia → System → Zaktualizuj pomocnika (programy administratora w tle na rdzenie oszczędne)') } } } catch {}   # v23.2; v27: opis v5
     if ($g.awarieMecz -ge 2) { $u.Add("gra wywaliła się w meczu $($g.awarieMecz) razy w 7 dni – w raporcie stabilność gry na wersję sterownika") }   # v8
     $optL = $true; try { $optL = [bool](Get-UstawieniaTrybu).optLegion } catch {}   # v23: tryb gry sam włącza Tryb własny na czas gry
     if ($g.legionTryb -and $g.legionTryb -ne 'godmode' -and -not $optL) { $u.Add('Legion Toolkit nie jest w trybie własnym – ustaw Tryb własny') }
@@ -1553,6 +1555,10 @@ function New-UstawieniaUI {
             <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Style="{StaticResource WTytul}" Text="Programy w tle na rdzenie oszczędne na czas gry"/><TextBlock Style="{StaticResource WOpis}" Text="Tryb wydajności Windows dla programów w tle (Steam, SteelSeries, Afterburner, Legion Toolkit, iCloud, WebView): procesor wykonuje je na rdzeniach oszczędnych, rdzenie wydajne zostają dla gry. Nic nie jest zamykane, po grze wraca normalnie."/></StackPanel>
             <CheckBox x:Name="OptTlo" Grid.Column="2" Margin="16,0,0,0"/></Grid></Border>
           <Border Style="{StaticResource Wiersz}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <TextBlock Style="{StaticResource Ik}" Text="&#xE718;"/>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Style="{StaticResource WTytul}" Text="Programy w tle tylko na rdzeniach oszczędnych (przypięcie)"/><TextBlock Style="{StaticResource WOpis}" Text="Mocniejsza wersja opcji powyżej (działa razem z nią): programy w tle mogą działać wyłącznie na rdzeniach oszczędnych, więc nawet na chwilę nie zabierają rdzeni wydajnych grze. Programy uruchomione jako administrator obsługuje pomocnik systemowy. Po grze wraca normalnie."/></StackPanel>
+            <CheckBox x:Name="OptTloE" Grid.Column="2" Margin="16,0,0,0"/></Grid></Border>
+          <Border Style="{StaticResource Wiersz}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
             <TextBlock Style="{StaticResource Ik}" Text="&#xE767;"/>
             <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Style="{StaticResource WTytul}" Text="Dźwięk po skanie startowym gry"/><TextBlock Style="{StaticResource WOpis}" Text="Przez pierwsze minuty po starcie gry proces System zajmuje cały rdzeń (najpewniej antycheat) i przycięć jest więcej. Krótki dźwięk, gdy to minie – wtedy najlepiej zaczynać mecz."/></StackPanel>
             <CheckBox x:Name="OptSkan" Grid.Column="2" Margin="16,0,0,0"/></Grid></Border>
@@ -1870,6 +1876,7 @@ function Initialize-UstawieniaV5($ui) {
     $ui.FindName('RaportAuto').IsChecked = [bool]$u.raportAuto
     $ui.FindName('OptLegion').IsChecked = [bool]$u.optLegion; $ui.FindName('OptZasilanie').IsChecked = [bool]$u.optZasilanie   # v23: optymalizacja gry
     $ui.FindName('OptTlo').IsChecked = [bool]$u.optTlo; $ui.FindName('OptSkan').IsChecked = [bool]$u.skanDzwiek   # v26
+    $ui.FindName('OptTloE').IsChecked = [bool]$u.optTloE   # v27
     if (-not (Test-LegionToolkit)) { $ui.FindName('OptLegion').IsEnabled = $false; $ui.FindName('OptLegionOpis').Text = 'Wymaga Lenovo Legion Toolkit (laptopy Lenovo Legion) – na tym komputerze go nie ma.' }
     try { $ui.FindName('OptStan').Text = Get-OptStanTekst } catch {}
     $ui.FindName('OptSystem').add_Click({ try { foreach ($it in $script:uiUst.FindName('Nav').Items) { if ([string]$it.Tag -eq 'System') { $it.IsSelected = $true } } } catch {} })
@@ -1980,7 +1987,8 @@ function Save-UstawieniaZOkna($ui) {
         $oL = [bool]$ui.FindName('OptLegion').IsChecked; $oZ = [bool]$ui.FindName('OptZasilanie').IsChecked   # v23: optymalizacja gry
         if ($oL -ne [bool]$u.optLegion -or $oZ -ne [bool]$u.optZasilanie) { $u.optLegion = $oL; $u.optZasilanie = $oZ; $zm += 'optymalizacja gry' }
         $optTl = [bool]$ui.FindName('OptTlo').IsChecked; $optSk = [bool]$ui.FindName('OptSkan').IsChecked   # v26
-        if ($optTl -ne [bool]$u.optTlo -or $optSk -ne [bool]$u.skanDzwiek) { $u.optTlo = $optTl; $u.skanDzwiek = $optSk; $zm += 'programy w tle' }
+        $optTlEc = [bool]$ui.FindName('OptTloE').IsChecked   # v27
+        if ($optTl -ne [bool]$u.optTlo -or $optSk -ne [bool]$u.skanDzwiek -or $optTlEc -ne [bool]$u.optTloE) { $u.optTlo = $optTl; $u.skanDzwiek = $optSk; $u.optTloE = $optTlEc; $zm += 'programy w tle' }
         foreach ($k in @($u.powiadomienia.Keys)) { $cb = $ui.FindName('Pow_' + $k); if ($cb) { $u.powiadomienia[$k] = [bool]$cb.IsChecked } }
         $u.ciszaNocna = [bool]$ui.FindName('CiszaNocna').IsChecked; $u.diagnostyka = [bool]$ui.FindName('Diagnostyka').IsChecked
         $u.aktualizacjeAuto = [bool]$ui.FindName('AktAuto').IsChecked; $script:aktAuto = [bool]$u.aktualizacjeAuto   # v9

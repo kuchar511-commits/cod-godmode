@@ -15,6 +15,11 @@
 # v25 (29.11.2026, 1.10.0): Get-RaportSkok – raport otwarty od razu na meczu / sekcji (plik przejściowy z przekierowaniem,
 #      bo Windows gubi #kotwicę przy otwieraniu pliku); Start-Raport -Kotwica. 1.10.1: VRAM w statystykach GPU (vMax, vTot, v95Pct),
 #      „brak zdarzeń w dzienniku” jako szum diagnostyki.
+# v43 (11.12.2026, 1.27.0): przerwania sterowników – czas DPC + przerwań na każdym rdzeniu (liczniki Windows „% DPC Time” i
+#      „% Interrupt Time”, bez uprawnień administratora), maksimum z rdzeni w próbce CPU (dpc, dpcR) i w podsumowaniu sesji;
+#      Format-RodzajCsv – rodzaj przycięć z Klatki v19 (silnik gry : karta : wyświetlanie) do pliku łącza; Get-KlatkiSummary rp/rk/rw;
+#      przypięcie programów w tle do rdzeni oszczędnych (CPU sets – SetProcessDefaultCpuSets, ustawienie optTloE, domyślnie wył.);
+#      pomocnik v5 dostaje opcje tlo / tloE (programy uruchomione jako administrator).
 # v42 (11.12.2026, 1.26.1): POPRAWKA – Start-TloOszczedne zwracał listę opakowaną w kolejną tablicę (return ,(...) + @() w Graj),
 #      więc po grze Stop-TloOszczedne nie trafiał w procesy („0 z 1 proc.”) i programy w tle zostawały w trybie wydajności do
 #      ponownego uruchomienia. Teraz płaska lista (Get-TloWpisy spłaszcza też listy zapisane przez 1.26.0).
@@ -828,7 +833,8 @@ function Format-GpuSesjiMenu {
 # =====================================================================================================
 $script:cpuOk = $false
 $cpuS = @{ n = 0; totSum = 0.0; maxSum = 0.0; hot = 0; mhzSum = 0.0; graSum = 0.0; graN = 0; last = $null
-           prSum = 0.0; prN = 0; limN = 0; limCnt = 0; limLimSum = 0.0; flagi = @{} }   # v16: zegar pracujących rdzeni P, ograniczenie wydajności
+           prSum = 0.0; prN = 0; limN = 0; limCnt = 0; limLimSum = 0.0; flagi = @{}   # v16: zegar pracujących rdzeni P, ograniczenie wydajności
+           dpcN = 0; dpcSum = 0.0; dpcMax = 0.0; dpcMaxR = ''; dpcHot = 0 }   # v43: przerwania sterowników (DPC + ISR, najbardziej obciążony rdzeń)
 function Start-CpuTelemetry {
     if ($script:cpuOk) { return $true }
     try {
@@ -852,6 +858,16 @@ function Start-CpuTelemetry {
             foreach ($r in $script:cpuP) { [void]$r.lim.NextValue() }; [void]$script:cpuLimFlagi.NextValue()
             $script:cpuLimOk = $true
         } catch { $script:cpuLimOk = $false }
+        # v43 (1.27.0): czas obsługi przerwań i DPC sterowników na każdym rdzeniu – brak licznika nie psuje reszty pomiaru CPU
+        $script:cpuDpcOk = $false
+        try {
+            foreach ($r in $script:cpuRdzenie) {
+                $r | Add-Member -NotePropertyName dpc -NotePropertyValue (New-Object System.Diagnostics.PerformanceCounter('Processor Information', '% DPC Time', $r.nazwa)) -Force
+                $r | Add-Member -NotePropertyName isr -NotePropertyValue (New-Object System.Diagnostics.PerformanceCounter('Processor Information', '% Interrupt Time', $r.nazwa)) -Force
+                [void]$r.dpc.NextValue(); [void]$r.isr.NextValue()
+            }
+            $script:cpuDpcOk = $true
+        } catch { $script:cpuDpcOk = $false }
         $script:cpuLiczba = [Environment]::ProcessorCount
         $script:cpuGraLicznik = $null; $script:cpuGraNazwa = $null
         [void]$script:cpuTotal.NextValue(); foreach ($r in $script:cpuRdzenie) { [void]$r.czas.NextValue(); if ($r.wyd) { [void]$r.wyd.NextValue() } }
@@ -862,6 +878,7 @@ function Start-CpuTelemetry {
 function Stop-CpuTelemetry {
     try { foreach ($r in @($script:cpuP)) { if ($r -and $r.PSObject.Properties['lim'] -and $r.lim) { $r.lim.Dispose() } }; if ($script:cpuLimFlagi) { $script:cpuLimFlagi.Dispose() } } catch {}   # v16
     $script:cpuLimOk = $false; $script:cpuLimFlagi = $null
+    try { foreach ($r in @($script:cpuRdzenie)) { if ($r -and $r.PSObject.Properties['dpc'] -and $r.dpc) { $r.dpc.Dispose(); $r.isr.Dispose() } } } catch {}; $script:cpuDpcOk = $false   # v43
     try { if ($script:cpuTotal) { $script:cpuTotal.Dispose() }; foreach ($r in @($script:cpuRdzenie)) { $r.czas.Dispose(); if ($r.wyd) { $r.wyd.Dispose() } }; if ($script:cpuGraLicznik) { $script:cpuGraLicznik.Dispose() } } catch {}
     $script:cpuOk = $false; $script:cpuRdzenie = @(); $script:cpuGraLicznik = $null
 }
@@ -892,8 +909,10 @@ function Add-CpuSample {
         if ($script:cpuLimOk) {
             try { $ls = 0.0; foreach ($r in $script:cpuP) { $ls += $r.lim.NextValue() }; $lim = $ls / [Math]::Max(1, $script:cpuP.Count); $flagi = [int]$script:cpuLimFlagi.NextValue() } catch { $lim = $null; $flagi = $null }
         }
+        $dpc = $null; $dpcR = ''   # v43: przerwania sterowników – najbardziej obciążony rdzeń (DPC + ISR, % czasu rdzenia)
+        if ($script:cpuDpcOk) { try { $dm = 0.0; foreach ($r in $script:cpuRdzenie) { $v2 = [double]$r.dpc.NextValue() + [double]$r.isr.NextValue(); if ($v2 -gt $dm) { $dm = $v2; $dpcR = [string]$r.nazwa } }; $dpc = [Math]::Min(100.0, $dm) } catch { $dpc = $null } }
         $gra = Get-CpuGra
-        $s = [pscustomobject]@{ tot = [Math]::Min(100, $tot); maks = [Math]::Min(100, $maks); mhz = $mhz; gra = $gra; mhzPr = $mhzPr; lim = $lim; flagi = $flagi }
+        $s = [pscustomobject]@{ tot = [Math]::Min(100, $tot); maks = [Math]::Min(100, $maks); mhz = $mhz; gra = $gra; mhzPr = $mhzPr; lim = $lim; flagi = $flagi; dpc = $dpc; dpcR = $dpcR }
         $cpuS.last = $s
         if ($gpuS.last -and $gpuS.last.u -ge 50) {   # statystyki tylko w trakcie gry (karta pod obciążeniem)
             $cpuS.n++; $cpuS.totSum += $s.tot; $cpuS.maxSum += $s.maks; $cpuS.mhzSum += $s.mhz
@@ -901,6 +920,7 @@ function Add-CpuSample {
             if ($gra -ne $null) { $cpuS.graSum += $gra; $cpuS.graN++ }
             if ($mhzPr -ne $null) { $cpuS.prSum += $mhzPr; $cpuS.prN++ }   # v16
             if ($lim -ne $null) { $cpuS.limN++; if ($lim -lt 99.5) { $cpuS.limCnt++; $cpuS.limLimSum += $lim; $fk = [string]$flagi; $cpuS.flagi[$fk] = 1 + [int]$cpuS.flagi[$fk] } }
+            if ($dpc -ne $null) { $cpuS.dpcN++; $cpuS.dpcSum += $dpc; if ($dpc -gt $cpuS.dpcMax) { $cpuS.dpcMax = $dpc; $cpuS.dpcMaxR = $dpcR }; if ($dpc -ge 10) { $cpuS.dpcHot++ } }   # v43
         }
         return $s
     } catch { return $null }
@@ -920,7 +940,15 @@ function Get-CpuSummary {
         limPct = $(if ($cpuS.limN) { [int][Math]::Round(100.0 * $cpuS.limCnt / $cpuS.limN) } else { $null })
         limDo = $(if ($cpuS.limCnt) { [int][Math]::Round($cpuS.limLimSum / $cpuS.limCnt) } else { $null })
         limFlagi = $(if ($cpuS.flagi.Count) { (@($cpuS.flagi.GetEnumerator() | Sort-Object Value -Descending | Select-Object -First 2 | ForEach-Object { '0x{0:X}' -f [int]$_.Key })) -join ',' } else { '' })
+        dpcSr = $(if ($cpuS.dpcN) { [Math]::Round($cpuS.dpcSum / $cpuS.dpcN, 1) } else { $null })   # v43: przerwania sterowników (najbardziej obciążony rdzeń)
+        dpcMaks = $(if ($cpuS.dpcN) { [Math]::Round($cpuS.dpcMax, 1) } else { $null }); dpcRdzen = [string]$cpuS.dpcMaxR
+        dpcHotPct = $(if ($cpuS.dpcN) { [Math]::Round(100.0 * $cpuS.dpcHot / $cpuS.dpcN, 1) } else { $null })
     }
+}
+function Format-DpcCsv($s) { if ($s -and $null -ne $s.dpc) { return ';' + [int][Math]::Round([double]$s.dpc) }; return ';' }   # v43: kolumna „dpc” pliku łącza
+function Get-TekstDpc {   # v43: do dziennika – przerwania sterowników w sesji
+    $c = Get-CpuSummary; if (-not $c -or $null -eq $c.dpcSr) { return $null }
+    return ('Przerwania sterowników (DPC + ISR, najbardziej obciążony rdzeń): śr. {0}%, maks. {1}% (rdzeń {2}), ≥10% w {3}% próbek' -f ([string]$c.dpcSr).Replace('.', ','), ([string]$c.dpcMaks).Replace('.', ','), $c.dpcRdzen, ([string]$c.dpcHotPct).Replace('.', ','))
 }
 function Format-Ghz([double]$mhz) { ([Math]::Round($mhz / 1000.0, 1)).ToString('0.0', $statIc).Replace('.', ',') + ' GHZ' }
 function Get-LiniaCpuSesji {
@@ -1022,6 +1050,7 @@ function Get-Doradca {
             $opis = if ($Klatki.okna -gt 0 -and $zb.n -ge [Math]::Max(1, [Math]::Ceiling($Klatki.okna * 0.4))) { 'najczęściej razem ' + $zb.t } else { 'bez związku z pingiem i obciążeniem – zwykle doczytywanie mapy lub shaderów' }
             if ($oP.gdzie -eq 'w meczach' -and $Klatki.przyczM -and [int]$oP.n -gt 0) {   # v19: przyczyny z samych meczów
                 $pT = @{ tlo = 'z programem w tle (skok procesora albo dysku) – nazwy w raporcie przy meczu'; gpu = 'z kartą na 95–100% – pomoże DLSS 33% albo niższy limit FPS'; moc = 'z limitem mocy karty – pomoże niższy limit FPS albo lżejsze ustawienia'; cpu = 'z rdzeniem procesora na 95–100% – zamknij programy w tle'; ping = 'ze skokami pingu – to łącze lub serwer, nie komputer' }
+                $pT.dpc = 'z przerwaniami sterowników (DPC) – sterownik zajmuje rdzeń; sprawdź sterowniki sieci, dźwięku i karty'   # v43
                 $pk = @($pT.Keys | Sort-Object { - [int]$Klatki.przyczM[$_] }) | Select-Object -First 1
                 $opis = if ([int]$Klatki.przyczM[$pk] -ge [Math]::Max(1, [Math]::Ceiling([int]$oP.n * 0.4))) { 'najczęściej razem ' + $pT[$pk] } else { 'bez związku z pingiem i obciążeniem – zwykle doczytywanie mapy lub shaderów' }
             }
@@ -1603,6 +1632,7 @@ $script:UstawieniaDomyslne = [ordered]@{
     optZasilanie   = $true                  # v36: tryb zasilania Windows „Najlepsza wydajność” na czas gry
     optTlo         = $true                  # v41 (1.26.0): programy w tle w trybie wydajności Windows (rdzenie E) na czas gry
     skanDzwiek     = $true                  # v41: dźwięk, gdy skan startowy gry (proces System) się skończy
+    optTloE        = $false                 # v43 (1.27.0): programy w tle przypięte do rdzeni oszczędnych (CPU sets) – włączane po 2 sesjach pomiaru
     sysSesja       = $false                 # v35 (1.22.0): na czas gry wstrzymanie Windows Update i indeksowania (pomocnik systemowy)
     sysWifi        = $false                 # v35: Wi-Fi wyłączone na czas gry, gdy działa kabel
     sysSiec        = $false                 # v35: karta sieciowa bez oszczędzania energii (na stałe, z cofaniem)
@@ -1932,6 +1962,12 @@ function Note-KlatkiZbieg($FS, $Ping, $GS, $CS) {
     if ($GS -and $GS.u -ge 95) { $script:klatki.zGpu++ }
     if ($CS -and $CS.maks -ge 95) { $script:klatki.zCpu++ }
 }
+function Format-RodzajCsv($k) {   # v43: rodzaj przycięć w oknie (Klatki v19) – „silnik gry:karta:wyświetlanie”, puste bez przycięć
+    if (-not $k -or $null -eq $k.rp) { return ';' }
+    $a = [int]$k.rp; $b = [int]$k.rk; $c = [int]$k.rw
+    if (($a + $b + $c) -le 0) { return ';' }
+    return (';{0}:{1}:{2}' -f $a, $b, $c)
+}
 function Format-KlatkiCsv($k) {
     if (-not $k) { return ';;;;;' }
     ';{0};{1};{2};{3};{4}' -f [int][Math]::Round([double]$k.fps), [int][Math]::Round([double]$k.low1), [int]$k.p50,
@@ -1963,6 +1999,7 @@ function Get-KlatkiSummary {
         mMin = $(if ($script:przycMecze) { [int][Math]::Round([double]$script:przycMecze.sek / 60.0) } else { $null })
         nMecze = $(if ($script:przycMecze) { [int]$script:przycMecze.n } else { $null })
         przyczM = $(if ($script:przycMecze -and $script:przycMecze.przycz) { $script:przycMecze.przycz } else { $null })   # v19: z czym zbiegały się przycięcia w meczach
+        rp = $(if ($null -ne $s.rp) { [int]$s.rp } else { $null }); rk = $(if ($null -ne $s.rk) { [int]$s.rk } else { $null }); rw = $(if ($null -ne $s.rw) { [int]$s.rw } else { $null })   # v43: rodzaj przycięć w grze
     }
 }
 # v18: jedna ocena przycięć ≥50 ms – w meczach (gdy jest podział), inaczej w samej grze (generator), inaczej wszystkie okna (stary próg 6/h)
@@ -2128,7 +2165,7 @@ function Get-PomocnikWyniki {   # odpowiedzi pomocnika (odczyt i usunięcie plik
     return $w
 }
 function Start-PomocnikSesja {   # tryb gry, start: wstrzymanie Windows Update / indeksowania, Wi-Fi przy kablu (wg Ustawień)
-    try { $u = Get-UstawieniaTrybu; $o = @{ wu = [bool]$u.sysSesja; indeks = [bool]$u.sysSesja; wifi = [bool]$u.sysWifi; diag = [bool]$u.sysSesja } } catch { return $null }   # v39: diag – pomocnik v3 (starszy pomija)
+    try { $u = Get-UstawieniaTrybu; $o = @{ wu = [bool]$u.sysSesja; indeks = [bool]$u.sysSesja; wifi = [bool]$u.sysWifi; diag = [bool]$u.sysSesja; tlo = [bool]$u.optTlo; tloE = [bool]($u.optTlo -and $u.optTloE) } } catch { return $null }   # v39: diag – pomocnik v3 (starszy pomija); v43: tlo / tloE – pomocnik v5
     if (-not ($o.wu -or $o.wifi)) { return $null }
     $ps = Get-PomocnikStan; if ($ps -and [int]$ps.wersja -lt 2) { Stat-Log 'Pomocnik systemowy: wersja 1 nie cofała zmian po grze – zmiany na czas gry pominięte; zaktualizuj pomocnika: Ustawienia → System'; return $null }   # v37
     return (Invoke-Pomocnik 'sesja-start' $o)
@@ -2217,6 +2254,33 @@ public static class Oszczedne {
             return ok;
         } finally { CloseHandle(h); }
     }
+    // v43: zestawy procesorów (CPU sets) – rdzenie oszczędne = najniższa klasa wydajności (EfficiencyClass), tylko procesor hybrydowy
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool GetSystemCpuSetInformation(IntPtr info, uint len, out uint ret, IntPtr proc, uint flags);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool SetProcessDefaultCpuSets(IntPtr h, uint[] ids, uint n);
+    public static uint[] RdzenieE() {
+        uint len; GetSystemCpuSetInformation(IntPtr.Zero, 0, out len, IntPtr.Zero, 0); if (len == 0) return new uint[0];
+        IntPtr buf = Marshal.AllocHGlobal((int)len);
+        try {
+            if (!GetSystemCpuSetInformation(buf, len, out len, IntPtr.Zero, 0)) return new uint[0];
+            System.Collections.Generic.List<uint> ids = new System.Collections.Generic.List<uint>(); System.Collections.Generic.List<byte> kl = new System.Collections.Generic.List<byte>();
+            int off = 0;
+            while (off + 20 <= (int)len) {
+                int rozm = Marshal.ReadInt32(buf, off); if (rozm <= 0) break;
+                if (Marshal.ReadInt32(buf, off + 4) == 0) { ids.Add((uint)Marshal.ReadInt32(buf, off + 8)); kl.Add(Marshal.ReadByte(buf, off + 18)); }
+                off += rozm;
+            }
+            if (kl.Count == 0) return new uint[0];
+            byte mn = 255, mx = 0; foreach (byte b in kl) { if (b < mn) mn = b; if (b > mx) mx = b; }
+            if (mn == mx) return new uint[0];   // bez rdzeni P i E
+            System.Collections.Generic.List<uint> w = new System.Collections.Generic.List<uint>();
+            for (int i = 0; i < ids.Count; i++) if (kl[i] == mn) w.Add(ids[i]);
+            return w.ToArray();
+        } finally { Marshal.FreeHGlobal(buf); }
+    }
+    public static bool Przypnij(uint pid, uint[] ids) {   // null / pusta tablica = zwolnienie (system decyduje)
+        IntPtr h = OpenProcess(0x2000 | 0x1000, false, pid); if (h == IntPtr.Zero) return false;   // PROCESS_SET_LIMITED_INFORMATION | QUERY_LIMITED
+        try { return (ids != null && ids.Length > 0) ? SetProcessDefaultCpuSets(h, ids, (uint)ids.Length) : SetProcessDefaultCpuSets(h, null, 0); } finally { CloseHandle(h); }
+    }
 }
 }
 '@
@@ -2227,15 +2291,17 @@ function Get-TloWpisy($L) {   # v42: płaska lista wpisów { pid, start, nazwa, 
         elseif ($x -is [System.Collections.IEnumerable] -and $x -isnot [string]) { Get-TloWpisy $x }
     }
 }
-function Start-TloOszczedne($Jest, [string[]]$Nazwy) {   # $Jest – lista z wcześniejszego wywołania (dopisuje tylko nowe procesy); zwraca całą listę (płaską)
+function Start-TloOszczedne($Jest, [string[]]$Nazwy, [switch]$Przypnij) {   # $Jest – lista z wcześniejszego wywołania (dopisuje tylko nowe procesy); zwraca całą listę (płaską); v43: -Przypnij – rdzenie oszczędne (CPU sets)
     $lista = New-Object System.Collections.Generic.List[object]; foreach ($x in @(Get-TloWpisy $Jest)) { if ($x.pid) { $lista.Add($x) } }
     if (-not (Initialize-Migawka)) { return $lista.ToArray() }
     if (-not ('CodGm.Oszczedne' -as [type])) { if (-not (Add-TypeCache 'CodGm.Oszczedne' $oszczedneSrc)) { return $lista.ToArray() } }
     $znane = @{}; foreach ($x in $lista) { $znane[[string]$x.pid + '|' + [string]$x.start] = $true }
+    $rdzE = $null; if ($Przypnij) { try { $rdzE = [CodGm.Oszczedne]::RdzenieE(); if (-not $rdzE -or $rdzE.Length -eq 0) { $rdzE = $null } } catch { $rdzE = $null } }   # v43
     foreach ($p in [CodGm.Procesy]::Lista([string[]]$(if ($Nazwy) { $Nazwy } else { $script:TloOszczedneNazwy }))) {
         $k = [string]$p.Id + '|' + [string]$p.Start.Ticks; if ($znane[$k]) { continue }
         $pop = 0; try { $pop = [CodGm.Oszczedne]::Wlacz([uint32]$p.Id) } catch {}
-        if ($pop) { $lista.Add([pscustomobject]@{ pid = [int]$p.Id; start = [string]$p.Start.Ticks; nazwa = ($p.Nazwa -replace '\.exe$', ''); pop = [int]$pop }) }
+        $e = $false; if ($pop -and $rdzE) { try { $e = [CodGm.Oszczedne]::Przypnij([uint32]$p.Id, [uint32[]]$rdzE) } catch { $e = $false } }   # v43
+        if ($pop) { $lista.Add([pscustomobject]@{ pid = [int]$p.Id; start = [string]$p.Start.Ticks; nazwa = ($p.Nazwa -replace '\.exe$', ''); pop = [int]$pop; e = [bool]$e }) }
         $znane[$k] = $true
     }
     try { [IO.File]::WriteAllText($script:TloOszczedneSciezka, (ConvertTo-Json @($lista.ToArray()) -Depth 3), $statUtf8) } catch {}
@@ -2246,7 +2312,7 @@ function Stop-TloOszczedne($Lista) {   # zwraca liczbę przywróconych (proces o
     if (-not $wp.Count) { try { Remove-Item $script:TloOszczedneSciezka -Force -ErrorAction SilentlyContinue } catch {}; return 0 }
     if ((Initialize-Migawka) -and (('CodGm.Oszczedne' -as [type]) -or (Add-TypeCache 'CodGm.Oszczedne' $oszczedneSrc))) {
         $zyja = @{}; foreach ($p in [CodGm.Procesy]::Wszystkie()) { $zyja[[string]$p.Id + '|' + [string]$p.Start.Ticks] = $true }
-        foreach ($x in $wp) { if ($zyja[[string]$x.pid + '|' + [string]$x.start]) { try { if ([CodGm.Oszczedne]::Wylacz([uint32]$x.pid, [uint32]$x.pop)) { $n++ } } catch {} } }
+        foreach ($x in $wp) { if ($zyja[[string]$x.pid + '|' + [string]$x.start]) { try { if ($x.PSObject.Properties['e'] -and $x.e) { [void][CodGm.Oszczedne]::Przypnij([uint32]$x.pid, $null) }; if ([CodGm.Oszczedne]::Wylacz([uint32]$x.pid, [uint32]$x.pop)) { $n++ } } catch {} } }   # v43: zwolnienie rdzeni
     }
     try { Remove-Item $script:TloOszczedneSciezka -Force -ErrorAction SilentlyContinue } catch {}
     return $n

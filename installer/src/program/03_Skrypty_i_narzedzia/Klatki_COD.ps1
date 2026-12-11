@@ -20,6 +20,10 @@
 # v17 (04.12.2026, 1.19.0): -Wejscie 1 (karta AMD / Intel – bez NVIDIA Reflex): PresentMon śledzi mysz i klawiaturę, a opóźnienie
 #      to MsAllInputToPhotonLatency (od ruchu myszy / klawisza do obrazu) w klatkach bez znaczników Reflex; latWe = ile takich
 #      pomiarów (okno i sesja). Z NVIDIA (-Wejscie 0) PresentMon uruchamiany jak dotąd (--no_track_input).
+# v19 (11.12.2026, 1.27.0): rodzaj każdego przycięcia ≥50 ms – po najbliższej klatce gry (MsBetweenSimulationStart, MsCPUBusy,
+#      MsGPUBusy): „silnik gry” (gra liczyła klatkę ≥40 ms, procesor dłużej niż karta), „karta” (to samo, karta dłużej), „wyświetlanie”
+#      (gra policzyła klatkę na czas, a obraz przyszedł późno – sterownik / system). Okno: rp / rk / rw, sesja (sama gra) tak samo.
+#      PresentMon znów śledzi pracę karty (bez --no_track_gpu) – potrzebne MsGPUBusy.
 
 param([int]$GlownyPid, [string]$Wyjscie, [int]$Limit = 0, [string]$Procesy = '', [int]$LimitMenu = 0, [int]$Fg = 0, [int]$Wejscie = 0)   # -Procesy: tylko do testów (domyślnie procesy gry COD)
 
@@ -58,6 +62,10 @@ public static class CodKlatki
     static long nSim; static double sumSim, lReal; static int iSim = -1;
     static long nKl, h25, h50, okien, okienLim, okienWszystkie, okienCel; static int fg;
     static long h25g, h50g; static double sumMsG;   // v16: przycięcia i czas w samej grze (generator aktywny)
+    static int iCpuB = -1, iGpuB = -1, lRp, lRk, lRw; static long sRp, sRk, sRw;   // v19: rodzaj przycięć (silnik gry / karta / wyświetlanie)
+    static Dictionary<string, double[]> ostKl = new Dictionary<string, double[]>();          // ostatnia klatka gry: procesor, karta (ms)
+    static Dictionary<string, List<double>> czekaPrz = new Dictionary<string, List<double>>();   // przycięcia czekające na klatkę gry
+    static Dictionary<string, int[]> oknoRodz = new Dictionary<string, int[]>();
     static double sumMs, maxMs;
     static double lFps, lLow, lMax; static int lH25, lH50, lN;
     static string wyjscie, flaga, stan = "start", blad = "";
@@ -95,7 +103,7 @@ public static class CodKlatki
     static void StartPM(int pid)
     {
         ProcessStartInfo psi = new ProcessStartInfo(exePath,
-            "--process_id " + pid + " --output_stdout --no_console_stats" + (wejscie > 0 ? "" : " --no_track_input") + " --no_track_gpu" + (latFlaga ? " --track_pc_latency" : "") + " --session_name CodTrybGry --stop_existing_session");   // v17: -Wejscie 1 – śledzenie myszy i klawiatury
+            "--process_id " + pid + " --output_stdout --no_console_stats" + (wejscie > 0 ? "" : " --no_track_input") + (latFlaga ? " --track_pc_latency" : "") + " --session_name CodTrybGry --stop_existing_session");   // v17: -Wejscie 1 – śledzenie myszy i klawiatury
         psi.UseShellExecute = false; psi.RedirectStandardOutput = true; psi.RedirectStandardError = true; psi.CreateNoWindow = true;
         Process p = Process.Start(psi);
         try { p.PriorityClass = ProcessPriorityClass.BelowNormal; } catch { }
@@ -179,6 +187,7 @@ public static class CodKlatki
             iLat = Array.IndexOf(k, "MsPCLatency");
             iSim = Array.IndexOf(k, "MsBetweenSimulationStart");
             iIn = wejscie > 0 ? Array.IndexOf(k, "MsAllInputToPhotonLatency") : -1;   // v17
+            iCpuB = Array.IndexOf(k, "MsCPUBusy"); iGpuB = Array.IndexOf(k, "MsGPUBusy");   // v19
             return;
         }
         if (iDisp < 0 || iDisp >= k.Length) return;
@@ -204,12 +213,27 @@ public static class CodKlatki
                 ll.Add(lt);
                 int we; oknoWe.TryGetValue(sc, out we); oknoWe[sc] = we + 1;
             }
-            double sim;
+            double sim; bool simOk = false;
             if (iSim >= 0 && iSim < k.Length && double.TryParse(k[iSim], NumberStyles.Float, IC, out sim) && sim > 0.2 && sim < 1000)
             {
                 List<double> ls;
                 if (!oknoSim.TryGetValue(sc, out ls)) { ls = new List<double>(1024); oknoSim[sc] = ls; }
-                ls.Add(sim);
+                ls.Add(sim); simOk = true;
+            }
+            else sim = 0;
+            // v19: rodzaj przycięcia – przycięcie czeka na najbliższą klatkę policzoną przez grę (z generatorem pierwsza spóźniona bywa klatką
+            // wygenerowaną); długi odstęp klatek gry = gra się zatrzymała (silnik gry albo karta), krótki = gra zdążyła, obraz przyszedł późno
+            double[] ok; if (!ostKl.TryGetValue(sc, out ok)) { ok = new double[] { -1, -1 }; ostKl[sc] = ok; }
+            double cb, gb;
+            if (iCpuB >= 0 && iCpuB < k.Length && double.TryParse(k[iCpuB], NumberStyles.Float, IC, out cb) && cb >= 0 && cb < 5000) ok[0] = cb;
+            if (iGpuB >= 0 && iGpuB < k.Length && double.TryParse(k[iGpuB], NumberStyles.Float, IC, out gb) && gb >= 0 && gb < 5000) ok[1] = gb;
+            List<double> cz; if (!czekaPrz.TryGetValue(sc, out cz)) { cz = new List<double>(); czekaPrz[sc] = cz; }
+            if (ms >= 50 && cz.Count < 50) cz.Add(ms);
+            if (simOk && cz.Count > 0)
+            {
+                int[] c; if (!oknoRodz.TryGetValue(sc, out c)) { c = new int[3]; oknoRodz[sc] = c; }
+                foreach (double p in cz) { int r = (sim >= Math.Min(40.0, 0.6 * p)) ? ((ok[1] > ok[0]) ? 1 : 0) : 2; c[r]++; }
+                cz.Clear();
             }
         }
     }
@@ -229,7 +253,7 @@ public static class CodKlatki
             foreach (KeyValuePair<string, List<double>> kv in okno) if (best == null || kv.Value.Count > best.Count) { best = kv.Value; bestKey = kv.Key; }
             if (best == null || best.Count < 5)
             {
-                lFps = 0; lLow = 0; lMax = 0; lH25 = 0; lH50 = 0; lN = 0; lLat = 0; lLatN = 0; lReal = 0; lWe = 0; okno.Clear(); oknoLat.Clear(); oknoSim.Clear(); oknoWe.Clear();
+                lFps = 0; lLow = 0; lMax = 0; lH25 = 0; lH50 = 0; lN = 0; lLat = 0; lLatN = 0; lReal = 0; lWe = 0; lRp = 0; lRk = 0; lRw = 0; okno.Clear(); oknoLat.Clear(); oknoSim.Clear(); oknoWe.Clear(); oknoRodz.Clear();
                 if (sek > 0) Zapisz();
                 return;
             }
@@ -247,17 +271,19 @@ public static class CodKlatki
             double sSim = 0; int cSim = 0;
             if (sm != null) foreach (double v in sm) { sSim += v; cSim++; }
             lReal = (cSim >= 5 && sSim > 0) ? cSim * 1000.0 / sSim : 0;
+            int[] rz = null; if (bestKey != null) oknoRodz.TryGetValue(bestKey, out rz);   // v19
+            lRp = rz != null ? rz[0] : 0; lRk = rz != null ? rz[1] : 0; lRw = rz != null ? rz[2] : 0;
             okienWszystkie++;
             if (gra && (limitMenu <= 0 || lFps > limitMenu + 5))   // menu / lobby COD HQ (limit klatek w menu) nie liczą się do meczu
             {
                 foreach (double ms in best) { int b = (int)(ms * 10); if (b > 2000) b = 2000; hist[b]++; }
                 nKl += best.Count; sumMs += suma; if (mx > maxMs) maxMs = mx; h25 += c25; h50 += c50; okien++;
                 bool bezFG = fg > 0 && lReal > 0 && lFps < lReal * 1.8;   // v15: generator nieaktywny w tym oknie – poza „240 Hz”
-                if (!bezFG) { okienCel++; if (limit > 0 && lFps >= limit * 0.93) okienLim++; h25g += c25; h50g += c50; sumMsG += suma; }   // v16: sama gra
+                if (!bezFG) { okienCel++; if (limit > 0 && lFps >= limit * 0.93) okienLim++; h25g += c25; h50g += c50; sumMsG += suma; sRp += lRp; sRk += lRk; sRw += lRw; }   // v16: sama gra; v19: rodzaj przycięć
                 if (lat != null && lLat <= 80) { foreach (double v in lat) { int b = (int)(v * 10); if (b > 2000) b = 2000; histLat[b]++; } nLat += cLat; sumLat += sLat; nWe += cWe; }   // v17: nWe – pomiary od myszy / klawiatury   // v14: okno ze średnim opóźnieniem >80 ms = ładowanie / przejście (np. start benchmarku) – poza statystyką opóźnienia
                 if (cSim >= 5) { nSim += cSim; sumSim += sSim; }
             }
-            okno.Clear(); oknoLat.Clear(); oknoSim.Clear(); oknoWe.Clear();
+            okno.Clear(); oknoLat.Clear(); oknoSim.Clear(); oknoWe.Clear(); oknoRodz.Clear();
             Zapisz();
         }
     }
@@ -293,12 +319,14 @@ public static class CodKlatki
             sb.Append(",\"fps\":").Append(F(lFps)).Append(",\"low1\":").Append(F(lLow)).Append(",\"maksMs\":").Append(F(lMax));
             sb.Append(",\"p25\":").Append(lH25).Append(",\"p50\":").Append(lH50).Append(",\"n\":").Append(lN);
             sb.Append(",\"lat\":").Append(F(lLat)).Append(",\"latN\":").Append(lLatN).Append(",\"latWe\":").Append(lWe).Append(",\"real\":").Append(F(lReal));   // v17: latWe
+            sb.Append(",\"rp\":").Append(lRp).Append(",\"rk\":").Append(lRk).Append(",\"rw\":").Append(lRw);   // v19: rodzaj przycięć w oknie
             sb.Append(",\"sesja\":{\"klatki\":").Append(nKl).Append(",\"sek\":").Append(F(sumMs / 1000.0)).Append(",\"fps\":").Append(F(sFps));
             sb.Append(",\"low1\":").Append(F(Low(0.99))).Append(",\"low01\":").Append(F(Low(0.999))).Append(",\"maksMs\":").Append(F(maxMs));
             sb.Append(",\"p25\":").Append(h25).Append(",\"p50\":").Append(h50).Append(",\"okna\":").Append(okienCel).Append(",\"oknaLimit\":").Append(okienLim).Append(",\"limit\":").Append(limit);
             sb.Append(",\"lat\":").Append(F(nLat > 0 ? sumLat / nLat : 0)).Append(",\"lat99\":").Append(F(LatQ(0.99))).Append(",\"latN\":").Append(nLat).Append(",\"latWe\":").Append(nWe);   // v17
             sb.Append(",\"real\":").Append(F(nSim > 0 && sumSim > 0 ? nSim * 1000.0 / sumSim : 0)).Append(",\"realN\":").Append(nSim)
-              .Append(",\"p25g\":").Append(h25g).Append(",\"p50g\":").Append(h50g).Append(",\"sekG\":").Append(F(sumMsG / 1000.0)).Append("}}");   // v16
+              .Append(",\"p25g\":").Append(h25g).Append(",\"p50g\":").Append(h50g).Append(",\"sekG\":").Append(F(sumMsG / 1000.0))   // v16
+              .Append(",\"rp\":").Append(sRp).Append(",\"rk\":").Append(sRk).Append(",\"rw\":").Append(sRw).Append("}}");   // v19
             string tmp = wyjscie + ".tmp";
             File.WriteAllText(tmp, sb.ToString(), new UTF8Encoding(false));
             try { if (File.Exists(wyjscie)) File.Replace(tmp, wyjscie, null); else File.Move(tmp, wyjscie); }

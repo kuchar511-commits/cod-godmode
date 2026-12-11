@@ -1,8 +1,13 @@
-﻿COD Godmode v1.26.1 (11.12.2026)
+﻿COD Godmode v1.27.0 (11.12.2026)
 Game mode, overlay and performance tracker for Call of Duty (Call of Duty HQ – Modern Warfare / Warzone: Steam, Battle.net or the Xbox app / PC Game Pass)
 Author: Marcin · scripts: claude-opus-5-5 · github.com/kuchar511-commits/cod-godmode
 
 WHAT IT DOES
+• New in 1.27.0: for every stutter the report shows where it came from – the game engine (the CPU did not prepare the
+  frame in time), the graphics card or the display path (driver / system); driver interrupts (DPC and ISR) are measured
+  during the game and matched with stutters; helper version 5 also puts programs running as administrator (Legion
+  Toolkit, Afterburner, Rainmeter, SteelSeries) into efficiency mode while playing; a new switch "Background programs only
+  on efficiency cores (pinning)" in Settings → Game mode (off by default). Helper: Settings → System → "Update helper".
 • Fix in 1.26.1: after the game background programs really leave efficiency mode (in 1.26.0 they stayed in it until the
   program or the PC was restarted).
 • New in 1.26.0: background programs run in Windows efficiency mode while playing – the CPU runs them on efficiency cores

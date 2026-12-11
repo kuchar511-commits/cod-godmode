@@ -3526,6 +3526,38 @@ $script:TrDaneEN = @'
 [
 "Przez pierwsze minuty po starcie gry proces System zajmuje cały rdzeń (najpewniej antycheat) i przycięć jest więcej. Krótki dźwięk, gdy to minie – wtedy najlepiej zaczynać mecz.",
 "For the first minutes after the game starts the System process keeps a whole core busy (most likely the anti-cheat) and stutters are more frequent. A short sound when it is over – the best moment to start a match."
+],
+[
+"Programy w tle tylko na rdzeniach oszczędnych (przypięcie)",
+"Background programs only on efficiency cores (pinning)"
+],
+[
+"Mocniejsza wersja opcji powyżej (działa razem z nią): programy w tle mogą działać wyłącznie na rdzeniach oszczędnych, więc nawet na chwilę nie zabierają rdzeni wydajnych grze. Programy uruchomione jako administrator obsługuje pomocnik systemowy. Po grze wraca normalnie.",
+"A stronger version of the option above (works together with it): background programs may run only on efficiency cores, so they never take the performance cores from the game, not even for a moment. Programs running as administrator are handled by the system helper. Everything returns to normal after the game."
+],
+[
+"pomocnik systemowy do aktualizacji – Ustawienia → System → Zaktualizuj pomocnika (programy administratora w tle na rdzenie oszczędne)",
+"system helper needs an update – Settings → System → Update helper (administrator background programs on efficiency cores)"
+],
+[
+"przerwania sterowników",
+"driver interrupts"
+],
+[
+"klatka: silnik gry",
+"frame: game engine"
+],
+[
+"klatka: karta",
+"frame: GPU"
+],
+[
+"klatka: wyświetlanie",
+"frame: display"
+],
+[
+"z przerwaniami sterowników (DPC) – sterownik zajmuje rdzeń; sprawdź sterowniki sieci, dźwięku i karty",
+"with driver interrupts (DPC) – a driver keeps a core busy; check the network, audio and GPU drivers"
 ]
 ],
 "wz": [

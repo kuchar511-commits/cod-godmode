@@ -256,6 +256,9 @@ function Show-PytanieZamknijGre {
         Log ("Wyjście z gry z panelu trybu gry (jak Alt+F4; okien: $n)")
     }
 }
+# v52 (11.12.2026, COD Godmode 1.27.0): plik łącza – kolumny „przyc_rodzaj” (rodzaj przycięć w oknie: silnik gry:karta:wyświetlanie,
+#     Klatki v19) i „dpc” (przerwania sterowników: najbardziej obciążony rdzeń, %); w dzienniku rodzaj przycięć w grze i przerwania
+#     sterowników w sesji; programy w tle przypięte do rdzeni oszczędnych, gdy włączone (Ustawienia → Tryb gry, optTloE).
 # v51 (10.12.2026, COD Godmode 1.26.0): programy w tle w trybie wydajności Windows na czas gry (Start-/Stop-TloOszczedne – rdzenie E
 #     dla tła, rdzenie P dla gry; nowe procesy z listy dopisywane co 60 s) i skan startowy gry: proces System z migawki systemu co ~5 s,
 #     po końcu skanu (najpewniej antycheat) wpis w dzienniku i dźwięk (Ustawienia → Tryb gry).
@@ -367,10 +370,12 @@ function Update-PrzycMeczy([switch]$Koniec) {
 # v29: „karta 95–100% 8, limit mocy karty 3, bez związku 2” – przyczyny przycięć w meczach (jedno przycięcie może mieć kilka)
 function Format-PrzyczM($P, $T) {   # v48: $T – programy w tle (nazwa → liczba przycięć)
     if (-not $P) { return '' }
-    $nz = [ordered]@{ gpu = 'karta 95–100%'; moc = 'limit mocy karty'; cpu = 'rdzeń CPU 95%+'; ping = 'skok pingu'; sl = 'utrata Starlink'; tlo = 'program w tle' }
+    $nz = [ordered]@{ gpu = 'karta 95–100%'; moc = 'limit mocy karty'; cpu = 'rdzeń CPU 95%+'; ping = 'skok pingu'; sl = 'utrata Starlink'; tlo = 'program w tle'; dpc = 'przerwania sterowników' }   # v52: dpc
     $tN = $(if ($T -and $T.Count) { ' (' + ((@($T.Keys) | Sort-Object { - [int]$T[$_] } | Select-Object -First 4 | ForEach-Object { '{0} {1}' -f $_, [int]$T[$_] }) -join ', ') + ')' } else { '' })
     $cz = @(@($nz.Keys | Where-Object { [int]$P[$_] -gt 0 } | Sort-Object { - [int]$P[$_] }) | ForEach-Object { ('{0} {1}' -f $nz[$_], [int]$P[$_]) + $(if ($_ -eq 'tlo') { $tN } else { '' }) })
     if ([int]$P['bez'] -gt 0) { $cz += ('bez związku {0}' -f [int]$P['bez']) }
+    $rk = @(); foreach ($kz in @(@('kp', 'silnik gry'), @('kk', 'karta'), @('kw', 'wyświetlanie'))) { if ([int]$P[$kz[0]] -gt 0) { $rk += ('{0} {1}' -f $kz[1], [int]$P[$kz[0]]) } }   # v52: rodzaj klatki
+    if ($rk.Count) { $cz += ('rodzaj klatki: ' + ($rk -join ', ')) }
     return ($cz -join ', ')
 }
 function Get-RodzajMeczu($m) { if ($null -ne $m.gu95 -and [double]$m.gu95 -ge 30) { return 'ciezki' }; return 'lekki' }
@@ -784,7 +789,7 @@ function Start-NetLog {
     try {
         New-Item -ItemType Directory -Force -Path $netDir | Out-Null
         $script:netCsv = Join-Path $netDir ('lacze_{0:yyyyMMdd_HHmm}.csv' -f (Get-Date)); $script:przycMecze = $null   # v28
-        [IO.File]::WriteAllText($script:netCsv, "czas;antena_ms;internet_ms;gpu_c;gpu_w;gpu_mhz;gpu_proc;gpu_limit;cpu_proc;cpu_rdzen_maks;cpu_p_mhz;cpu_gra_proc;fps;fps_low1;przyc50;opozn_ms;prawdz_fps;tlo`r`n", $utf8)   # v48: tlo
+        [IO.File]::WriteAllText($script:netCsv, "czas;antena_ms;internet_ms;gpu_c;gpu_w;gpu_mhz;gpu_proc;gpu_limit;cpu_proc;cpu_rdzen_maks;cpu_p_mhz;cpu_gra_proc;fps;fps_low1;przyc50;opozn_ms;prawdz_fps;tlo;przyc_rodzaj;dpc`r`n", $utf8)   # v48: tlo; v52: przyc_rodzaj, dpc
     } catch { $script:netCsv = $null }
     $net.last = Get-Date
     try { $net.siec = [string](Get-NetConnectionProfile -ErrorAction Stop | Where-Object { [string]$_.IPv4Connectivity -eq 'Internet' } | Select-Object -First 1).Name } catch {}   # v27
@@ -816,7 +821,7 @@ function Probe-Net {
     if ($gw -ne $null) { $net.gwOk++; $net.gwSum += $gw; if ($gw -gt $net.gwMax) { $net.gwMax = $gw } }
     if ($in -ne $null) { $net.inOk++; $net.inSum += $in; if ($in -gt $net.inMax) { $net.inMax = $in }; if ($in -gt 150) { $net.spikes++ } }
     if ($script:netCsv) {
-        try { [IO.File]::AppendAllText($script:netCsv, ('{0:HH:mm:ss};{1};{2}' -f $now, $(if ($gw -ne $null) { $gw } else { 'brak' }), $(if ($in -ne $null) { $in } else { 'brak' })) + $(if ($script:statOk) { (Format-GpuCsv $gS) + (Format-CpuCsv $cS) + (Format-KlatkiCsv $fS) } else { ';;;;;;;;;;;;;;' }) + ';' + $(if ($script:statOk -and $script:tlo.wiersz) { $tw = [string]$script:tlo.wiersz; $script:tlo.wiersz = ''; $tw -replace '[;\r\n]', ' ' } else { '' }) + "`r`n", $utf8) } catch {}   # v48: kolumna tlo
+        try { [IO.File]::AppendAllText($script:netCsv, ('{0:HH:mm:ss};{1};{2}' -f $now, $(if ($gw -ne $null) { $gw } else { 'brak' }), $(if ($in -ne $null) { $in } else { 'brak' })) + $(if ($script:statOk) { (Format-GpuCsv $gS) + (Format-CpuCsv $cS) + (Format-KlatkiCsv $fS) } else { ';;;;;;;;;;;;;;' }) + ';' + $(if ($script:statOk -and $script:tlo.wiersz) { $tw = [string]$script:tlo.wiersz; $script:tlo.wiersz = ''; $tw -replace '[;\r\n]', ' ' } else { '' }) + $(if ($script:statOk) { (Format-RodzajCsv $fS) + (Format-DpcCsv $cS) } else { ';;' }) + "`r`n", $utf8) } catch {}   # v48: kolumna tlo; v52: przyc_rodzaj, dpc
     }
     if ($przycTeraz) { Update-PrzycMeczy }   # v28: przycięcia w meczach na żywo (co ~3 min)
     if ($script:statOk -and ((Get-Date) - [datetime]$script:tDiag).TotalMinutes -ge 5) { $script:tDiag = Get-Date; try { Save-BledyCiche 'tryb gry' } catch {} }   # v33
@@ -1446,7 +1451,7 @@ $script:tloOsz = @(); $script:tloOszWl = $false; $script:tloOszT = Get-Date
 if ($script:statOk -and -not $TestStatus) {
     $uT = $null; try { $uT = Get-UstawieniaTrybu } catch {}
     if ($uT -and $uT.optTlo) {
-        try { $script:tloOsz = @(Start-TloOszczedne $null); $script:tloOszWl = $true; Log ('Programy w tle: tryb wydajności Windows (rdzenie E) na czas gry – ' + @($script:tloOsz).Count + ' proc.: ' + (Format-TloOszczedne $script:tloOsz)) } catch { Log ('Programy w tle (tryb wydajności): ' + $_.Exception.Message) }
+        try { $script:tloOszE = [bool]$uT.optTloE; $script:tloOsz = @(Start-TloOszczedne $null -Przypnij:$script:tloOszE); $script:tloOszWl = $true; Log ('Programy w tle: tryb wydajności Windows (rdzenie E' + $(if ($script:tloOszE) { ', przypięte: ' + @($script:tloOsz | Where-Object { $_.e }).Count } else { '' }) + ') na czas gry – ' + @($script:tloOsz).Count + ' proc.: ' + (Format-TloOszczedne $script:tloOsz)) } catch { Log ('Programy w tle (tryb wydajności): ' + $_.Exception.Message) }   # v52: -Przypnij
     }
     $script:skanStart = @{ wys = 0.0; nis = 0.0; wykryty = $false; wynik = $null; od = $null; poczatek = $null; koniec = $null; cpu = $null; t = $null; dzwiek = [bool]($uT -and $uT.skanDzwiek) }
 }
@@ -1637,7 +1642,7 @@ try {
             if (Test-Game) {
                 $gone = 0; Probe-Net
                 if ($script:skanStart) { try { Update-SkanStartowy } catch {} }   # v51
-                if ($script:tloOszWl -and ((Get-Date) - $script:tloOszT).TotalSeconds -ge 60) { $script:tloOszT = Get-Date; try { $script:tloOsz = @(Start-TloOszczedne $script:tloOsz) } catch {} }   # v51: nowe procesy z listy
+                if ($script:tloOszWl -and ((Get-Date) - $script:tloOszT).TotalSeconds -ge 60) { $script:tloOszT = Get-Date; try { $script:tloOsz = @(Start-TloOszczedne $script:tloOsz -Przypnij:$script:tloOszE) } catch {} }   # v51: nowe procesy z listy; v52: przypięcie
                 $skan++; if ($script:statOk -and ($skan % 3) -eq 0) { try { [void](Invoke-BenchmarkScan) } catch {} }   # nowy raport benchmarku (co ~15 s)
                 if (Test-OknoGry) { $script:oknoWidziane = $true; $bezOkna = 0 } elseif ($script:oknoWidziane) { $bezOkna += 5 }   # v23
                 if ($bezOkna -ge 15) { $script:koniecPoOknie = $true; break }
@@ -1743,6 +1748,11 @@ finally {
             } elseif ($script:klatki.blad) { Log ('Klatki: brak pomiaru – ' + $(if ($script:klatki.blad -eq 'brak_uprawnien') { 'konto poza grupą Performance Log Users (playbook, sekcja 18)' } else { $script:klatki.blad })) }
         } catch {}
         try { $tt = Get-TloTop 3; if (@($tt).Count) { Log ('Procesor w tle w meczu (średnio % całego CPU): ' + (Format-Tlo $tt)) } } catch {}
+        try {   # v52: rodzaj przycięć w samej grze (Klatki v19) i przerwania sterowników w sesji
+            $ksR = Get-KlatkiSummary
+            if ($ksR -and $null -ne $ksR.rp -and ($ksR.rp + $ksR.rk + $ksR.rw) -gt 0) { Log ('Przycięcia w grze – rodzaj klatki: silnik gry {0}, karta {1}, wyświetlanie (sterownik / system) {2}' -f $ksR.rp, $ksR.rk, $ksR.rw) }
+            $tDpc = Get-TekstDpc; if ($tDpc) { Log $tDpc }
+        } catch {}
         try {   # v16: całe tło (wszystko poza grą) i 8 największych – czy jest jeszcze co zamykać
             if ($script:tlo.n -ge 1) {
                 $sumaT = 0.0; foreach ($k in @($script:tlo.suma.Keys)) { $sumaT += $script:tlo.suma[$k] / $script:tlo.n }

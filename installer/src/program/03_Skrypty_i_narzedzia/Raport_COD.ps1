@@ -126,6 +126,8 @@ function Get-SeriaZCsv([string]$Path, [int]$Max = 1200) {
     return $o
 }
 
+# v34 (11.12.2026, 1.27.0): przycięcia w meczach – przyczyna „przerwania sterowników” (kolumna „dpc” pliku łącza ≥10% rdzenia,
+#      Graj v52) i rodzaj klatki z pomiaru klatek (kolumna „przyc_rodzaj”: silnik gry / karta / wyświetlanie – osobno od przyczyn).
 # v33 (10.12.2026, 1.24.0): przycięcia w meczach łączone z programem w tle (kolumna „tlo” pliku łącza, Graj v48) – „program w tle 5
 #      (MsMpEng 3, Discord 2)” przy meczu i w Doradcy; ZMIANY WERSJI: kolumny PRAWDZIWE KLATKI i PRZYCIĘCIA W MECZACH (przed → po zmianie).
 # v32 (08.12.2026, 1.22.0): strażnik w trakcie gry – „PRZESZKODY W TLE” (skoki procesora i dysku procesów w tle, historia tlo_skoki)
@@ -202,7 +204,8 @@ function Get-MeczeZCsv([string]$Path, $Limit, $Sl) {
         if ($null -ne $prevT -and $cz -lt $prevT) { $day = $day.AddDays(1) }; $prevT = $cz
         $w.Add([pscustomobject]@{ t = [double]([DateTimeOffset]($day + $cz)).ToUnixTimeMilliseconds(); ping = (ConvertTo-Liczba $k[2]); gt = (ConvertTo-Liczba $k[3]); gu = (ConvertTo-Liczba $k[6])
                                   fps = (ConvertTo-Liczba $k[12]); p50 = (ConvertTo-Liczba $k[14]); lat = (ConvertTo-Liczba $k[15]); real = (ConvertTo-Liczba $k[16])
-                                  gl = [string]$k[7]; cm = (ConvertTo-Liczba $k[9]); i = $w.Count; tlo = $(if ($k.Count -ge 18) { [string]$k[17] } else { '' }) })   # v21: limit karty (moc / temp), najbardziej obciążony rdzeń CPU; v33: indeks okna i skoki w tle
+                                  gl = [string]$k[7]; cm = (ConvertTo-Liczba $k[9]); i = $w.Count; tlo = $(if ($k.Count -ge 18) { [string]$k[17] } else { '' })
+                                  rz = $(if ($k.Count -ge 19) { [string]$k[18] } else { '' }); dpc = $(if ($k.Count -ge 20) { ConvertTo-Liczba $k[19] } else { $null }) })   # v21: limit karty (moc / temp), najbardziej obciążony rdzeń CPU; v33: indeks okna i skoki w tle
     }
     $n = $w.Count; if ($n -lt 24) { return $null }
     # v21: progi zbieżności przycięć – skok pingu jak w trybie gry (> maks(100, 2 × średnia sesji) albo brak odpowiedzi), sekundy z utratą Starlink
@@ -251,7 +254,7 @@ function Get-MeczeZCsv([string]$Path, $Limit, $Sl) {
         $latOk = @($okna | Where-Object { $null -ne $_.lat -and $_.lat -gt 0 -and $_.lat -le 80 })
         $p50 = 0; foreach ($x in $okna) { if ($x.p50) { $p50 += $x.p50 } }
         $p50gS = 0; foreach ($x in $cel) { if ($x.p50) { $p50gS += $x.p50 } }   # v20: tylko okna z działającym generatorem (jak „w grze” w Klatki_COD)
-        $prz = [ordered]@{ gpu = 0; moc = 0; cpu = 0; ping = 0; sl = 0; tlo = 0; bez = 0 }   # v21: z czym zbiegały się przycięcia w samej grze (jedno przycięcie może mieć kilka przyczyn); v33: program w tle
+        $prz = [ordered]@{ gpu = 0; moc = 0; cpu = 0; ping = 0; sl = 0; tlo = 0; dpc = 0; bez = 0; kp = 0; kk = 0; kw = 0 }   # v34: dpc – przerwania sterowników; kp / kk / kw – rodzaj klatki   # v21: z czym zbiegały się przycięcia w samej grze (jedno przycięcie może mieć kilka przyczyn); v33: program w tle
         $przT = @{}   # v33: program w tle → liczba przycięć
         foreach ($x in $cel) {
             if (-not $x.p50) { continue }
@@ -264,7 +267,9 @@ function Get-MeczeZCsv([string]$Path, $Limit, $Sl) {
             if ($null -ne $x.cm -and $x.cm -ge 95) { $prz.cpu += $ile; $jest = $true }
             if ($null -eq $x.ping -or $x.ping -gt $pingProg) { $prz.ping += $ile; $jest = $true }
             if ($slSet) { $s0 = [long][Math]::Floor($x.t / 1000); for ($q = 0; $q -lt 5; $q++) { if ($slSet.Contains($s0 - $q)) { $prz.sl += $ile; $jest = $true; break } } }
+            if ($null -ne $x.dpc -and $x.dpc -ge 10) { $prz.dpc += $ile; $jest = $true }   # v34: sterownik zajmował rdzeń ≥10% w tym oknie
             if (-not $jest) { $prz.bez += $ile }
+            if ($x.rz -match '^(\d+):(\d+):(\d+)$') { $prz.kp += [int]$matches[1]; $prz.kk += [int]$matches[2]; $prz.kw += [int]$matches[3] }   # v34: rodzaj klatki (Klatki v19)
         }
         $od = $w[$a].t; $do = $w[$b].t + 5000; $minut = ($do - $od) / 60000.0
         $slU = $null; $slS = $null
@@ -547,12 +552,14 @@ const CELN = (D && D.celN >= 30) ? D.celN : 240;   // v29: cel klatek z limitu g
   };
   const przycWiersz = m => { const h = m.p50g != null ? (m.sekG >= 60 ? m.p50g * 3600 / m.sekG : null) : m.p50h; return { t: nf(m.p50g != null ? m.p50g : m.p50) + (h != null ? ' · ' + nf(h) + '/h' : ''), w: h != null && h >= 60 }; };
   // v21: z czym zbiegały się przycięcia w meczu (jedno przycięcie może mieć kilka przyczyn; „bez związku” = żadna z nich)
-  const PRZN = { gpu: 'karta 95–100%', moc: 'limit mocy karty', cpu: 'rdzeń CPU 95%+', ping: 'skok pingu', sl: 'utrata Starlink', tlo: 'program w tle', bez: 'bez związku' };
+  const PRZN = { gpu: 'karta 95–100%', moc: 'limit mocy karty', cpu: 'rdzeń CPU 95%+', ping: 'skok pingu', sl: 'utrata Starlink', tlo: 'program w tle', dpc: 'przerwania sterowników', bez: 'bez związku', kp: 'klatka: silnik gry', kk: 'klatka: karta', kw: 'klatka: wyświetlanie' };   // v34
   const PRZR = { gpu: 'z kartą na 95–100% – pomoże DLSS 33% albo niższy limit FPS', moc: 'z limitem mocy karty – pomoże niższy limit FPS albo lżejsze ustawienia', cpu: 'z rdzeniem procesora na 95–100% – zamknij programy w tle',
-    ping: 'ze skokami pingu – to łącze lub serwer, nie komputer', sl: 'z utratą pakietów Starlink – to łącze, nie komputer', tlo: 'z programem w tle (skok procesora albo dysku) – nazwy przy meczu w tabeli MECZE' };
+    ping: 'ze skokami pingu – to łącze lub serwer, nie komputer', sl: 'z utratą pakietów Starlink – to łącze, nie komputer', tlo: 'z programem w tle (skok procesora albo dysku) – nazwy przy meczu w tabeli MECZE',
+    dpc: 'z przerwaniami sterowników (DPC) – sterownik zajmuje rdzeń; sprawdź sterowniki sieci, dźwięku i karty' };   // v34
   // v33: przy „program w tle” – które programy (nazwa i liczba przycięć)
   const tloTxt = t => t ? ' (' + Object.keys(t).sort((a, b) => t[b] - t[a]).slice(0, 4).map(k => k + ' ' + t[k]).join(', ') + ')' : '';
-  const przyczTxt = (p, t) => p ? Object.keys(PRZN).filter(k => p[k] > 0).sort((a, b) => ((a === 'bez') - (b === 'bez')) || (p[b] - p[a])).map(k => PRZN[k] + ' ' + p[k] + (k === 'tlo' ? tloTxt(t) : '')).join(' · ') : '';
+  const przRang = k => k === 'bez' ? 1 : (k === 'kp' || k === 'kk' || k === 'kw') ? 2 : 0;   // v34: rodzaj klatki na końcu
+  const przyczTxt = (p, t) => p ? Object.keys(PRZN).filter(k => p[k] > 0).sort((a, b) => (przRang(a) - przRang(b)) || (p[b] - p[a])).map(k => PRZN[k] + ' ' + p[k] + (k === 'tlo' ? tloTxt(t) : '')).join(' · ') : '';
   const przyczSuma = mm => { const o = {}; mm.forEach(m => { if (m.przycz) Object.keys(m.przycz).forEach(k => o[k] = (o[k] || 0) + (m.przycz[k] || 0)); }); return Object.keys(o).length ? o : null; };
   const przTloSuma = mm => { const o = {}; mm.forEach(m => { if (m.przTlo) Object.keys(m.przTlo).forEach(k => o[k] = (o[k] || 0) + (m.przTlo[k] || 0)); }); return Object.keys(o).length ? o : null; };
   // v21: zmiany wersji (sterownik, gra, Windows, grafika) – mecze lekkie / ciężkie przed (ostatnie 20 każdego rodzaju) i po zmianie (do następnej zmiany)
