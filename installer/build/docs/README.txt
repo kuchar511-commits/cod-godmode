@@ -1,8 +1,10 @@
-﻿COD Godmode v1.26.0 (10.12.2026)   (do wersji 1.6.7: COD_goodmode)
+﻿COD Godmode v1.26.1 (11.12.2026)   (do wersji 1.6.7: COD_goodmode)
 Nakładka i tracker trybu gry dla Call of Duty (Call of Duty HQ – MW4 / Warzone: Steam, Battle.net albo aplikacja Xbox / PC Game Pass)
 Autor: Marcin · skrypty: claude-opus-5-5
 
 CO ROBI
+• Poprawka 1.26.1: po grze programy w tle naprawdę wracają z trybu wydajności (w 1.26.0 zostawały w nim do ponownego
+  uruchomienia programu albo komputera).
 • Nowe w 1.26.0: programy w tle na czas gry w trybie wydajności Windows – procesor wykonuje je na rdzeniach oszczędnych,
   rdzenie wydajne zostają dla gry (nic nie jest zamykane, po grze wraca normalnie); krótki dźwięk, gdy po starcie gry
   skończy się skan startowy (proces System przestaje zajmować rdzeń) – wtedy najlepiej zaczynać mecz. Oba przełączniki:

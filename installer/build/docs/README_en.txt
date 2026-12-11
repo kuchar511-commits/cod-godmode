@@ -1,8 +1,10 @@
-﻿COD Godmode v1.26.0 (10.12.2026)
+﻿COD Godmode v1.26.1 (11.12.2026)
 Game mode, overlay and performance tracker for Call of Duty (Call of Duty HQ – Modern Warfare / Warzone: Steam, Battle.net or the Xbox app / PC Game Pass)
 Author: Marcin · scripts: claude-opus-5-5 · github.com/kuchar511-commits/cod-godmode
 
 WHAT IT DOES
+• Fix in 1.26.1: after the game background programs really leave efficiency mode (in 1.26.0 they stayed in it until the
+  program or the PC was restarted).
 • New in 1.26.0: background programs run in Windows efficiency mode while playing – the CPU runs them on efficiency cores
   and leaves the performance cores to the game (nothing is closed, everything returns afterwards); a short sound when the
   start-up scan after launching the game is over (the System process stops keeping a core busy) – the best moment to start

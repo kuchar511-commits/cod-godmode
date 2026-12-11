@@ -15,6 +15,9 @@
 # v25 (29.11.2026, 1.10.0): Get-RaportSkok – raport otwarty od razu na meczu / sekcji (plik przejściowy z przekierowaniem,
 #      bo Windows gubi #kotwicę przy otwieraniu pliku); Start-Raport -Kotwica. 1.10.1: VRAM w statystykach GPU (vMax, vTot, v95Pct),
 #      „brak zdarzeń w dzienniku” jako szum diagnostyki.
+# v42 (11.12.2026, 1.26.1): POPRAWKA – Start-TloOszczedne zwracał listę opakowaną w kolejną tablicę (return ,(...) + @() w Graj),
+#      więc po grze Stop-TloOszczedne nie trafiał w procesy („0 z 1 proc.”) i programy w tle zostawały w trybie wydajności do
+#      ponownego uruchomienia. Teraz płaska lista (Get-TloWpisy spłaszcza też listy zapisane przez 1.26.0).
 # v41 (10.12.2026, 1.26.0): programy w tle w trybie wydajności Windows na czas gry (Start-/Stop-TloOszczedne, ustawienie optTlo) i
 #      skan startowy gry (Step-SkanStartowy, ustawienie skanDzwiek) – sygnał, gdy proces System przestaje zajmować rdzeń po starcie gry.
 # v40 (10.12.2026, 1.25.1): Format-SystemSterowniki – opisy znanych sterowników (jądro Windows, planista DirectX, sterownik NVIDIA,
@@ -2217,10 +2220,17 @@ public static class Oszczedne {
 }
 }
 '@
-function Start-TloOszczedne($Jest, [string[]]$Nazwy) {   # $Jest – lista z wcześniejszego wywołania (dopisuje tylko nowe procesy); zwraca całą listę
-    $lista = New-Object System.Collections.Generic.List[object]; foreach ($x in @($Jest)) { if ($x -and $x.pid) { $lista.Add($x) } }
-    if (-not (Initialize-Migawka)) { return ,($lista.ToArray()) }
-    if (-not ('CodGm.Oszczedne' -as [type])) { if (-not (Add-TypeCache 'CodGm.Oszczedne' $oszczedneSrc)) { return ,($lista.ToArray()) } }
+function Get-TloWpisy($L) {   # v42: płaska lista wpisów { pid, start, nazwa, pop } – także z list zagnieżdżonych przez 1.26.0
+    foreach ($x in @($L)) {
+        if ($null -eq $x) { continue }
+        if ($x.PSObject.Properties['pid']) { $x }
+        elseif ($x -is [System.Collections.IEnumerable] -and $x -isnot [string]) { Get-TloWpisy $x }
+    }
+}
+function Start-TloOszczedne($Jest, [string[]]$Nazwy) {   # $Jest – lista z wcześniejszego wywołania (dopisuje tylko nowe procesy); zwraca całą listę (płaską)
+    $lista = New-Object System.Collections.Generic.List[object]; foreach ($x in @(Get-TloWpisy $Jest)) { if ($x.pid) { $lista.Add($x) } }
+    if (-not (Initialize-Migawka)) { return $lista.ToArray() }
+    if (-not ('CodGm.Oszczedne' -as [type])) { if (-not (Add-TypeCache 'CodGm.Oszczedne' $oszczedneSrc)) { return $lista.ToArray() } }
     $znane = @{}; foreach ($x in $lista) { $znane[[string]$x.pid + '|' + [string]$x.start] = $true }
     foreach ($p in [CodGm.Procesy]::Lista([string[]]$(if ($Nazwy) { $Nazwy } else { $script:TloOszczedneNazwy }))) {
         $k = [string]$p.Id + '|' + [string]$p.Start.Ticks; if ($znane[$k]) { continue }
@@ -2229,20 +2239,20 @@ function Start-TloOszczedne($Jest, [string[]]$Nazwy) {   # $Jest – lista z wcz
         $znane[$k] = $true
     }
     try { [IO.File]::WriteAllText($script:TloOszczedneSciezka, (ConvertTo-Json @($lista.ToArray()) -Depth 3), $statUtf8) } catch {}
-    return ,($lista.ToArray())
+    return $lista.ToArray()   # v42: bez dodatkowej tablicy (wywołujący i tak bierze @(...))
 }
 function Stop-TloOszczedne($Lista) {   # zwraca liczbę przywróconych (proces o tym samym PID i czasie startu)
-    $n = 0
-    if (-not @($Lista).Count) { try { Remove-Item $script:TloOszczedneSciezka -Force -ErrorAction SilentlyContinue } catch {}; return 0 }
+    $n = 0; $wp = @(Get-TloWpisy $Lista)   # v42
+    if (-not $wp.Count) { try { Remove-Item $script:TloOszczedneSciezka -Force -ErrorAction SilentlyContinue } catch {}; return 0 }
     if ((Initialize-Migawka) -and (('CodGm.Oszczedne' -as [type]) -or (Add-TypeCache 'CodGm.Oszczedne' $oszczedneSrc))) {
         $zyja = @{}; foreach ($p in [CodGm.Procesy]::Wszystkie()) { $zyja[[string]$p.Id + '|' + [string]$p.Start.Ticks] = $true }
-        foreach ($x in @($Lista)) { if ($x -and $zyja[[string]$x.pid + '|' + [string]$x.start]) { try { if ([CodGm.Oszczedne]::Wylacz([uint32]$x.pid, [uint32]$x.pop)) { $n++ } } catch {} } }
+        foreach ($x in $wp) { if ($zyja[[string]$x.pid + '|' + [string]$x.start]) { try { if ([CodGm.Oszczedne]::Wylacz([uint32]$x.pid, [uint32]$x.pop)) { $n++ } } catch {} } }
     }
     try { Remove-Item $script:TloOszczedneSciezka -Force -ErrorAction SilentlyContinue } catch {}
     return $n
 }
 function Format-TloOszczedne($Lista) {   # „SteelSeriesEngine, steamwebhelper ×6, …” (nazwy z liczbą procesów)
-    $g = @{}; foreach ($x in @($Lista)) { if ($x -and $x.nazwa) { $g[[string]$x.nazwa] = [int]$g[[string]$x.nazwa] + 1 } }
+    $g = @{}; foreach ($x in @(Get-TloWpisy $Lista)) { if ($x.nazwa) { $g[[string]$x.nazwa] = [int]$g[[string]$x.nazwa] + 1 } }
     return ((@($g.Keys) | Sort-Object | ForEach-Object { $_ + $(if ($g[$_] -gt 1) { ' ×' + $g[$_] } else { '' }) }) -join ', ')
 }
 # v41 (1.26.0): skan startowy gry – w pierwszych minutach proces System zajmuje cały rdzeń (najpewniej antycheat sprawdzający system;
