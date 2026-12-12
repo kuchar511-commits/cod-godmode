@@ -1,8 +1,11 @@
-﻿COD Godmode v1.27.1 (12.12.2026)
+﻿COD Godmode v1.27.2 (12.12.2026)
 Game mode, overlay and performance tracker for Call of Duty (Call of Duty HQ – Modern Warfare / Warzone: Steam, Battle.net or the Xbox app / PC Game Pass)
 Author: Marcin · scripts: claude-opus-5-5 · github.com/kuchar511-commits/cod-godmode
 
 WHAT IT DOES
+• Fix in 1.27.2: "driver interrupts" is reported as a stutter cause only for a spike above the usual level of that
+  session (≥1.6 × the typical level and ≥20% of a core) – the fixed 10% threshold was below the normal background and
+  flagged almost every stutter.
 • Change in 1.27.1: the notification area icon matches the system icons (network, volume) – a white bullet outline
   using the full icon height with the status dot in the corner; a dark outline on a light taskbar.
 • New in 1.27.0: for every stutter the report shows where it came from – the game engine (the CPU did not prepare the

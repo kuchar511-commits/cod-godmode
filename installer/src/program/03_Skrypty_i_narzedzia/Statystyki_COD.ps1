@@ -15,6 +15,7 @@
 # v25 (29.11.2026, 1.10.0): Get-RaportSkok – raport otwarty od razu na meczu / sekcji (plik przejściowy z przekierowaniem,
 #      bo Windows gubi #kotwicę przy otwieraniu pliku); Start-Raport -Kotwica. 1.10.1: VRAM w statystykach GPU (vMax, vTot, v95Pct),
 #      „brak zdarzeń w dzienniku” jako szum diagnostyki.
+# v44 (12.12.2026, 1.27.2): przerwania sterowników w dzienniku – udział próbek ≥20% rdzenia (było ≥10% – poniżej zwykłego tła).
 # v43 (11.12.2026, 1.27.0): przerwania sterowników – czas DPC + przerwań na każdym rdzeniu (liczniki Windows „% DPC Time” i
 #      „% Interrupt Time”, bez uprawnień administratora), maksimum z rdzeni w próbce CPU (dpc, dpcR) i w podsumowaniu sesji;
 #      Format-RodzajCsv – rodzaj przycięć z Klatki v19 (silnik gry : karta : wyświetlanie) do pliku łącza; Get-KlatkiSummary rp/rk/rw;
@@ -920,7 +921,7 @@ function Add-CpuSample {
             if ($gra -ne $null) { $cpuS.graSum += $gra; $cpuS.graN++ }
             if ($mhzPr -ne $null) { $cpuS.prSum += $mhzPr; $cpuS.prN++ }   # v16
             if ($lim -ne $null) { $cpuS.limN++; if ($lim -lt 99.5) { $cpuS.limCnt++; $cpuS.limLimSum += $lim; $fk = [string]$flagi; $cpuS.flagi[$fk] = 1 + [int]$cpuS.flagi[$fk] } }
-            if ($dpc -ne $null) { $cpuS.dpcN++; $cpuS.dpcSum += $dpc; if ($dpc -gt $cpuS.dpcMax) { $cpuS.dpcMax = $dpc; $cpuS.dpcMaxR = $dpcR }; if ($dpc -ge 10) { $cpuS.dpcHot++ } }   # v43
+            if ($dpc -ne $null) { $cpuS.dpcN++; $cpuS.dpcSum += $dpc; if ($dpc -gt $cpuS.dpcMax) { $cpuS.dpcMax = $dpc; $cpuS.dpcMaxR = $dpcR }; if ($dpc -ge 20) { $cpuS.dpcHot++ } }   # v43; v44: próg 20%
         }
         return $s
     } catch { return $null }
@@ -948,7 +949,7 @@ function Get-CpuSummary {
 function Format-DpcCsv($s) { if ($s -and $null -ne $s.dpc) { return ';' + [int][Math]::Round([double]$s.dpc) }; return ';' }   # v43: kolumna „dpc” pliku łącza
 function Get-TekstDpc {   # v43: do dziennika – przerwania sterowników w sesji
     $c = Get-CpuSummary; if (-not $c -or $null -eq $c.dpcSr) { return $null }
-    return ('Przerwania sterowników (DPC + ISR, najbardziej obciążony rdzeń): śr. {0}%, maks. {1}% (rdzeń {2}), ≥10% w {3}% próbek' -f ([string]$c.dpcSr).Replace('.', ','), ([string]$c.dpcMaks).Replace('.', ','), $c.dpcRdzen, ([string]$c.dpcHotPct).Replace('.', ','))
+    return ('Przerwania sterowników (DPC + ISR, najbardziej obciążony rdzeń): śr. {0}%, maks. {1}% (rdzeń {2}), ≥20% w {3}% próbek' -f ([string]$c.dpcSr).Replace('.', ','), ([string]$c.dpcMaks).Replace('.', ','), $c.dpcRdzen, ([string]$c.dpcHotPct).Replace('.', ','))
 }
 function Format-Ghz([double]$mhz) { ([Math]::Round($mhz / 1000.0, 1)).ToString('0.0', $statIc).Replace('.', ',') + ' GHZ' }
 function Get-LiniaCpuSesji {

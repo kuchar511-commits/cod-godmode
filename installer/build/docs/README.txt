@@ -1,8 +1,11 @@
-﻿COD Godmode v1.27.1 (12.12.2026)   (do wersji 1.6.7: COD_goodmode)
+﻿COD Godmode v1.27.2 (12.12.2026)   (do wersji 1.6.7: COD_goodmode)
 Nakładka i tracker trybu gry dla Call of Duty (Call of Duty HQ – MW4 / Warzone: Steam, Battle.net albo aplikacja Xbox / PC Game Pass)
 Autor: Marcin · skrypty: claude-opus-5-5
 
 CO ROBI
+• Poprawka 1.27.2: przyczyna „przerwania sterowników” przy przycięciu tylko przy skoku względem zwykłego poziomu
+  w danej sesji (≥1,6 × typowy poziom i ≥20% rdzenia) – stały próg 10% był poniżej normalnego tła i oznaczał prawie
+  każde przycięcie.
 • Zmiana w 1.27.1: ikona przy zegarze w stylu ikon systemowych (sieć, głośnik) – biały obrys pocisku na całą wysokość
   ikony, kropka stanu w rogu; przy jasnym pasku zadań ciemny obrys.
 • Nowe w 1.27.0: przy każdym przycięciu raport pokazuje, skąd się wzięło – silnik gry (procesor nie zdążył przygotować

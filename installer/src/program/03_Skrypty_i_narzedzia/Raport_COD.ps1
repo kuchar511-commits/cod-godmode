@@ -126,6 +126,9 @@ function Get-SeriaZCsv([string]$Path, [int]$Max = 1200) {
     return $o
 }
 
+# v35 (12.12.2026, 1.27.2): „przerwania sterowników” jako przyczyna tylko przy skoku względem sesji – okno ≥1,6 × zwykły poziom
+#      (mediana kolumny „dpc” w pliku łącza) i ≥20% rdzenia; stały próg 10% był poniżej tła (Legion: ok. 14% na rdzeniu 0 stale)
+#      i oznaczał prawie każde przycięcie (sesja 12.12 00:30: w oknach z przycięciem 11,9%, bez – 15,2%).
 # v34 (11.12.2026, 1.27.0): przycięcia w meczach – przyczyna „przerwania sterowników” (kolumna „dpc” pliku łącza ≥10% rdzenia,
 #      Graj v52) i rodzaj klatki z pomiaru klatek (kolumna „przyc_rodzaj”: silnik gry / karta / wyświetlanie – osobno od przyczyn).
 # v33 (10.12.2026, 1.24.0): przycięcia w meczach łączone z programem w tle (kolumna „tlo” pliku łącza, Graj v48) – „program w tle 5
@@ -208,6 +211,8 @@ function Get-MeczeZCsv([string]$Path, $Limit, $Sl) {
                                   rz = $(if ($k.Count -ge 19) { [string]$k[18] } else { '' }); dpc = $(if ($k.Count -ge 20) { ConvertTo-Liczba $k[19] } else { $null }) })   # v21: limit karty (moc / temp), najbardziej obciążony rdzeń CPU; v33: indeks okna i skoki w tle
     }
     $n = $w.Count; if ($n -lt 24) { return $null }
+    $dv = @($w | Where-Object { $null -ne $_.dpc } | ForEach-Object { [double]$_.dpc } | Sort-Object)   # v35: zwykły poziom przerwań w tej sesji
+    $dpcProg = [Math]::Max(20.0, $(if ($dv.Count) { 1.6 * $dv[[int][Math]::Floor(($dv.Count - 1) / 2)] } else { 0.0 }))
     # v21: progi zbieżności przycięć – skok pingu jak w trybie gry (> maks(100, 2 × średnia sesji) albo brak odpowiedzi), sekundy z utratą Starlink
     $pS = 0.0; $pN = 0; foreach ($x in $w) { if ($null -ne $x.ping) { $pS += $x.ping; $pN++ } }
     $pingProg = [Math]::Max(100, 2 * $(if ($pN) { $pS / $pN } else { 30 }))
@@ -267,7 +272,7 @@ function Get-MeczeZCsv([string]$Path, $Limit, $Sl) {
             if ($null -ne $x.cm -and $x.cm -ge 95) { $prz.cpu += $ile; $jest = $true }
             if ($null -eq $x.ping -or $x.ping -gt $pingProg) { $prz.ping += $ile; $jest = $true }
             if ($slSet) { $s0 = [long][Math]::Floor($x.t / 1000); for ($q = 0; $q -lt 5; $q++) { if ($slSet.Contains($s0 - $q)) { $prz.sl += $ile; $jest = $true; break } } }
-            if ($null -ne $x.dpc -and $x.dpc -ge 10) { $prz.dpc += $ile; $jest = $true }   # v34: sterownik zajmował rdzeń ≥10% w tym oknie
+            if ($null -ne $x.dpc -and $x.dpc -ge $dpcProg) { $prz.dpc += $ile; $jest = $true }   # v34; v35: skok przerwań względem sesji (≥1,6 × mediana i ≥20%)
             if (-not $jest) { $prz.bez += $ile }
             if ($x.rz -match '^(\d+):(\d+):(\d+)$') { $prz.kp += [int]$matches[1]; $prz.kk += [int]$matches[2]; $prz.kw += [int]$matches[3] }   # v34: rodzaj klatki (Klatki v19)
         }
