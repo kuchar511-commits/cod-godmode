@@ -1,8 +1,11 @@
-﻿COD Godmode v1.27.3 (13.12.2026)
+﻿COD Godmode v1.27.4 (13.12.2026)
 Game mode, overlay and performance tracker for Call of Duty (Call of Duty HQ – Modern Warfare / Warzone: Steam, Battle.net or the Xbox app / PC Game Pass)
 Author: Marcin · scripts: claude-opus-5-5 · github.com/kuchar511-commits/cod-godmode
 
 WHAT IT DOES
+• New in 1.27.4: stutters in combat – counted only during actual fighting (no lobby, intro, map loading or the first
+  minute on a map); the log, the advisor, the report and the A/B test show them first, so the number no longer depends on how
+  many matches a session had.
 • Changes in 1.27.3: the settings A/B test also counts stutters in matches (per hour of play) and uses them for the
   "keep / revert" advice; "Save as template" keeps the world streaming quality; the background watchdog no longer suggests
   adding windowless Windows services (e.g. the Office updater) to Background programs.

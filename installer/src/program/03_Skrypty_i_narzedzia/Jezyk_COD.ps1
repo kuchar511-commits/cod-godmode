@@ -3558,6 +3558,10 @@ $script:TrDaneEN = @'
 [
 "z przerwaniami sterowników (DPC) – sterownik zajmuje rdzeń; sprawdź sterowniki sieci, dźwięku i karty",
 "with driver interrupts (DPC) – a driver keeps a core busy; check the network, audio and GPU drivers"
+],
+[
+"w walce",
+"in combat"
 ]
 ],
 "wz": [
@@ -4498,6 +4502,10 @@ $script:TrDaneEN = @'
 [
 "bateria",
 "battery"
+],
+[
+"w walce",
+"in combat"
 ],
 [
 "lekkie",

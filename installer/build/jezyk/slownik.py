@@ -540,3 +540,7 @@ DOK.update({
 'przerwania sterowników': 'driver interrupts', 'klatka: silnik gry': 'frame: game engine', 'klatka: karta': 'frame: GPU', 'klatka: wyświetlanie': 'frame: display',
 'z przerwaniami sterowników (DPC) – sterownik zajmuje rdzeń; sprawdź sterowniki sieci, dźwięku i karty': 'with driver interrupts (DPC) – a driver keeps a core busy; check the network, audio and GPU drivers',
 })
+
+# 1.27.4 (13.12.2026): przycięcia w walce (bez lobby, intro, ładowania i pierwszej minuty na mapie)
+DOK.update({'w walce': 'in combat'})
+FR.append(('w walce', 'in combat'))

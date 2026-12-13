@@ -15,6 +15,9 @@
 # v25 (29.11.2026, 1.10.0): Get-RaportSkok – raport otwarty od razu na meczu / sekcji (plik przejściowy z przekierowaniem,
 #      bo Windows gubi #kotwicę przy otwieraniu pliku); Start-Raport -Kotwica. 1.10.1: VRAM w statystykach GPU (vMax, vTot, v95Pct),
 #      „brak zdarzeń w dzienniku” jako szum diagnostyki.
+# v46 (13.12.2026, 1.27.4): przycięcia w walce (Raport v36: bez lobby, intro, ładowania i pierwszej minuty na mapie) – Get-KlatkiSummary
+#      p50w / p50wh / wMin, Get-PrzycOcena wybiera je najpierw (próg 12/h), Doradca „w walce”, historia_sesji: przyc50_walka / walka_min,
+#      test A/B: p50w (historia_meczow.csv) przed p50h.
 # v45 (13.12.2026, 1.27.3): test A/B liczy też przycięcia ≥50 ms w meczach na godzinę (historia_meczow.csv: p50h; werdykt „mniej
 #      przycięć w meczach” / „więcej przycięć w meczach”, historia_testow.csv: p50h_a / p50h_b); rada strażnika dla procesów bez okna
 #      (usługi, np. aktualizacja Office) – lista Programów w tle zamyka tylko programy z oknem.
@@ -1052,13 +1055,14 @@ function Get-Doradca {
         if ($oP.warn) {
             $zb = @(@{ n = [int]$Klatki.zNet; t = 'ze skokami pingu – to łącze lub serwer, nie komputer' }, @{ n = [int]$Klatki.zGpu; t = 'z kartą na 95–100% – pomoże DLSS 33% albo niższy limit FPS' }, @{ n = [int]$Klatki.zCpu; t = 'z rdzeniem procesora na 95–100% – zamknij programy w tle' }) | Sort-Object { - $_.n } | Select-Object -First 1
             $opis = if ($Klatki.okna -gt 0 -and $zb.n -ge [Math]::Max(1, [Math]::Ceiling($Klatki.okna * 0.4))) { 'najczęściej razem ' + $zb.t } else { 'bez związku z pingiem i obciążeniem – zwykle doczytywanie mapy lub shaderów' }
-            if ($oP.gdzie -eq 'w meczach' -and $Klatki.przyczM -and [int]$oP.n -gt 0) {   # v19: przyczyny z samych meczów
+            if (($oP.gdzie -eq 'w meczach' -or $oP.gdzie -eq 'w walce') -and $Klatki.przyczM -and [int]$oP.n -gt 0) {   # v19: przyczyny z samych meczów; v46: też w walce
                 $pT = @{ tlo = 'z programem w tle (skok procesora albo dysku) – nazwy w raporcie przy meczu'; gpu = 'z kartą na 95–100% – pomoże DLSS 33% albo niższy limit FPS'; moc = 'z limitem mocy karty – pomoże niższy limit FPS albo lżejsze ustawienia'; cpu = 'z rdzeniem procesora na 95–100% – zamknij programy w tle'; ping = 'ze skokami pingu – to łącze lub serwer, nie komputer' }
                 $pT.dpc = 'z przerwaniami sterowników (DPC) – sterownik zajmuje rdzeń; sprawdź sterowniki sieci, dźwięku i karty'   # v43
                 $pk = @($pT.Keys | Sort-Object { - [int]$Klatki.przyczM[$_] }) | Select-Object -First 1
                 $opis = if ([int]$Klatki.przyczM[$pk] -ge [Math]::Max(1, [Math]::Ceiling([int]$oP.n * 0.4))) { 'najczęściej razem ' + $pT[$pk] } else { 'bez związku z pingiem i obciążeniem – zwykle doczytywanie mapy lub shaderów' }
             }
-            if ($oP.gdzie -eq 'w meczach') { $rady.Add(@{ w = 75; s = 'warn'; t = ('{0} {1} ≥50 ms w meczach ({2}/h), {3}.' -f $oP.n, (Get-Odmiana ([int]$oP.n) 'przycięcie' 'przycięcia' 'przycięć'), ([string]$oP.h).Replace('.', ','), $opis) }) }   # v18
+            if ($oP.gdzie -eq 'w walce') { $rady.Add(@{ w = 75; s = 'warn'; t = ('{0} {1} ≥50 ms w walce ({2}/h), {3}.' -f $oP.n, (Get-Odmiana ([int]$oP.n) 'przycięcie' 'przycięcia' 'przycięć'), ([string]$oP.h).Replace('.', ','), $opis) }) }   # v46
+            elseif ($oP.gdzie -eq 'w meczach') { $rady.Add(@{ w = 75; s = 'warn'; t = ('{0} {1} ≥50 ms w meczach ({2}/h), {3}.' -f $oP.n, (Get-Odmiana ([int]$oP.n) 'przycięcie' 'przycięcia' 'przycięć'), ([string]$oP.h).Replace('.', ','), $opis) }) }   # v18
             elseif ($wGrze) { $rady.Add(@{ w = 75; s = 'warn'; t = ('{0} {1} ≥50 ms w samej grze ({2}/h), {3}.' -f $Klatki.p50g, (Get-Odmiana ([int]$Klatki.p50g) 'przycięcie' 'przycięcia' 'przycięć'), ([string]$Klatki.p50gh).Replace('.', ','), $opis) }) }
             else { $rady.Add(@{ w = 75; s = 'warn'; t = ('{0} {1} ≥50 ms w meczu ({2}/h), {3}.' -f $Klatki.p50, (Get-Odmiana ([int]$Klatki.p50) 'przycięcie' 'przycięcia' 'przycięć'), ([string]$Klatki.p50h).Replace('.', ','), $opis) }) }
         }
@@ -1077,7 +1081,7 @@ function Get-Doradca {
     }
     if ($rady.Count -eq 0) {
         $cz = @()
-        if ($Klatki) { $cz += "klatki $($Klatki.fps) fps (1% low $($Klatki.low1), przycięć ≥50 ms" + $(if ($Klatki.p50m -ne $null) { " w meczach: $($Klatki.p50m)" } elseif ($Klatki.p50g -ne $null) { " w grze: $($Klatki.p50g)" } else { ": $($Klatki.p50)" }) + ')' }   # v18
+        if ($Klatki) { $cz += "klatki $($Klatki.fps) fps (1% low $($Klatki.low1), przycięć ≥50 ms" + $(if ($Klatki.p50w -ne $null) { " w walce: $($Klatki.p50w)" } elseif ($Klatki.p50m -ne $null) { " w meczach: $($Klatki.p50m)" } elseif ($Klatki.p50g -ne $null) { " w grze: $($Klatki.p50g)" } else { ": $($Klatki.p50)" }) + ')' }   # v18
         if ($Gpu) { $cz += "karta $($Gpu.avgU)%" }
         if ($Cpu) { $cz += "procesor $($Cpu.avgTot)% (rdzeń $($Cpu.avgMax)%)" }
         if ($Net -and $Net.inOk) { $cz += "ping $([int]($Net.inSum / $Net.inOk)) ms" }
@@ -2003,12 +2007,16 @@ function Get-KlatkiSummary {
         mMin = $(if ($script:przycMecze) { [int][Math]::Round([double]$script:przycMecze.sek / 60.0) } else { $null })
         nMecze = $(if ($script:przycMecze) { [int]$script:przycMecze.n } else { $null })
         przyczM = $(if ($script:przycMecze -and $script:przycMecze.przycz) { $script:przycMecze.przycz } else { $null })   # v19: z czym zbiegały się przycięcia w meczach
+        p50w = $(if ($script:przycMecze -and $null -ne $script:przycMecze.p50w -and [double]$script:przycMecze.sekW -ge 60) { [int]$script:przycMecze.p50w } else { $null })   # v46: przycięcia w walce
+        p50wh = $(if ($script:przycMecze -and $null -ne $script:przycMecze.p50w -and [double]$script:przycMecze.sekW -ge 60) { [Math]::Round([double]$script:przycMecze.p50w * 3600.0 / [double]$script:przycMecze.sekW, 1) } else { $null })
+        wMin = $(if ($script:przycMecze -and $null -ne $script:przycMecze.p50w -and [double]$script:przycMecze.sekW -ge 60) { [int][Math]::Round([double]$script:przycMecze.sekW / 60.0) } else { $null })
         rp = $(if ($null -ne $s.rp) { [int]$s.rp } else { $null }); rk = $(if ($null -ne $s.rk) { [int]$s.rk } else { $null }); rw = $(if ($null -ne $s.rw) { [int]$s.rw } else { $null })   # v43: rodzaj przycięć w grze
     }
 }
 # v18: jedna ocena przycięć ≥50 ms – w meczach (gdy jest podział), inaczej w samej grze (generator), inaczej wszystkie okna (stary próg 6/h)
 function Get-PrzycOcena($k) {
     if (-not $k) { return $null }
+    if ($null -ne $k.p50wh) { return [pscustomobject]@{ n = $k.p50w; h = $k.p50wh; min = $k.wMin; gdzie = 'w walce'; warn = ($k.p50wh -ge 12) } }   # v46: najpierw sama walka
     if ($null -ne $k.p50m) { return [pscustomobject]@{ n = $k.p50m; h = $k.p50mh; min = $k.mMin; gdzie = 'w meczach'; warn = ($null -ne $k.p50mh -and $k.p50mh -ge 25) } }
     [pscustomobject]@{ n = $(if ($null -ne $k.p50g) { $k.p50g } else { $k.p50 }); h = $(if ($null -ne $k.p50gh) { $k.p50gh } else { $k.p50h })
         min = $(if ($null -ne $k.p50gh) { $k.graMin } else { [int][Math]::Round([double]$k.min) }); gdzie = $(if ($null -ne $k.p50g) { 'w grze' } else { '' })
@@ -2380,7 +2388,7 @@ $histCols = @('data','start','koniec','minuty','gra','wynik','ping_sr','ping_mak
               'gpu_sr_c','gpu_maks_c','gpu_sr_w','gpu_maks_w','gpu_sr_mhz','limit_mocy_proc','limit_temp_proc','benchmark','plik_lacza',
               'gpu_obc_proc','gpu_pelne_proc','cpu_sr_proc','cpu_rdzen_proc','cpu_rdzen90_proc','cpu_p_mhz',
               'fps_sr','fps_low1','fps_low01','przyc25','przyc50','fps_limit','fps_limit_proc','cpu_tlo','opozn_sr','opozn_99','fps_prawdz',
-              'przyc50_gra','gra_min','cpu_praca_mhz','cpu_limit_proc','przyc50_mecze','mecze_min','tlo_skoki')   # v35: tlo_skoki   # v16/v18: na końcu – stary plik dostaje tylko nowy nagłówek
+              'przyc50_gra','gra_min','cpu_praca_mhz','cpu_limit_proc','przyc50_mecze','mecze_min','tlo_skoki','przyc50_walka','walka_min')   # v35: tlo_skoki; v46: przycięcia w walce   # v16/v18: na końcu – stary plik dostaje tylko nowy nagłówek
 
 # v27: historia awarii gry – moment: mecz (w trakcie meczu) | wyjscie (po meczu, menu, wyjście z gry)
 $histAwariiPath = Join-Path $PSScriptRoot 'historia_awarii.csv'
@@ -2488,6 +2496,7 @@ function Get-SesjaWiersz {   # v28: wiersz historii sesji (zapis na końcu sesji
         if ($ks -and $ks.real -ne $null) { $r.fps_prawdz = $ks.real }   # v13
         if ($ks -and $ks.p50g -ne $null) { $r.przyc50_gra = $ks.p50g; $r.gra_min = $ks.graMin }   # v16
         if ($ks -and $ks.p50m -ne $null) { $r.przyc50_mecze = $ks.p50m; $r.mecze_min = $ks.mMin }   # v18
+        if ($ks -and $ks.p50w -ne $null -and $ks.wMin) { $r.przyc50_walka = $ks.p50w; $r.walka_min = $ks.wMin }   # v46
         if ($script:fpsLimit) { $r.fps_limit = $script:fpsLimit }
         $tt = Get-TloTop 3; if (@($tt).Count) { $r.cpu_tlo = Format-Tlo $tt }
         $tsk = Get-TloSkoki 4; if (@($tsk).Count) { $r.tlo_skoki = Format-TloSkoki $tsk }   # v35
@@ -2942,7 +2951,7 @@ function Start-Raport([switch]$Otworz, [string]$Kotwica) {
 # =====================================================================================================
 $testAbPath   = Join-Path $PSScriptRoot 'test_ab.json'
 $histTestPath = Join-Path $PSScriptRoot 'historia_testow.csv'
-$testCols     = @('start', 'koniec', 'nazwa', 'zmiany', 'decyzja', 'wynik', 'mecze_a', 'mecze_b', 'lim_a', 'lim_b', 'lat_a', 'lat_b', 'real_a', 'real_b', 'gu95_a', 'gu95_b', 'p50h_a', 'p50h_b')   # v45: p50h
+$testCols     = @('start', 'koniec', 'nazwa', 'zmiany', 'decyzja', 'wynik', 'mecze_a', 'mecze_b', 'lim_a', 'lim_b', 'lat_a', 'lat_b', 'real_a', 'real_b', 'gu95_a', 'gu95_b', 'p50h_a', 'p50h_b', 'p50w_a', 'p50w_b')   # v45: p50h; v46: p50w
 $script:testAbMecze = 5; $script:testAbMinuty = 60
 function Get-TestAB { if (-not (Test-Path $testAbPath)) { return $null }; try { return ([IO.File]::ReadAllText($testAbPath) | ConvertFrom-Json) } catch { return $null } }
 function Save-TestAB($T) { [IO.File]::WriteAllText($testAbPath, ($T | ConvertTo-Json -Depth 5), $statUtf8) }
@@ -2961,7 +2970,7 @@ function Read-MeczeHistoria {   # mecze: t, min, r (lekki / ciezki), lim (% czas
     $mp = Join-Path $PSScriptRoot 'historia_meczow.csv'; if (-not (Test-Path $mp)) { return @() }
     return @(Import-Csv $mp -Delimiter ';' -Encoding UTF8 | ForEach-Object {
         $t = $null; try { $t = [datetime]::ParseExact("$($_.data) $($_.od)", 'yyyy-MM-dd HH:mm', $statIc) } catch {}
-        if ($t) { [pscustomobject]@{ t = $t; min = (ConvertTo-Liczba $_.min); r = [string]$_.rodzaj; lim = (ConvertTo-Liczba $_.lim); lat = (ConvertTo-Liczba $_.lat); real = (ConvertTo-Liczba $_.real); gu95 = (ConvertTo-Liczba $_.gu95); p50h = (ConvertTo-Liczba $_.p50h) } } } | Sort-Object t)   # v45: p50h – przycięcia ≥50 ms w meczu na godzinę
+        if ($t) { [pscustomobject]@{ t = $t; min = (ConvertTo-Liczba $_.min); r = [string]$_.rodzaj; lim = (ConvertTo-Liczba $_.lim); lat = (ConvertTo-Liczba $_.lat); real = (ConvertTo-Liczba $_.real); gu95 = (ConvertTo-Liczba $_.gu95); p50h = (ConvertTo-Liczba $_.p50h); p50w = (ConvertTo-Liczba $_.p50w) } } } | Sort-Object t)   # v46: p50w   # v45: p50h – przycięcia ≥50 ms w meczu na godzinę
 }
 function Get-PropozycjeTestuAB {   # maks. 3 propozycje: @{ id; nazwa; kierunek = szybciej | ladniej; zmiany = @(@{ k; a; b }); opis }
     $wyn = New-Object System.Collections.Generic.List[object]
@@ -3039,7 +3048,7 @@ function Get-WynikTestuAB($T) {
     $sr = { param($l, $p) $a = 0.0; $w = 0.0; foreach ($x in @($l)) { if ($null -ne $x.$p -and $x.min) { $a += [double]$x.$p * [double]$x.min; $w += [double]$x.min } }; if ($w -gt 0) { $a / $w } else { $null } }
     $minB = 0.0; $minBL = 0.0; foreach ($x in $B) { if ($x.min) { $minB += [double]$x.min; if ($x.r -eq 'lekki') { $minBL += [double]$x.min } } }
     $w = [ordered]@{ nA = $A.Count; nB = $B.Count; minB = [Math]::Round($minB); gotowy = ($B.Count -ge $script:testAbMecze -and $minB -ge $script:testAbMinuty); decyzja = ''; powod = '' }
-    foreach ($p in 'lim', 'lat', 'real', 'gu95', 'p50h') {   # v45: p50h – przycięcia w meczach na godzinę (mecze bez tej kolumny pomijane)
+    foreach ($p in 'lim', 'lat', 'real', 'gu95', 'p50h', 'p50w') {   # v45: p50h; v46: p50w (przycięcia w walce) – przycięcia w meczach na godzinę (mecze bez tej kolumny pomijane)
         $srA = & $sr $A $p; $srB = & $sr $B $p   # uwaga: $a / $A to w PowerShellu ta sama zmienna – osobne nazwy
         $aL = & $sr @($A | Where-Object { $_.r -eq 'lekki' }) $p; $aC = & $sr @($A | Where-Object { $_.r -eq 'ciezki' }) $p
         if ($null -ne $aL -and $null -ne $aC -and $minB -gt 0) { $q = $minBL / $minB; $srA = $aL * $q + $aC * (1 - $q) }   # ten sam miks meczów co w B
@@ -3048,9 +3057,10 @@ function Get-WynikTestuAB($T) {
     if ($null -ne $w.latA -and $null -ne $w.latB) {
         $dLat = $w.latB - $w.latA; $dLim = $(if ($null -ne $w.limA -and $null -ne $w.limB) { $w.limB - $w.limA } else { 0 }); $dReal = $(if ($null -ne $w.realA -and $null -ne $w.realB) { $w.realB - $w.realA } else { 0 })
         $pA = $w.p50hA; $pB = $w.p50hB; $okP = ($null -ne $pA -and $null -ne $pB)   # v45: przycięcia w meczach (na godzinę)
+        $gdzieP = 'w meczach'; if ($null -ne $w.p50wA -and $null -ne $w.p50wB) { $pA = $w.p50wA; $pB = $w.p50wB; $okP = $true; $gdzieP = 'w walce' }   # v46: najpierw przycięcia w walce
         if ($dLat -gt 0.5) { $w.decyzja = 'cofnij'; $w.powod = 'opóźnienie wzrosło' }
-        elseif ($okP -and $pB - $pA -ge 3 -and $pB -ge 1.5 * $pA) { $w.decyzja = 'cofnij'; $w.powod = 'więcej przycięć w meczach' }
-        elseif ($okP -and $pA - $pB -ge 2 -and $pB -le 0.75 * $pA) { $w.decyzja = 'zostaw'; $w.powod = 'mniej przycięć w meczach' }
+        elseif ($okP -and $pB - $pA -ge 3 -and $pB -ge 1.5 * $pA) { $w.decyzja = 'cofnij'; $w.powod = 'więcej przycięć ' + $gdzieP }
+        elseif ($okP -and $pA - $pB -ge 2 -and $pB -le 0.75 * $pA) { $w.decyzja = 'zostaw'; $w.powod = 'mniej przycięć ' + $gdzieP }
         elseif ($dLat -le -0.5 -or $dLim -ge 5 -or ($T.id -ne 'limit' -and $dReal -ge 2)) { $w.decyzja = 'zostaw'; $w.powod = $(if ($dLat -le -0.5) { 'niższe opóźnienie' } elseif ($dLim -ge 5) { 'więcej czasu na limicie' } else { 'więcej prawdziwych klatek' }) }
         elseif ($T.kierunek -eq 'ladniej') { $w.decyzja = 'zostaw'; $w.powod = 'ładniejszy obraz bez straty' }
         else { $w.decyzja = 'cofnij'; $w.powod = 'bez wyraźnej różnicy' }
@@ -3068,7 +3078,7 @@ function Stop-TestAB([switch]$Cofnij) {   # zostaw (wzorzec zostaje z B) albo co
     $f = { param($v) if ($null -eq $v) { '' } else { ([string][Math]::Round([double]$v, 1)).Replace('.', ',') } }
     $r = @{ start = (([string]$t.start).Replace('T', ' ') -replace ':\d\d$', ''); koniec = (Get-Date).ToString('yyyy-MM-dd HH:mm'); nazwa = [string]$t.nazwa
             zmiany = ((@($t.zmiany) | ForEach-Object { "$($_.k)=$($_.a)→$($_.b)" }) -join ', '); decyzja = $(if ($Cofnij) { 'cofnięty' } else { 'zostawiony' }); wynik = $(if ($w) { [string]$w.decyzja } else { '' }) }
-    if ($w) { $r.mecze_a = $w.nA; $r.mecze_b = $w.nB; foreach ($p in 'lim', 'lat', 'real', 'gu95', 'p50h') { $r[$p + '_a'] = & $f $w.($p + 'A'); $r[$p + '_b'] = & $f $w.($p + 'B') } }   # v45: p50h
+    if ($w) { $r.mecze_a = $w.nA; $r.mecze_b = $w.nB; foreach ($p in 'lim', 'lat', 'real', 'gu95', 'p50h', 'p50w') { $r[$p + '_a'] = & $f $w.($p + 'A'); $r[$p + '_b'] = & $f $w.($p + 'B') } }   # v45: p50h; v46: p50w
     try { Write-CsvRow $histTestPath $testCols $r } catch {}
     Remove-Item $testAbPath -Force -ErrorAction SilentlyContinue
     Stat-Log ('Test A/B: ' + $(if ($Cofnij) { 'cofnięty' } else { 'zostawiony' }) + ' – ' + $t.nazwa + $(if ($w -and $w.nB) { " ($($w.nB) meczów B)" } else { '' }))

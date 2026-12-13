@@ -13,6 +13,7 @@
 #      panelu i powiadomień przez krótki zegar akcji) – mniej CPU w spoczynku; gra wykrywana z migawki systemu (Initialize-Migawka,
 #      bez otwierania procesów), Get-Process tylko gdy gra jest; tryb diagnostyczny (Save-BledyCiche co 5 min); porządek w kopiach
 #      zapasowych raz na uruchomienie (5 najnowszych wersji, starsze do archiwum ZIP); tryby testowe piszą do %TEMP%.
+# v30 (13.12.2026, 1.27.4): wynik testu A/B podaje przycięcia w walce (przed → po), gdy są; inaczej w meczach.
 # v29 (13.12.2026, 1.27.3): wynik testu A/B podaje też przycięcia w meczach na godzinę (przed → po).
 # v28 (12.12.2026, 1.27.1): ikona przy zegarze w stylu ikon systemowych (biały obrys pocisku, kropka stanu w rogu); przy jasnym pasku
 #      zadań wariant z ciemnym obrysem (Get-PlikIkony, pliki godmode_*_jasny.ico).
@@ -1179,7 +1180,8 @@ function Get-TekstWynikuAB($W) {
     $cz = @('Zalecenie: ' + $(if ($W.decyzja -eq 'zostaw') { 'zostaw' } else { 'cofnij' }) + ' (' + $W.powod + ')')
     if ($null -ne $W.latA -and $null -ne $W.latB) { $cz += 'opóźnienie ' + (Format-Ms $W.latA) + ' → ' + (Format-Ms $W.latB) + ' ms' }
     if ($null -ne $W.limA -and $null -ne $W.limB) { $cz += 'na limicie ' + [int][Math]::Round($W.limA) + '% → ' + [int][Math]::Round($W.limB) + '%' }
-    if ($W.PSObject.Properties['p50hA'] -and $null -ne $W.p50hA -and $null -ne $W.p50hB) { $cz += 'przycięcia w meczach ' + (Format-Ms $W.p50hA) + ' → ' + (Format-Ms $W.p50hB) + ' na godz.' }   # v29
+    if ($W.PSObject.Properties['p50wA'] -and $null -ne $W.p50wA -and $null -ne $W.p50wB) { $cz += 'przycięcia w walce ' + (Format-Ms $W.p50wA) + ' → ' + (Format-Ms $W.p50wB) + ' na godz.' }   # v30
+    elseif ($W.PSObject.Properties['p50hA'] -and $null -ne $W.p50hA -and $null -ne $W.p50hB) { $cz += 'przycięcia w meczach ' + (Format-Ms $W.p50hA) + ' → ' + (Format-Ms $W.p50hB) + ' na godz.' }   # v29
     return ($cz -join ' · ')
 }
 function Get-PanelTestABModel {

@@ -256,6 +256,8 @@ function Show-PytanieZamknijGre {
         Log ("Wyjście z gry z panelu trybu gry (jak Alt+F4; okien: $n)")
     }
 }
+# v55 (13.12.2026, COD Godmode 1.27.4): przycięcia w walce (Raport v36 – bez lobby, intro, ładowania i pierwszej minuty na mapie) w dzienniku,
+#     w $script:przycMecze (p50w, sekW) i w historia_meczow.csv (p50w – na godzinę walki).
 # v54 (13.12.2026, COD Godmode 1.27.3): historia_meczow.csv – kolumna p50h (przycięcia ≥50 ms w meczu na godzinę gry z generatorem) dla
 #     testu A/B.
 # v53 (12.12.2026, COD Godmode 1.27.1): ikona przy zegarze w stylu ikon systemowych (biały obrys pocisku, kropka stanu); przy jasnym
@@ -362,13 +364,15 @@ function Update-PrzycMeczy([switch]$Koniec) {
         $k0 = $null; try { $k0 = Get-KlatkiSummary } catch {}
         $lim = $(if ($k0 -and $k0.limit) { [double]$k0.limit } else { 237 })
         $mm = @(Get-MeczeZPliku $script:netCsv $lim)
-        $p = 0; $sek = 0.0; $pz = @{}; $pt = @{}
+        $p = 0; $sek = 0.0; $pz = @{}; $pt = @{}; $pW = 0; $sekW = 0.0; $jestW = $false
         foreach ($m in $mm) {
             if ($null -ne $m.p50g -and $null -ne $m.sekG) { $p += [int]$m.p50g; $sek += [double]$m.sekG }
+            if ($null -ne $m.p50w -and $null -ne $m.sekW) { $pW += [int]$m.p50w; $sekW += [double]$m.sekW; $jestW = $true }   # v55: przycięcia w walce
             if ($m.przycz) { foreach ($kz in @($m.przycz.Keys)) { $pz[$kz] = [int]$pz[$kz] + [int]$m.przycz[$kz] } }   # v29: przyczyny przycięć
             if ($m.przTlo) { foreach ($kz in @($m.przTlo.Keys)) { $pt[$kz] = [int]$pt[$kz] + [int]$m.przTlo[$kz] } }   # v48: które programy w tle
         }
-        $script:przycMecze = @{ p50 = $p; sek = $sek; n = $mm.Count; t = (Get-Date); lim = $lim; koniec = [bool]$Koniec; mecze = $mm; przycz = $(if ($pz.Count) { $pz } else { $null }); przTlo = $(if ($pt.Count) { $pt } else { $null }) }
+        $script:przycMecze = @{ p50 = $p; sek = $sek; n = $mm.Count; t = (Get-Date); lim = $lim; koniec = [bool]$Koniec; mecze = $mm; przycz = $(if ($pz.Count) { $pz } else { $null }); przTlo = $(if ($pt.Count) { $pt } else { $null })
+                                p50w = $(if ($jestW) { $pW } else { $null }); sekW = $(if ($jestW) { $sekW } else { $null }) }   # v55
     } catch {}
 }
 # v29: „karta 95–100% 8, limit mocy karty 3, bez związku 2” – przyczyny przycięć w meczach (jedno przycięcie może mieć kilka)
@@ -384,7 +388,7 @@ function Format-PrzyczM($P, $T) {   # v48: $T – programy w tle (nazwa → licz
 }
 function Get-RodzajMeczu($m) { if ($null -ne $m.gu95 -and [double]$m.gu95 -ge 30) { return 'ciezki' }; return 'lekki' }
 $meczeHistPath = Join-Path $PSScriptRoot 'historia_meczow.csv'
-$meczeHistCols = @('plik_lacza', 'data', 'od', 'do', 'min', 'rodzaj', 'lim', 'lat', 'real', 'gu', 'gu95', 'p50h')   # v54: p50h
+$meczeHistCols = @('plik_lacza', 'data', 'od', 'do', 'min', 'rodzaj', 'lim', 'lat', 'real', 'gu', 'gu95', 'p50h', 'p50w')   # v54: p50h; v55: p50w
 function Add-MeczeHistoria([string]$Plik, $Mecze) {
     $leaf = Split-Path $Plik -Leaf
     if ((Test-Path $meczeHistPath) -and @(Import-Csv $meczeHistPath -Delimiter ';' -Encoding UTF8 | Where-Object { $_.plik_lacza -eq $leaf }).Count) { return }
@@ -392,7 +396,8 @@ function Add-MeczeHistoria([string]$Plik, $Mecze) {
         $od = [DateTimeOffset]::FromUnixTimeMilliseconds([long]$m.od).ToLocalTime(); $do = [DateTimeOffset]::FromUnixTimeMilliseconds([long]$m.do).ToLocalTime()
         Write-CsvRow $meczeHistPath $meczeHistCols @{ plik_lacza = $leaf; data = $od.ToString('yyyy-MM-dd'); od = $od.ToString('HH:mm'); do = $do.ToString('HH:mm'); min = (Format-Ms $m.min)
             rodzaj = (Get-RodzajMeczu $m); lim = $m.lim; lat = (Format-Ms $m.lat); real = (Format-Ms $m.real); gu = (Format-Ms $m.gu); gu95 = $m.gu95
-            p50h = $(if ($null -ne $m.p50g -and [double]$m.sekG -ge 60) { Format-Ms ([double]$m.p50g * 3600.0 / [double]$m.sekG) } else { '' }) }   # v54
+            p50h = $(if ($null -ne $m.p50g -and [double]$m.sekG -ge 60) { Format-Ms ([double]$m.p50g * 3600.0 / [double]$m.sekG) } else { '' })   # v54
+            p50w = $(if ($null -ne $m.p50w -and [double]$m.sekW -ge 60) { Format-Ms ([double]$m.p50w * 3600.0 / [double]$m.sekW) } else { '' }) }   # v55
     }
 }
 # v27: historia meczów z poprzednich sesji (≥20 min) – raz, gdy pliku jeszcze nie ma (najwyżej 8 sesji)
@@ -1753,6 +1758,7 @@ finally {
                     $(if ($ks.lat -ne $null) { ", opóźnienie $(if ($ks.latZr -eq 'wejscie') { 'od myszy do obrazu' } else { 'PC' }) śr. $(Format-Ms $ks.lat) ms (najgorszy 1%: $(Format-Ms $ks.lat99) ms)" } else { ', opóźnienie PC: brak znaczników Reflex z gry' }))   # v40
                 if ($ks.p50g -ne $null) { Log ('Przycięcia w samej grze (generator aktywny – bez killcamów, odradzania, lobby; {0} min): ≥50 ms: {1}{2}' -f $ks.graMin, $ks.p50g, $(if ($ks.p50gh -ne $null) { ' (' + ([string]$ks.p50gh).Replace('.', ',') + '/h)' } else { '' })) }   # v26.3
                 if ($ks.p50m -ne $null) { Log ('Przycięcia w meczach (podział jak w raporcie – bez menu, lobby, rozgrzewki i ekranów ładowania; mecze: {0}, {1} min gry): ≥50 ms: {2}{3}' -f $ks.nMecze, $ks.mMin, $ks.p50m, $(if ($ks.p50mh -ne $null) { ' (' + ([string]$ks.p50mh).Replace('.', ',') + '/h)' } else { '' })) }   # v28
+                if ($ks.p50w -ne $null) { Log ('Przycięcia w walce (bez lobby, intro, ładowania mapy i pierwszej minuty na mapie; {0} min): ≥50 ms: {1} ({2}/h)' -f $ks.wMin, $ks.p50w, ([string]$ks.p50wh).Replace('.', ',')) }   # v55
                 if ($ks.p50m -gt 0 -and $ks.przyczM) { Log ('Przycięcia w meczach – zbieżne z: ' + (Format-PrzyczM $ks.przyczM $(if ($script:przycMecze) { $script:przycMecze.przTlo } else { $null }))) }   # v29; v48: programy w tle
                 $linKl = Get-LiniaKlatek
                 try { $wP = Get-WerdyktPriorytetow $(if ($script:netCsv) { Split-Path $script:netCsv -Leaf } else { '' }); if ($wP) { Log $wP.log } } catch {}   # v13
