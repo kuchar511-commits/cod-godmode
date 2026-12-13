@@ -18,6 +18,8 @@
 # v8 (08.12.2026, COD Godmode 1.21.3): -ZapiszWzorzec robi kopie poprzedniego wzorca (_kopie_zapasowe\COD_wzorzec.json.backup_
 #   rrrrMMdd_GGmmss_zapis) i zwraca liste zmienionych wartosci ("Zmiana (sekcja): klucz  stara -> nowa") - zapis z programu
 #   (Zasobnik: Ustawienia -> Tryb gry, Gotowosc do gry) zamiast recznego uruchamiania skryptu.
+# v9 (13.12.2026, COD Godmode 1.27.3): WorldStreamingQuality@0 (jakosc strumieniowania swiata) w kluczach wzorca - -ZapiszWzorzec
+#   zachowuje Low po tescie A/B z 13.12 (wczesniej zapis wzorca gubil ten klucz).
 param([switch]$ZapiszWzorzec, [switch]$TylkoSprawdz, [int[]]$PomijajPid = @())   # -PomijajPid: procesy gry zawieszone po awarii (Graj_COD v20)
 
 $players = Join-Path $env:LOCALAPPDATA 'Activision\Call of Duty\players'   # COD_goodmode: bez nazwy uzytkownika
@@ -42,7 +44,7 @@ $klucze = @{
         'VolumetricQuality@0','VolumetricQuality@1','AmbientLightingQuality@0','WeatherGridVolumesQuality@0','WaterCausticsMode@0',
         'SSRQuality@0','SSRQuality@1','ReflectionProbeHalfResolution@0','DepthOfFieldQuality@0','MotionBlur@0','DeferredPhysics@0',
         'ShaderQuality@0','RendererWorkerCount@0','ShowBrass@0','MarksEntsPlayerOnly@0','BloodLimit@0',
-        'CorpseLimit@0','EnableVelocityBasedBlur@0',
+        'CorpseLimit@0','EnableVelocityBasedBlur@0','WorldStreamingQuality@0',   # v9: strumieniowanie swiata
         'HDR@0','DofEnable@0','WeaponMotionBlur@0','DLSSSharpnessMP@0',   # v7: obraz
         'Volume@0','EffectsVolume@0','MusicVolume@0','VoiceVolume@0','WarTracksVolume@0','HitMarkersVolume@0',
         'WindowsSonicEnable@0','AudioWantedChannelsNumber@0'

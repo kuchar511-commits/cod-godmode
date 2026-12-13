@@ -256,6 +256,8 @@ function Show-PytanieZamknijGre {
         Log ("Wyjście z gry z panelu trybu gry (jak Alt+F4; okien: $n)")
     }
 }
+# v54 (13.12.2026, COD Godmode 1.27.3): historia_meczow.csv – kolumna p50h (przycięcia ≥50 ms w meczu na godzinę gry z generatorem) dla
+#     testu A/B.
 # v53 (12.12.2026, COD Godmode 1.27.1): ikona przy zegarze w stylu ikon systemowych (biały obrys pocisku, kropka stanu); przy jasnym
 #     pasku zadań wariant z ciemnym obrysem (Get-PlikIkony, godmode_*_jasny.ico).
 # v52 (11.12.2026, COD Godmode 1.27.0): plik łącza – kolumny „przyc_rodzaj” (rodzaj przycięć w oknie: silnik gry:karta:wyświetlanie,
@@ -382,14 +384,15 @@ function Format-PrzyczM($P, $T) {   # v48: $T – programy w tle (nazwa → licz
 }
 function Get-RodzajMeczu($m) { if ($null -ne $m.gu95 -and [double]$m.gu95 -ge 30) { return 'ciezki' }; return 'lekki' }
 $meczeHistPath = Join-Path $PSScriptRoot 'historia_meczow.csv'
-$meczeHistCols = @('plik_lacza', 'data', 'od', 'do', 'min', 'rodzaj', 'lim', 'lat', 'real', 'gu', 'gu95')
+$meczeHistCols = @('plik_lacza', 'data', 'od', 'do', 'min', 'rodzaj', 'lim', 'lat', 'real', 'gu', 'gu95', 'p50h')   # v54: p50h
 function Add-MeczeHistoria([string]$Plik, $Mecze) {
     $leaf = Split-Path $Plik -Leaf
     if ((Test-Path $meczeHistPath) -and @(Import-Csv $meczeHistPath -Delimiter ';' -Encoding UTF8 | Where-Object { $_.plik_lacza -eq $leaf }).Count) { return }
     foreach ($m in @($Mecze)) {
         $od = [DateTimeOffset]::FromUnixTimeMilliseconds([long]$m.od).ToLocalTime(); $do = [DateTimeOffset]::FromUnixTimeMilliseconds([long]$m.do).ToLocalTime()
         Write-CsvRow $meczeHistPath $meczeHistCols @{ plik_lacza = $leaf; data = $od.ToString('yyyy-MM-dd'); od = $od.ToString('HH:mm'); do = $do.ToString('HH:mm'); min = (Format-Ms $m.min)
-            rodzaj = (Get-RodzajMeczu $m); lim = $m.lim; lat = (Format-Ms $m.lat); real = (Format-Ms $m.real); gu = (Format-Ms $m.gu); gu95 = $m.gu95 }
+            rodzaj = (Get-RodzajMeczu $m); lim = $m.lim; lat = (Format-Ms $m.lat); real = (Format-Ms $m.real); gu = (Format-Ms $m.gu); gu95 = $m.gu95
+            p50h = $(if ($null -ne $m.p50g -and [double]$m.sekG -ge 60) { Format-Ms ([double]$m.p50g * 3600.0 / [double]$m.sekG) } else { '' }) }   # v54
     }
 }
 # v27: historia meczów z poprzednich sesji (≥20 min) – raz, gdy pliku jeszcze nie ma (najwyżej 8 sesji)

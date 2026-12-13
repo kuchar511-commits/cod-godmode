@@ -1,8 +1,11 @@
-﻿COD Godmode v1.27.2 (12.12.2026)   (do wersji 1.6.7: COD_goodmode)
+﻿COD Godmode v1.27.3 (13.12.2026)   (do wersji 1.6.7: COD_goodmode)
 Nakładka i tracker trybu gry dla Call of Duty (Call of Duty HQ – MW4 / Warzone: Steam, Battle.net albo aplikacja Xbox / PC Game Pass)
 Autor: Marcin · skrypty: claude-opus-5-5
 
 CO ROBI
+• Zmiany w 1.27.3: test A/B ustawień liczy też przycięcia w meczach (na godzinę gry) i bierze je pod uwagę przy
+  zaleceniu „zostaw / cofnij”; „Zapisz jako wzorzec” zachowuje jakość strumieniowania świata; strażnik nie radzi już dopisania
+  usług Windows bez okna (np. aktualizacji Office) do Programów w tle.
 • Poprawka 1.27.2: przyczyna „przerwania sterowników” przy przycięciu tylko przy skoku względem zwykłego poziomu
   w danej sesji (≥1,6 × typowy poziom i ≥20% rdzenia) – stały próg 10% był poniżej normalnego tła i oznaczał prawie
   każde przycięcie.

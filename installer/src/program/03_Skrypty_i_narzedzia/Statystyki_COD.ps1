@@ -15,6 +15,9 @@
 # v25 (29.11.2026, 1.10.0): Get-RaportSkok – raport otwarty od razu na meczu / sekcji (plik przejściowy z przekierowaniem,
 #      bo Windows gubi #kotwicę przy otwieraniu pliku); Start-Raport -Kotwica. 1.10.1: VRAM w statystykach GPU (vMax, vTot, v95Pct),
 #      „brak zdarzeń w dzienniku” jako szum diagnostyki.
+# v45 (13.12.2026, 1.27.3): test A/B liczy też przycięcia ≥50 ms w meczach na godzinę (historia_meczow.csv: p50h; werdykt „mniej
+#      przycięć w meczach” / „więcej przycięć w meczach”, historia_testow.csv: p50h_a / p50h_b); rada strażnika dla procesów bez okna
+#      (usługi, np. aktualizacja Office) – lista Programów w tle zamyka tylko programy z oknem.
 # v44 (12.12.2026, 1.27.2): przerwania sterowników w dzienniku – udział próbek ≥20% rdzenia (było ≥10% – poniżej zwykłego tła).
 # v43 (11.12.2026, 1.27.0): przerwania sterowników – czas DPC + przerwań na każdym rdzeniu (liczniki Windows „% DPC Time” i
 #      „% Interrupt Time”, bez uprawnień administratora), maksimum z rdzeni w próbce CPU (dpc, dpcR) i w podsumowaniu sesji;
@@ -2116,7 +2119,9 @@ function Get-RadaPrzeszkody([string]$N) {
         '^(OneDrive|OneDrive\.Sync\.Service|FileCoAuth)$' { return 'OneDrive – tryb gry go zamyka; wrócił w trakcie gry' }
         '^(steam|steamwebhelper|steamservice)$' { return 'Steam – pobieranie lub aktualizacja w tle' }
         '^(svchost|System|Registry|dwm|csrss|audiodg|Memory Compression|explorer|lsass|services)$' { return 'proces systemu Windows' }
+        '^(OfficeClickToRun|OfficeC2RClient|integrator)$' { return 'aktualizacja Microsoft Office w tle (usługa Windows bez okna – lista Programów w tle jej nie zamknie)' }   # v45
     }
+    try { $pp = @(Get-Process -Name $N -ErrorAction SilentlyContinue); if ($pp.Count -and -not @($pp | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero }).Count) { return 'proces bez okna (usługa lub program w tle) – lista Programów w tle zamyka tylko programy z oknem' } } catch {}   # v45
     return 'można dodać do Programów w tle (zamykane na czas gry)'
 }
 function Get-TloSkoki([int]$Ile = 4) {   # procesy w tle, które w trakcie gry miały skoki (≥ 3% całego procesora albo ≥ 15 MB/s dysku)
@@ -2937,7 +2942,7 @@ function Start-Raport([switch]$Otworz, [string]$Kotwica) {
 # =====================================================================================================
 $testAbPath   = Join-Path $PSScriptRoot 'test_ab.json'
 $histTestPath = Join-Path $PSScriptRoot 'historia_testow.csv'
-$testCols     = @('start', 'koniec', 'nazwa', 'zmiany', 'decyzja', 'wynik', 'mecze_a', 'mecze_b', 'lim_a', 'lim_b', 'lat_a', 'lat_b', 'real_a', 'real_b', 'gu95_a', 'gu95_b')
+$testCols     = @('start', 'koniec', 'nazwa', 'zmiany', 'decyzja', 'wynik', 'mecze_a', 'mecze_b', 'lim_a', 'lim_b', 'lat_a', 'lat_b', 'real_a', 'real_b', 'gu95_a', 'gu95_b', 'p50h_a', 'p50h_b')   # v45: p50h
 $script:testAbMecze = 5; $script:testAbMinuty = 60
 function Get-TestAB { if (-not (Test-Path $testAbPath)) { return $null }; try { return ([IO.File]::ReadAllText($testAbPath) | ConvertFrom-Json) } catch { return $null } }
 function Save-TestAB($T) { [IO.File]::WriteAllText($testAbPath, ($T | ConvertTo-Json -Depth 5), $statUtf8) }
@@ -2956,7 +2961,7 @@ function Read-MeczeHistoria {   # mecze: t, min, r (lekki / ciezki), lim (% czas
     $mp = Join-Path $PSScriptRoot 'historia_meczow.csv'; if (-not (Test-Path $mp)) { return @() }
     return @(Import-Csv $mp -Delimiter ';' -Encoding UTF8 | ForEach-Object {
         $t = $null; try { $t = [datetime]::ParseExact("$($_.data) $($_.od)", 'yyyy-MM-dd HH:mm', $statIc) } catch {}
-        if ($t) { [pscustomobject]@{ t = $t; min = (ConvertTo-Liczba $_.min); r = [string]$_.rodzaj; lim = (ConvertTo-Liczba $_.lim); lat = (ConvertTo-Liczba $_.lat); real = (ConvertTo-Liczba $_.real); gu95 = (ConvertTo-Liczba $_.gu95) } } } | Sort-Object t)
+        if ($t) { [pscustomobject]@{ t = $t; min = (ConvertTo-Liczba $_.min); r = [string]$_.rodzaj; lim = (ConvertTo-Liczba $_.lim); lat = (ConvertTo-Liczba $_.lat); real = (ConvertTo-Liczba $_.real); gu95 = (ConvertTo-Liczba $_.gu95); p50h = (ConvertTo-Liczba $_.p50h) } } } | Sort-Object t)   # v45: p50h – przycięcia ≥50 ms w meczu na godzinę
 }
 function Get-PropozycjeTestuAB {   # maks. 3 propozycje: @{ id; nazwa; kierunek = szybciej | ladniej; zmiany = @(@{ k; a; b }); opis }
     $wyn = New-Object System.Collections.Generic.List[object]
@@ -3034,7 +3039,7 @@ function Get-WynikTestuAB($T) {
     $sr = { param($l, $p) $a = 0.0; $w = 0.0; foreach ($x in @($l)) { if ($null -ne $x.$p -and $x.min) { $a += [double]$x.$p * [double]$x.min; $w += [double]$x.min } }; if ($w -gt 0) { $a / $w } else { $null } }
     $minB = 0.0; $minBL = 0.0; foreach ($x in $B) { if ($x.min) { $minB += [double]$x.min; if ($x.r -eq 'lekki') { $minBL += [double]$x.min } } }
     $w = [ordered]@{ nA = $A.Count; nB = $B.Count; minB = [Math]::Round($minB); gotowy = ($B.Count -ge $script:testAbMecze -and $minB -ge $script:testAbMinuty); decyzja = ''; powod = '' }
-    foreach ($p in 'lim', 'lat', 'real', 'gu95') {
+    foreach ($p in 'lim', 'lat', 'real', 'gu95', 'p50h') {   # v45: p50h – przycięcia w meczach na godzinę (mecze bez tej kolumny pomijane)
         $srA = & $sr $A $p; $srB = & $sr $B $p   # uwaga: $a / $A to w PowerShellu ta sama zmienna – osobne nazwy
         $aL = & $sr @($A | Where-Object { $_.r -eq 'lekki' }) $p; $aC = & $sr @($A | Where-Object { $_.r -eq 'ciezki' }) $p
         if ($null -ne $aL -and $null -ne $aC -and $minB -gt 0) { $q = $minBL / $minB; $srA = $aL * $q + $aC * (1 - $q) }   # ten sam miks meczów co w B
@@ -3042,7 +3047,10 @@ function Get-WynikTestuAB($T) {
     }
     if ($null -ne $w.latA -and $null -ne $w.latB) {
         $dLat = $w.latB - $w.latA; $dLim = $(if ($null -ne $w.limA -and $null -ne $w.limB) { $w.limB - $w.limA } else { 0 }); $dReal = $(if ($null -ne $w.realA -and $null -ne $w.realB) { $w.realB - $w.realA } else { 0 })
+        $pA = $w.p50hA; $pB = $w.p50hB; $okP = ($null -ne $pA -and $null -ne $pB)   # v45: przycięcia w meczach (na godzinę)
         if ($dLat -gt 0.5) { $w.decyzja = 'cofnij'; $w.powod = 'opóźnienie wzrosło' }
+        elseif ($okP -and $pB - $pA -ge 3 -and $pB -ge 1.5 * $pA) { $w.decyzja = 'cofnij'; $w.powod = 'więcej przycięć w meczach' }
+        elseif ($okP -and $pA - $pB -ge 2 -and $pB -le 0.75 * $pA) { $w.decyzja = 'zostaw'; $w.powod = 'mniej przycięć w meczach' }
         elseif ($dLat -le -0.5 -or $dLim -ge 5 -or ($T.id -ne 'limit' -and $dReal -ge 2)) { $w.decyzja = 'zostaw'; $w.powod = $(if ($dLat -le -0.5) { 'niższe opóźnienie' } elseif ($dLim -ge 5) { 'więcej czasu na limicie' } else { 'więcej prawdziwych klatek' }) }
         elseif ($T.kierunek -eq 'ladniej') { $w.decyzja = 'zostaw'; $w.powod = 'ładniejszy obraz bez straty' }
         else { $w.decyzja = 'cofnij'; $w.powod = 'bez wyraźnej różnicy' }
@@ -3060,7 +3068,7 @@ function Stop-TestAB([switch]$Cofnij) {   # zostaw (wzorzec zostaje z B) albo co
     $f = { param($v) if ($null -eq $v) { '' } else { ([string][Math]::Round([double]$v, 1)).Replace('.', ',') } }
     $r = @{ start = (([string]$t.start).Replace('T', ' ') -replace ':\d\d$', ''); koniec = (Get-Date).ToString('yyyy-MM-dd HH:mm'); nazwa = [string]$t.nazwa
             zmiany = ((@($t.zmiany) | ForEach-Object { "$($_.k)=$($_.a)→$($_.b)" }) -join ', '); decyzja = $(if ($Cofnij) { 'cofnięty' } else { 'zostawiony' }); wynik = $(if ($w) { [string]$w.decyzja } else { '' }) }
-    if ($w) { $r.mecze_a = $w.nA; $r.mecze_b = $w.nB; foreach ($p in 'lim', 'lat', 'real', 'gu95') { $r[$p + '_a'] = & $f $w.($p + 'A'); $r[$p + '_b'] = & $f $w.($p + 'B') } }
+    if ($w) { $r.mecze_a = $w.nA; $r.mecze_b = $w.nB; foreach ($p in 'lim', 'lat', 'real', 'gu95', 'p50h') { $r[$p + '_a'] = & $f $w.($p + 'A'); $r[$p + '_b'] = & $f $w.($p + 'B') } }   # v45: p50h
     try { Write-CsvRow $histTestPath $testCols $r } catch {}
     Remove-Item $testAbPath -Force -ErrorAction SilentlyContinue
     Stat-Log ('Test A/B: ' + $(if ($Cofnij) { 'cofnięty' } else { 'zostawiony' }) + ' – ' + $t.nazwa + $(if ($w -and $w.nB) { " ($($w.nB) meczów B)" } else { '' }))
