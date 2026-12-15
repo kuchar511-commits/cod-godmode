@@ -3562,6 +3562,10 @@ $script:TrDaneEN = @'
 [
 "w walce",
 "in combat"
+],
+[
+"PRZYCIĘCIA W WALCE",
+"STUTTERS IN COMBAT"
 ]
 ],
 "wz": [
@@ -4376,6 +4380,30 @@ $script:TrDaneEN = @'
 [
 "^([^:→]{3,60}): ([^→]+) → ([^→]+)$",
 "$T1: $2 → $3"
+],
+[
+"^Przycięcia w walce: (.+)$",
+"Stutters in combat: $1"
+],
+[
+"^przycięcia w walce (.+)$",
+"stutters in combat $1"
+],
+[
+"^PRZYC\\. W WALCE (.+)$",
+"STUTTERS IN COMBAT $1"
+],
+[
+"^poza walką (.+) \\(nie liczone\\)$",
+"outside combat $1 (not counted)"
+],
+[
+"^cały mecz (.+)$",
+"whole match $1"
+],
+[
+"^(.+) walki$",
+"$1 of combat"
 ]
 ],
 "fr": [

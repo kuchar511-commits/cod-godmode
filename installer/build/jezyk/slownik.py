@@ -544,3 +544,11 @@ DOK.update({
 # 1.27.4 (13.12.2026): przycięcia w walce (bez lobby, intro, ładowania i pierwszej minuty na mapie)
 DOK.update({'w walce': 'in combat'})
 FR.append(('w walce', 'in combat'))
+
+# 1.27.5 (16.12.2026): liczą się tylko przycięcia w walce (mapa, menu i ładowanie – nie liczone)
+DOK.update({'PRZYCIĘCIA W WALCE': 'STUTTERS IN COMBAT'})
+WZ.extend([
+ (r'^Przycięcia w walce: (.+)$', r'Stutters in combat: $1'), (r'^przycięcia w walce (.+)$', r'stutters in combat $1'),
+ (r'^PRZYC\. W WALCE (.+)$', r'STUTTERS IN COMBAT $1'), (r'^poza walką (.+) \(nie liczone\)$', r'outside combat $1 (not counted)'),
+ (r'^cały mecz (.+)$', r'whole match $1'), (r'^(.+) walki$', r'$1 of combat'),
+])

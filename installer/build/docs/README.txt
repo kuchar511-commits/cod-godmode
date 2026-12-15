@@ -1,9 +1,12 @@
-﻿COD Godmode v1.27.4 (13.12.2026)   (do wersji 1.6.7: COD_goodmode)
+﻿COD Godmode v1.27.5 (16.12.2026)   (do wersji 1.6.7: COD_goodmode)
 Nakładka i tracker trybu gry dla Call of Duty (Call of Duty HQ – MW4 / Warzone: Steam, Battle.net albo aplikacja Xbox / PC Game Pass)
 Autor: Marcin · skrypty: claude-opus-5-5
 
 CO ROBI
-• Nowe w 1.27.4: przycięcia w walce – liczone tylko w czasie walki (bez lobby, intro, ładowania mapy i pierwszej minuty
+• Nowe w 1.27.5: liczą się tylko przycięcia w walce – te przy otwieraniu mapy i menu (gra wyłącza wtedy generator klatek)
+  nie trafiają już do podsumowania tygodnia, linii klatek w panelu, linii na żywo w trybie gry ani do porównania zmian
+  w raporcie; w raporcie zostają szarą informacją „poza walką … (nie liczone)”.
+• Zmiany w 1.27.4: przycięcia w walce – liczone tylko w czasie walki (bez lobby, intro, ładowania mapy i pierwszej minuty
   na mapie); dziennik, Doradca, raport i test A/B pokazują je najpierw, więc liczba nie zależy od tego, ile meczów było w sesji.
 • Zmiany w 1.27.3: test A/B ustawień liczy też przycięcia w meczach (na godzinę gry) i bierze je pod uwagę przy
   zaleceniu „zostaw / cofnij”; „Zapisz jako wzorzec” zachowuje jakość strumieniowania świata; strażnik nie radzi już dopisania

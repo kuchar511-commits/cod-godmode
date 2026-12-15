@@ -256,6 +256,8 @@ function Show-PytanieZamknijGre {
         Log ("Wyjście z gry z panelu trybu gry (jak Alt+F4; okien: $n)")
     }
 }
+# v56 (16.12.2026, COD Godmode 1.27.5): liczą się tylko przycięcia w walce – linia na żywo w panelu trybu gry „Przycięcia w walce: N (x/h)”,
+#     historia_meczow.csv: kolumna wmin (minuty walki – waga przycięć w walce w tygodniach, porównaniu zmian i teście A/B).
 # v55 (13.12.2026, COD Godmode 1.27.4): przycięcia w walce (Raport v36 – bez lobby, intro, ładowania i pierwszej minuty na mapie) w dzienniku,
 #     w $script:przycMecze (p50w, sekW) i w historia_meczow.csv (p50w – na godzinę walki).
 # v54 (13.12.2026, COD Godmode 1.27.3): historia_meczow.csv – kolumna p50h (przycięcia ≥50 ms w meczu na godzinę gry z generatorem) dla
@@ -388,7 +390,7 @@ function Format-PrzyczM($P, $T) {   # v48: $T – programy w tle (nazwa → licz
 }
 function Get-RodzajMeczu($m) { if ($null -ne $m.gu95 -and [double]$m.gu95 -ge 30) { return 'ciezki' }; return 'lekki' }
 $meczeHistPath = Join-Path $PSScriptRoot 'historia_meczow.csv'
-$meczeHistCols = @('plik_lacza', 'data', 'od', 'do', 'min', 'rodzaj', 'lim', 'lat', 'real', 'gu', 'gu95', 'p50h', 'p50w')   # v54: p50h; v55: p50w
+$meczeHistCols = @('plik_lacza', 'data', 'od', 'do', 'min', 'rodzaj', 'lim', 'lat', 'real', 'gu', 'gu95', 'p50h', 'p50w', 'wmin')   # v54: p50h; v55: p50w; v56: wmin
 function Add-MeczeHistoria([string]$Plik, $Mecze) {
     $leaf = Split-Path $Plik -Leaf
     if ((Test-Path $meczeHistPath) -and @(Import-Csv $meczeHistPath -Delimiter ';' -Encoding UTF8 | Where-Object { $_.plik_lacza -eq $leaf }).Count) { return }
@@ -397,7 +399,8 @@ function Add-MeczeHistoria([string]$Plik, $Mecze) {
         Write-CsvRow $meczeHistPath $meczeHistCols @{ plik_lacza = $leaf; data = $od.ToString('yyyy-MM-dd'); od = $od.ToString('HH:mm'); do = $do.ToString('HH:mm'); min = (Format-Ms $m.min)
             rodzaj = (Get-RodzajMeczu $m); lim = $m.lim; lat = (Format-Ms $m.lat); real = (Format-Ms $m.real); gu = (Format-Ms $m.gu); gu95 = $m.gu95
             p50h = $(if ($null -ne $m.p50g -and [double]$m.sekG -ge 60) { Format-Ms ([double]$m.p50g * 3600.0 / [double]$m.sekG) } else { '' })   # v54
-            p50w = $(if ($null -ne $m.p50w -and [double]$m.sekW -ge 60) { Format-Ms ([double]$m.p50w * 3600.0 / [double]$m.sekW) } else { '' }) }   # v55
+            p50w = $(if ($null -ne $m.p50w -and [double]$m.sekW -ge 60) { Format-Ms ([double]$m.p50w * 3600.0 / [double]$m.sekW) } else { '' })   # v55
+            wmin = $(if ($null -ne $m.p50w -and [double]$m.sekW -ge 60) { Format-Ms ([double]$m.sekW / 60.0) } else { '' }) }   # v56: minuty walki
     }
 }
 # v27: historia meczów z poprzednich sesji (≥20 min) – raz, gdy pliku jeszcze nie ma (najwyżej 8 sesji)
@@ -1161,8 +1164,8 @@ function Get-PanelKoniecModel([string]$Stan, [string]$StanTekst, $Rada, [int]$Ro
             $m.prawo1 = $(if ($Roznice -gt 0) { "$Roznice $(Get-Odmiana $Roznice 'zmiana' 'zmiany' 'zmian') – poprawię" } elseif ($p2) { $p2 } elseif ($werdykt -and $werdykt.lat) { $werdykt.lat } else { 'Ustawienia zgodne' })
             $m.prawo2 = 'czas gry ' + (Format-CzasSesji)
             $oP = Get-PrzycOcena $ksT
-            if ($oP -and $oP.gdzie -eq 'w meczach') {
-                $lp = 'Przycięcia w meczach: {0}{1}' -f $oP.n, $(if ($null -ne $oP.h) { ' (' + ([string]$oP.h).Replace('.', ',') + '/h)' } else { '' })
+            if ($oP -and ($oP.gdzie -eq 'w walce' -or $oP.gdzie -eq 'w meczach')) {   # v56: najpierw walka (mapa, menu i ładowanie nie liczą się)
+                $lp = ('Przycięcia ' + $oP.gdzie + ': {0}{1}') -f $oP.n, $(if ($null -ne $oP.h) { ' (' + ([string]$oP.h).Replace('.', ',') + '/h)' } else { '' })
                 $m.mecze = (@($m.mecze, $lp) | Where-Object { $_ }) -join "`n"
             }
         }

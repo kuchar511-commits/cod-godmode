@@ -15,6 +15,8 @@
 # v25 (29.11.2026, 1.10.0): Get-RaportSkok – raport otwarty od razu na meczu / sekcji (plik przejściowy z przekierowaniem,
 #      bo Windows gubi #kotwicę przy otwieraniu pliku); Start-Raport -Kotwica. 1.10.1: VRAM w statystykach GPU (vMax, vTot, v95Pct),
 #      „brak zdarzeń w dzienniku” jako szum diagnostyki.
+# v47 (16.12.2026, 1.27.5): liczą się tylko przycięcia w walce – linia klatek w panelu „PRZYC. W WALCE x/H”, podsumowanie tygodnia
+#      „przycięcia w walce x/h” (historia_meczow.csv: p50w ważone minutami walki wmin), test A/B: p50w ważone minutami walki.
 # v46 (13.12.2026, 1.27.4): przycięcia w walce (Raport v36: bez lobby, intro, ładowania i pierwszej minuty na mapie) – Get-KlatkiSummary
 #      p50w / p50wh / wMin, Get-PrzycOcena wybiera je najpierw (próg 12/h), Doradca „w walce”, historia_sesji: przyc50_walka / walka_min,
 #      test A/B: p50w (historia_meczow.csv) przed p50h.
@@ -1338,7 +1340,7 @@ function Get-PodsumowanieTygodnia([datetime]$Pon) {
         if ($t) { [pscustomobject]@{ t = $t; min = (ConvertTo-Liczba $_.minuty); lat = (ConvertTo-Liczba $_.opozn_sr); ping = (ConvertTo-Liczba $_.ping_sr)
                                      pm = (ConvertTo-Liczba $_.przyc50_mecze); mm = (ConvertTo-Liczba $_.mecze_min); pg = (ConvertTo-Liczba $_.przyc50_gra); gm = (ConvertTo-Liczba $_.gra_min) } } })
     $mec = @(); $mp = Join-Path $PSScriptRoot 'historia_meczow.csv'
-    if (Test-Path $mp) { $mec = @(Import-Csv $mp -Delimiter ';' -Encoding UTF8 | ForEach-Object { $t = $null; try { $t = [datetime]::ParseExact("$($_.data) $($_.od)", 'yyyy-MM-dd HH:mm', $statIc) } catch {}; if ($t) { [pscustomobject]@{ t = $t; r = [string]$_.rodzaj; min = (ConvertTo-Liczba $_.min); lim = (ConvertTo-Liczba $_.lim) } } }) }
+    if (Test-Path $mp) { $mec = @(Import-Csv $mp -Delimiter ';' -Encoding UTF8 | ForEach-Object { $t = $null; try { $t = [datetime]::ParseExact("$($_.data) $($_.od)", 'yyyy-MM-dd HH:mm', $statIc) } catch {}; if ($t) { [pscustomobject]@{ t = $t; r = [string]$_.rodzaj; min = (ConvertTo-Liczba $_.min); lim = (ConvertTo-Liczba $_.lim); pw = (ConvertTo-Liczba $_.p50w); wm = (ConvertTo-Liczba $_.wmin) } } }) }   # v47: przycięcia w walce
     $sr = { param($l, $p, $wg) $a = 0.0; $b = 0.0; foreach ($x in @($l)) { if ($null -ne $x.$p) { $q = $(if ($wg -and $x.$wg) { [double]$x.$wg } else { 1.0 }); $a += [double]$x.$p * $q; $b += $q } }; if ($b -gt 0) { $a / $b } else { $null } }
     $licz = {
         param($od, $do)
@@ -1347,8 +1349,9 @@ function Get-PodsumowanieTygodnia([datetime]$Pon) {
         $pS = 0.0; $mS = 0.0
         foreach ($x in $s) { if ($null -ne $x.pm -and $x.mm -gt 0) { $pS += $x.pm; $mS += $x.mm } elseif ($null -ne $x.pg -and $x.gm -gt 0) { $pS += $x.pg; $mS += $x.gm } }
         $mL = @($m | Where-Object { $_.r -eq 'lekki' }); $mC = @($m | Where-Object { $_.r -eq 'ciezki' })
+        $wP = 0.0; $wM = 0.0; foreach ($x in $m) { if ($null -ne $x.pw -and $x.wm -gt 0) { $wP += [double]$x.pw * [double]$x.wm / 60.0; $wM += [double]$x.wm } }   # v47: przycięcia w walce – ważone minutami walki
         [pscustomobject]@{ n = $s.Count; h = $(if ($s.Count) { (@($s | ForEach-Object { [double]$_.min }) | Measure-Object -Sum).Sum / 60.0 } else { 0.0 })
-            lat = (& $sr $s 'lat' 'min'); ping = (& $sr $s 'ping' 'min'); prz = $(if ($mS -ge 10) { $pS * 60.0 / $mS } else { $null })
+            lat = (& $sr $s 'lat' 'min'); ping = (& $sr $s 'ping' 'min'); prz = $(if ($mS -ge 10) { $pS * 60.0 / $mS } else { $null }); przW = $(if ($wM -ge 10) { $wP * 60.0 / $wM } else { $null })
             lekkie = (& $sr $mL 'lim' 'min'); ciezkie = (& $sr $mC 'lim' 'min'); nL = $mL.Count; nC = $mC.Count }
     }
     [pscustomobject]@{ od = $pon; do = $nast.AddDays(-1); a = (& $licz $pon $nast); b = (& $licz $pop $pon) }
@@ -1362,7 +1365,8 @@ function Format-PodsumowanieTygodnia($P) {
         $cz += (Get-EtykietaCelu) + ' – ' + ((@($(if ($null -ne $a.lekkie) { 'lekkie ' + [int][Math]::Round($a.lekkie) + '%' + (& $roz $a.lekkie $b.lekkie 2) }), $(if ($null -ne $a.ciezkie) { 'ciężkie ' + [int][Math]::Round($a.ciezkie) + '%' + (& $roz $a.ciezkie $b.ciezkie 2) })) | Where-Object { $_ }) -join ', ')
     }
     if ($null -ne $a.lat) { $cz += 'opóźnienie ' + (& $f1 $a.lat) + ' ms' + (& $roz $a.lat $b.lat 0.3) }
-    if ($null -ne $a.prz) { $cz += 'przycięcia w meczach ' + [int][Math]::Round($a.prz) + '/h' + (& $roz $a.prz $b.prz 2) }
+    if ($null -ne $a.przW) { $cz += 'przycięcia w walce ' + (& $f1 $a.przW) + '/h' + (& $roz $a.przW $b.przW 0.9) }   # v47: bez mapy, menu i ładowania
+    elseif ($null -ne $a.prz) { $cz += 'przycięcia w meczach ' + [int][Math]::Round($a.prz) + '/h' + (& $roz $a.prz $b.prz 2) }
     $cz += "$($a.n) " + (Get-Odmiana ([int]$a.n) 'sesja' 'sesje' 'sesji') + $(if ($a.nL + $a.nC) { ', ' + ($a.nL + $a.nC) + ' ' + (Get-Odmiana ([int]($a.nL + $a.nC)) 'mecz' 'mecze' 'meczów') } else { '' })
     [pscustomobject]@{ tytul = ('Tydzień {0:dd.MM}–{1:dd.MM}: {2} h gry' -f $P.od, $P.do, (& $f1 $a.h)) + $(if ($b.n) { ' (' + $(if ($a.h -ge $b.h) { '+' } else { '−' }) + (& $f1 ([Math]::Abs($a.h - $b.h))) + ' h)' } else { '' })
                        tekst = ($cz -join ' · ') + $(if ($b.n) { '. W nawiasach: zmiana względem poprzedniego tygodnia.' } else { '' }) }
@@ -2051,7 +2055,7 @@ function Format-Ms($v) { if ($v -eq $null) { return '' }; return ([string][Math]
 function Get-LiniaKlatek {
     $k = Get-KlatkiSummary; if (-not $k) { return $null }
     $oP = Get-PrzycOcena $k   # v18
-    $przT = if ($oP.gdzie -eq 'w meczach') { if ($null -ne $oP.h) { 'PRZYC. W MECZACH {0}/H' -f ([string][Math]::Round($oP.h)) } else { 'PRZYC. W MECZACH {0}' -f $oP.n } } elseif ($k.p50gh -ne $null) { 'PRZYC. W GRZE {0}/H' -f ([string][Math]::Round($k.p50gh)) } else { 'PRZYCIĘCIA {0}' -f $k.p50 }   # v16/v18
+    $przT = if ($oP.gdzie -eq 'w walce') { if ($null -ne $oP.h) { 'PRZYC. W WALCE {0}/H' -f (Format-Ms $oP.h) } else { 'PRZYC. W WALCE {0}' -f $oP.n } } elseif ($oP.gdzie -eq 'w meczach') { if ($null -ne $oP.h) { 'PRZYC. W MECZACH {0}/H' -f ([string][Math]::Round($oP.h)) } else { 'PRZYC. W MECZACH {0}' -f $oP.n } } elseif ($k.p50gh -ne $null) { 'PRZYC. W GRZE {0}/H' -f ([string][Math]::Round($k.p50gh)) } else { 'PRZYCIĘCIA {0}' -f $k.p50 }   # v16/v18
     @('KLATKI W MECZU', (('ŚR. {0} FPS · 1% LOW {1} · {2}' -f $k.fps, $k.low1, $przT) + $(if ($k.lat -ne $null) { ' · OPÓŹN. {0} MS' -f (Format-Ms $k.lat) } else { '' })), $(if ($oP.warn) { 'warn' } else { 'ok' }))
 }
 function Stop-Klatki {
@@ -2970,7 +2974,7 @@ function Read-MeczeHistoria {   # mecze: t, min, r (lekki / ciezki), lim (% czas
     $mp = Join-Path $PSScriptRoot 'historia_meczow.csv'; if (-not (Test-Path $mp)) { return @() }
     return @(Import-Csv $mp -Delimiter ';' -Encoding UTF8 | ForEach-Object {
         $t = $null; try { $t = [datetime]::ParseExact("$($_.data) $($_.od)", 'yyyy-MM-dd HH:mm', $statIc) } catch {}
-        if ($t) { [pscustomobject]@{ t = $t; min = (ConvertTo-Liczba $_.min); r = [string]$_.rodzaj; lim = (ConvertTo-Liczba $_.lim); lat = (ConvertTo-Liczba $_.lat); real = (ConvertTo-Liczba $_.real); gu95 = (ConvertTo-Liczba $_.gu95); p50h = (ConvertTo-Liczba $_.p50h); p50w = (ConvertTo-Liczba $_.p50w) } } } | Sort-Object t)   # v46: p50w   # v45: p50h – przycięcia ≥50 ms w meczu na godzinę
+        if ($t) { [pscustomobject]@{ t = $t; min = (ConvertTo-Liczba $_.min); r = [string]$_.rodzaj; lim = (ConvertTo-Liczba $_.lim); lat = (ConvertTo-Liczba $_.lat); real = (ConvertTo-Liczba $_.real); gu95 = (ConvertTo-Liczba $_.gu95); p50h = (ConvertTo-Liczba $_.p50h); p50w = (ConvertTo-Liczba $_.p50w); wmin = (ConvertTo-Liczba $_.wmin) } } } | Sort-Object t)   # v47: wmin   # v46: p50w   # v45: p50h – przycięcia ≥50 ms w meczu na godzinę
 }
 function Get-PropozycjeTestuAB {   # maks. 3 propozycje: @{ id; nazwa; kierunek = szybciej | ladniej; zmiany = @(@{ k; a; b }); opis }
     $wyn = New-Object System.Collections.Generic.List[object]
@@ -3048,9 +3052,11 @@ function Get-WynikTestuAB($T) {
     $sr = { param($l, $p) $a = 0.0; $w = 0.0; foreach ($x in @($l)) { if ($null -ne $x.$p -and $x.min) { $a += [double]$x.$p * [double]$x.min; $w += [double]$x.min } }; if ($w -gt 0) { $a / $w } else { $null } }
     $minB = 0.0; $minBL = 0.0; foreach ($x in $B) { if ($x.min) { $minB += [double]$x.min; if ($x.r -eq 'lekki') { $minBL += [double]$x.min } } }
     $w = [ordered]@{ nA = $A.Count; nB = $B.Count; minB = [Math]::Round($minB); gotowy = ($B.Count -ge $script:testAbMecze -and $minB -ge $script:testAbMinuty); decyzja = ''; powod = '' }
+    $srW = { param($l, $p) $a = 0.0; $w = 0.0; foreach ($x in @($l)) { $q = $(if ($x.wmin) { [double]$x.wmin } else { [double]$x.min }); if ($null -ne $x.$p -and $q) { $a += [double]$x.$p * $q; $w += $q } }; if ($w -gt 0) { $a / $w } else { $null } }   # v47: przycięcia w walce ważone minutami walki
     foreach ($p in 'lim', 'lat', 'real', 'gu95', 'p50h', 'p50w') {   # v45: p50h; v46: p50w (przycięcia w walce) – przycięcia w meczach na godzinę (mecze bez tej kolumny pomijane)
-        $srA = & $sr $A $p; $srB = & $sr $B $p   # uwaga: $a / $A to w PowerShellu ta sama zmienna – osobne nazwy
-        $aL = & $sr @($A | Where-Object { $_.r -eq 'lekki' }) $p; $aC = & $sr @($A | Where-Object { $_.r -eq 'ciezki' }) $p
+        $srP = $(if ($p -eq 'p50w') { $srW } else { $sr })   # v47
+        $srA = & $srP $A $p; $srB = & $srP $B $p   # uwaga: $a / $A to w PowerShellu ta sama zmienna – osobne nazwy
+        $aL = & $srP @($A | Where-Object { $_.r -eq 'lekki' }) $p; $aC = & $srP @($A | Where-Object { $_.r -eq 'ciezki' }) $p
         if ($null -ne $aL -and $null -ne $aC -and $minB -gt 0) { $q = $minBL / $minB; $srA = $aL * $q + $aC * (1 - $q) }   # ten sam miks meczów co w B
         $w[$p + 'A'] = $srA; $w[$p + 'B'] = $srB
     }
