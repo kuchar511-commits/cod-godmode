@@ -1,9 +1,11 @@
-﻿COD Godmode v1.28.0 (17.12.2026)
+﻿COD Godmode v1.28.1 (17.12.2026)
 Game mode, overlay and performance tracker for Call of Duty (Call of Duty HQ – Modern Warfare / Warzone: Steam, Battle.net or the Xbox app / PC Game Pass)
 Author: Marcin · scripts: claude-opus-5-5 · github.com/kuchar511-commits/cod-godmode
 
 WHAT IT DOES
-• New in 1.28.0: the report's frame chart shows the game phases (combat in green, map and menus in yellow); stutters in
+• New in 1.28.1: a rebuild of 1.28.0 – the 1.28.0 installer was blocked by Microsoft Defender (false positive);
+  same content.
+• Changes in 1.28.0: the report's frame chart shows the game phases (combat in green, map and menus in yellow); stutters in
   combat of the last session in the widget, the readiness panel and the tray preview; game mode's own processes on
   efficiency cores while playing; menu frame limit and menu V-Sync in the settings template; the tray update checks again
   when GitHub still reports an older release.
