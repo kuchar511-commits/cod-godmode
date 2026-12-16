@@ -20,6 +20,8 @@
 #   (Zasobnik: Ustawienia -> Tryb gry, Gotowosc do gry) zamiast recznego uruchamiania skryptu.
 # v9 (13.12.2026, COD Godmode 1.27.3): WorldStreamingQuality@0 (jakosc strumieniowania swiata) w kluczach wzorca - -ZapiszWzorzec
 #   zachowuje Low po tescie A/B z 13.12 (wczesniej zapis wzorca gubil ten klucz).
+# v10 (17.12.2026, COD Godmode 1.28.0): MaxFpsInMenu@0 i VSyncInMenu@0 (limit klatek i V-Sync w menu - mapa i plecak w DMZ to menu)
+#   w kluczach wzorca - test A/B 1.28.0 (237 / bez V-Sync w menu); porownanie jak dotad tylko, gdy klucz jest we wzorcu.
 param([switch]$ZapiszWzorzec, [switch]$TylkoSprawdz, [int[]]$PomijajPid = @())   # -PomijajPid: procesy gry zawieszone po awarii (Graj_COD v20)
 
 $players = Join-Path $env:LOCALAPPDATA 'Activision\Call of Duty\players'   # COD_goodmode: bez nazwy uzytkownika
@@ -35,7 +37,7 @@ $pliki = [ordered]@{
 
 $klucze = @{
     'ustawienia' = @(
-        'DisplayMode@0','PreferredDisplayMode@0','CapFps@0','MaxFpsInGame@0','VSync@0','NvidiaReflex@0',
+        'DisplayMode@0','PreferredDisplayMode@0','CapFps@0','MaxFpsInGame@0','VSync@0','NvidiaReflex@0','MaxFpsInMenu@0','VSyncInMenu@0',   # v10: menu
         'DynamicSceneResolution@0','ResolutionMultiplier@0',
         'DLSSPerfModeMP@0','DLSSModelUI@0','DLSSFrameGeneration@0','DLSSFrameGenerationmultiType@0','DLSSFrameGenerationDynamicMulti@1','DLSSFrameGenerationmulti@0','DLSSFrameGenerationmulti@1',
         'DxrMode@0','DxrMode@1','TextureQuality@0','TextureFilter@0','VRS@0','VideoMemoryScaleMP@0',

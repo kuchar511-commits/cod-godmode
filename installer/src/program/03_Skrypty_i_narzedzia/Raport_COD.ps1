@@ -127,6 +127,8 @@ function Get-SeriaZCsv([string]$Path, [int]$Max = 1200) {
     return $o
 }
 
+# v38 (17.12.2026, 1.28.0): wykres klatek sesji z tłem faz gry – walka (generator działa bez przerwy ≥60 s w meczu, zielone)
+#      i mapa / menu (mecz bez generatora – mapa, plecak, śmierć, ładowanie; żółte); poza meczami bez tła. Faza też w podpowiedzi.
 # v37 (16.12.2026, 1.27.5): liczą się tylko przycięcia w walce – karta sesji PRZYCIĘCIA W WALCE (poza walką: mapa, menu, ładowanie – szaro,
 #      nie liczone), wiersz meczu „w walce N · x/h · cały mecz M”, TYGODNIE i ZMIANY WERSJI: PRZYCIĘCIA W WALCE z historii meczów
 #      (p50w ważone minutami walki wmin).
@@ -508,7 +510,7 @@ tbody tr:hover td{background:rgba(255,255,255,.04)}
       <div class="chart"><div class="ct"><span>GPU · MOC (W)</span><span class="lg"><span><i style="background:var(--pow)"></i>POBÓR</span><span><i class="b" style="background:rgba(255,196,0,.85);height:4px"></i>LIMIT MOCY (PASEK U DOŁU)</span></span></div><div class="cv" id="cPow"></div></div>
     </div>
     <div class="chart" style="margin-top:14px"><div class="ct"><span>WĄSKIE GARDŁO · OBCIĄŻENIE GPU vs CPU (%)</span><span class="lg"><span><i style="background:var(--gpuu)"></i>GPU</span><span><i style="background:var(--cpum)"></i>CPU · NAJBARDZIEJ OBCIĄŻONY RDZEŃ</span><span><i style="background:var(--cput)"></i>CPU · CAŁOŚĆ</span></span></div><div class="cv" id="cLoad"></div></div>
-    <div class="chart" style="margin-top:14px"><div class="ct"><span>KLATKI W MECZU · FPS WYŚWIETLANE (CO 5 S)</span><span class="lg"><span><i style="background:var(--fps)"></i>ŚREDNIO</span><span><i style="background:var(--fpsl)"></i>1% LOW</span><span><i class="b" style="background:rgba(255,59,48,.85)"></i>PRZYCIĘCIE ≥50 MS</span></span></div><div class="cv" id="cFps"></div></div>
+    <div class="chart" style="margin-top:14px"><div class="ct"><span>KLATKI W MECZU · FPS WYŚWIETLANE (CO 5 S)</span><span class="lg"><span><i style="background:var(--fps)"></i>ŚREDNIO</span><span><i style="background:var(--fpsl)"></i>1% LOW</span><span><i class="b" style="background:rgba(255,59,48,.85)"></i>PRZYCIĘCIE ≥50 MS</span><span><i class="b" style="background:rgba(46,230,107,.45)"></i>WALKA</span><span><i class="b" style="background:rgba(255,196,0,.5)"></i>MAPA, MENU</span></span></div><div class="cv" id="cFps"></div></div>
     <div class="chart" style="margin-top:14px"><div class="ct"><span>OPÓŹNIENIE PC · OD STEROWANIA DO OBRAZU (MS, CO 5 S)</span><span class="lg"><span><i style="background:var(--lat)"></i>ŚREDNIO W OKNIE 5 S</span></span></div><div class="cv" id="cLat"></div></div>
     <div class="ct" style="margin:18px 4px 0"><span>MECZE W SESJI · PODZIAŁ PO EKRANACH ŁADOWANIA</span><span><span class="note" id="nMecze"></span><button class="btn csv" data-t="tMecze" data-n="mecze_sesji">CSV</button></span></div>
     <div class="scroll" style="margin-top:6px"><table id="tMecze"></table></div>
@@ -844,10 +846,14 @@ const CELN = (D && D.celN >= 30) ? D.celN : 240;   // v29: cel klatek z limitu g
       refs: hasG ? [{ y: 95, c: 'rgba(79,195,247,.7)', l: 'GPU NA LIMICIE ≥95%' }] : [],
       series: hasG ? [{ n: 'GPU', c: 'var(--gpuu)', pts: pts(z.gu), u: '%' }].concat(hasC ? [{ n: 'CPU rdzeń maks.', c: 'var(--cpum)', pts: pts(z.cm), u: '%' }, { n: 'CPU całość', c: 'var(--cput)', pts: pts(z.ct), u: '%', w: 1.2 }] : []) : [{ n: 'GPU', c: 'var(--gpuu)', pts: [], u: '%' }] });
     const hasF = z.fp && z.fp.some(v => v != null);
+    // v38: faza gry w każdym punkcie – 1 walka (generator bez przerwy ≥60 s w meczu), 2 mapa / menu (mecz bez generatora), 0 poza meczem
+    const mmF = lista((D.mecze || {})[s.plik]).filter(m => m.typ === 'mecz');
+    const faza = hasF && mmF.length ? t.map((x, i) => { if (!mmF.some(m => x >= m.od && x <= m.do)) return 0; const f = z.fp[i], r = z.rf ? z.rf[i] : null; return f != null && r != null && r > 0 && f >= 1.8 * r ? 1 : 2; }) : null;
+    if (faza) { let a0 = 0; for (let i = 0; i <= faza.length; i++) { if (i === faza.length || faza[i] !== 1) { if (a0 < i && t[i - 1] - t[a0] < 60000) for (let j = a0; j < i; j++) faza[j] = 2; a0 = i + 1; } } }
     chart($('cFps'), { h: 210, yMin: 0, xt: timeTicks, tipX: tip, empty: 'Brak pomiaru klatek dla tej sesji – działa od 7.11.2026 (PresentMon; konto w grupie „Performance Log Users”)',
-      bands: hasF ? bandsFrom(z.fh, v => v > 0, 'rgba(255,59,48,.85)', 'strip') : [],
+      bands: hasF ? (faza ? bandsFrom(faza, v => v === 1, 'rgba(46,230,107,.10)').concat(bandsFrom(faza, v => v === 2, 'rgba(255,196,0,.13)')) : []).concat(bandsFrom(z.fh, v => v > 0, 'rgba(255,59,48,.85)', 'strip')) : [],   // v38: fazy gry
       refs: hasF && s.fLim ? [{ y: s.fLim, c: 'rgba(46,230,107,.55)', l: (s.fLim >= CELN - 10 ? 'CEL ' : 'LIMIT ') + s.fLim + ' FPS' }] : [],
-      tipMore: i => z.fh && z.fh[i] ? `<div class="d">Przycięcia ≥50 ms: <b>${z.fh[i]}</b></div>` : '',
+      tipMore: i => (faza && faza[i] ? `<div class="d">${faza[i] === 1 ? 'W walce' : 'Mapa, menu (poza walką)'}</div>` : '') + (z.fh && z.fh[i] ? `<div class="d">Przycięcia ≥50 ms: <b>${z.fh[i]}</b></div>` : ''),   // v38: faza
       series: hasF ? [{ n: 'FPS', c: 'var(--fps)', pts: pts(z.fp), area: true, u: 'fps' }, { n: '1% low', c: 'var(--fpsl)', pts: pts(z.fl), u: 'fps', w: 1.2 }].concat(z.rf && z.rf.some(v => v != null) ? [{ n: 'Prawdziwe', c: 'var(--real)', pts: pts(z.rf), u: 'fps', w: 1.2 }] : []) : [{ n: 'FPS', c: 'var(--fps)', pts: [], u: 'fps' }] });
     // v13: opóźnienie PC (Reflex) co 5 s – priorytet: jak najniżej
     const hasL = z.lt && z.lt.some(v => v != null);

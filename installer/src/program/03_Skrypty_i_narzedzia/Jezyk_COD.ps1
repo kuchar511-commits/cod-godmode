@@ -3566,6 +3566,38 @@ $script:TrDaneEN = @'
 [
 "PRZYCIĘCIA W WALCE",
 "STUTTERS IN COMBAT"
+],
+[
+"WALKA",
+"COMBAT"
+],
+[
+"MAPA, MENU",
+"MAP, MENU"
+],
+[
+"W walce",
+"In combat"
+],
+[
+"Mapa, menu (poza walką)",
+"Map, menu (outside combat)"
+],
+[
+"przycięcia w walce na godz.",
+"stutters in combat per hour"
+],
+[
+"Przycięcia w walce",
+"Stutters in combat"
+],
+[
+"Limit klatek w menu",
+"Frame limit in menus"
+],
+[
+"V-Sync w menu",
+"V-Sync in menus"
 ]
 ],
 "wz": [

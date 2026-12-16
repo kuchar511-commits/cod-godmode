@@ -155,6 +155,12 @@ function Get-PomocnicyPs($Wszystkie) {   # v33: PowerShelle uruchomione przez te
     $con = @{}; foreach ($x in $Wszystkie) { if ($x.Nazwa -eq 'conhost.exe' -and $x.Rodzic -eq [uint32]$PID) { $con[$x.Id] = $true } }
     return @($Wszystkie | Where-Object { $_.Nazwa -eq 'powershell.exe' -and $con.ContainsKey($_.Rodzic) } | Sort-Object Start)
 }
+function Get-WlasnePidy {   # v57: ten skrypt, Klatki, Strażnik i PresentMon (jak w Get-ObciazenieNarzedzi) – z migawki, bez WMI
+    $all = @([CodGm.Procesy]::Wszystkie()); $l = @([int]$PID)
+    foreach ($x in $all) { if ($x.Nazwa -like 'PresentMon-*') { $l += [int]$x.Id } }
+    foreach ($x in (Get-PomocnicyPs $all)) { $l += [int]$x.Id }
+    return $l
+}
 function Get-ProcesyMigawka([string[]]$Nazwy) {   # v33: [pscustomobject] ProcessId / Name (z .exe) / CreationDate; bez migawki – CreationDate $null
     try { return @([CodGm.Procesy]::Lista($Nazwy) | ForEach-Object { [pscustomobject]@{ ProcessId = $_.Id; Name = $_.Nazwa; CreationDate = $_.Start } }) }
     catch { return @(Get-Process -Name $Nazwy -ErrorAction SilentlyContinue | ForEach-Object { [pscustomobject]@{ ProcessId = [uint32]$_.Id; Name = $_.ProcessName + '.exe'; CreationDate = $null } }) }
@@ -256,6 +262,8 @@ function Show-PytanieZamknijGre {
         Log ("Wyjście z gry z panelu trybu gry (jak Alt+F4; okien: $n)")
     }
 }
+# v57 (17.12.2026, COD Godmode 1.28.0): własne procesy trybu gry (ten skrypt, Klatki, Strażnik, PresentMon) na rdzeniach oszczędnych
+#     na czas gry (gdy włączone przypięcie programów w tle – optTloE); nowe procesy co 60 s, po grze zwolnione.
 # v56 (16.12.2026, COD Godmode 1.27.5): liczą się tylko przycięcia w walce – linia na żywo w panelu trybu gry „Przycięcia w walce: N (x/h)”,
 #     historia_meczow.csv: kolumna wmin (minuty walki – waga przycięć w walce w tygodniach, porównaniu zmian i teście A/B).
 # v55 (13.12.2026, COD Godmode 1.27.4): przycięcia w walce (Raport v36 – bez lobby, intro, ładowania i pierwszej minuty na mapie) w dzienniku,
@@ -1466,12 +1474,13 @@ if ($script:statOk -and -not $TestStatus) {
     }
 }
 # 1e. v51 (1.26.0): programy w tle w trybie wydajności Windows (rdzenie E) i skan startowy gry (wg Ustawienia → Tryb gry)
-$script:tloOsz = @(); $script:tloOszWl = $false; $script:tloOszT = Get-Date
+$script:tloOsz = @(); $script:tloOszWl = $false; $script:tloOszT = Get-Date; $script:wlasneE = @()   # v57
 if ($script:statOk -and -not $TestStatus) {
     $uT = $null; try { $uT = Get-UstawieniaTrybu } catch {}
     if ($uT -and $uT.optTlo) {
         try { $script:tloOszE = [bool]$uT.optTloE; $script:tloOsz = @(Start-TloOszczedne $null -Przypnij:$script:tloOszE); $script:tloOszWl = $true; Log ('Programy w tle: tryb wydajności Windows (rdzenie E' + $(if ($script:tloOszE) { ', przypięte: ' + @($script:tloOsz | Where-Object { $_.e }).Count } else { '' }) + ') na czas gry – ' + @($script:tloOsz).Count + ' proc.: ' + (Format-TloOszczedne $script:tloOsz)) } catch { Log ('Programy w tle (tryb wydajności): ' + $_.Exception.Message) }   # v52: -Przypnij
     }
+    if ($script:tloOszE) { try { $script:wlasneE = @(Start-WlasneOszczedne (Get-WlasnePidy)); Log ('Własne procesy trybu gry na rdzeniach oszczędnych: ' + @($script:wlasneE).Count) } catch {} }   # v57
     $script:skanStart = @{ wys = 0.0; nis = 0.0; wykryty = $false; wynik = $null; od = $null; poczatek = $null; koniec = $null; cpu = $null; t = $null; dzwiek = [bool]($uT -and $uT.skanDzwiek) }
 }
 try {
@@ -1661,7 +1670,7 @@ try {
             if (Test-Game) {
                 $gone = 0; Probe-Net
                 if ($script:skanStart) { try { Update-SkanStartowy } catch {} }   # v51
-                if ($script:tloOszWl -and ((Get-Date) - $script:tloOszT).TotalSeconds -ge 60) { $script:tloOszT = Get-Date; try { $script:tloOsz = @(Start-TloOszczedne $script:tloOsz -Przypnij:$script:tloOszE) } catch {} }   # v51: nowe procesy z listy; v52: przypięcie
+                if ($script:tloOszWl -and ((Get-Date) - $script:tloOszT).TotalSeconds -ge 60) { $script:tloOszT = Get-Date; try { $script:tloOsz = @(Start-TloOszczedne $script:tloOsz -Przypnij:$script:tloOszE) } catch {}; if ($script:tloOszE) { try { $script:wlasneE = @(@($script:wlasneE) + @(Start-WlasneOszczedne (Get-WlasnePidy) $script:wlasneE)) } catch {} } }   # v51: nowe procesy z listy; v52: przypięcie; v57: własne procesy
                 $skan++; if ($script:statOk -and ($skan % 3) -eq 0) { try { [void](Invoke-BenchmarkScan) } catch {} }   # nowy raport benchmarku (co ~15 s)
                 if (Test-OknoGry) { $script:oknoWidziane = $true; $bezOkna = 0 } elseif ($script:oknoWidziane) { $bezOkna += 5 }   # v23
                 if ($bezOkna -ge 15) { $script:koniecPoOknie = $true; break }
@@ -1706,6 +1715,7 @@ finally {
     if ($phoneWasRunning)    { Log 'Łącze z telefonem: wznowi się samo' }
     if ($script:pomSesja) { try { if (Stop-PomocnikSesja) { Log 'Pomocnik systemowy: prośba o cofnięcie zmian na czas gry wysłana – wynik w dzienniku ikony i pomocnika' } } catch {} }   # v44; v46: opis zgodny z prawdą
     if ($script:statOk -and $script:optSesja -and $script:optSesja.Count) { try { Stop-OptymalizacjaGry $script:optSesja } catch {} }   # v45
+    if ($script:statOk -and @($script:wlasneE).Count) { try { $nWl = Stop-WlasneOszczedne $script:wlasneE; Log ('Własne procesy trybu gry: rdzenie oszczędne zwolnione – ' + $nWl + ' z ' + @($script:wlasneE).Count) } catch {} }   # v57
     if ($script:statOk -and $script:tloOszWl) { try { $nO = Stop-TloOszczedne $script:tloOsz; Log ('Programy w tle: tryb wydajności wyłączony – ' + $nO + ' z ' + @($script:tloOsz).Count + ' proc. (reszta zakończyła się w trakcie)') } catch {} }   # v51
     # 5b. v7: programy w tle z powrotem, wentylatory z powrotem na krzywą Legion
     $chlodzenieSesji = $script:chlodzenieOn

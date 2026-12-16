@@ -552,3 +552,10 @@ WZ.extend([
  (r'^PRZYC\. W WALCE (.+)$', r'STUTTERS IN COMBAT $1'), (r'^poza walką (.+) \(nie liczone\)$', r'outside combat $1 (not counted)'),
  (r'^cały mecz (.+)$', r'whole match $1'), (r'^(.+) walki$', r'$1 of combat'),
 ])
+
+# 1.28.0 (17.12.2026): fazy gry na wykresie klatek, przycięcia w walce w widżecie i panelu, limit klatek i V-Sync w menu we wzorcu
+DOK.update({
+'WALKA': 'COMBAT', 'MAPA, MENU': 'MAP, MENU', 'W walce': 'In combat', 'Mapa, menu (poza walką)': 'Map, menu (outside combat)',
+'przycięcia w walce na godz.': 'stutters in combat per hour', 'Przycięcia w walce': 'Stutters in combat',
+'Limit klatek w menu': 'Frame limit in menus', 'V-Sync w menu': 'V-Sync in menus',
+})

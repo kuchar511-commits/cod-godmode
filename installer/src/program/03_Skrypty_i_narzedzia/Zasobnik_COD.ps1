@@ -13,6 +13,9 @@
 #      panelu i powiadomień przez krótki zegar akcji) – mniej CPU w spoczynku; gra wykrywana z migawki systemu (Initialize-Migawka,
 #      bez otwierania procesów), Get-Process tylko gdy gra jest; tryb diagnostyczny (Save-BledyCiche co 5 min); porządek w kopiach
 #      zapasowych raz na uruchomienie (5 najnowszych wersji, starsze do archiwum ZIP); tryby testowe piszą do %TEMP%.
+# v31 (17.12.2026, 1.28.0): przycięcia w walce ostatniej sesji – widżet (wiersz wyników „w walce x/h”, v4 / l4), panel gotowości
+#      (prawy górny róg) i podgląd po najechaniu; sygnał instalacji z wersją nowszą niż podaje GitHub – ponowne sprawdzenie po minucie
+#      (do 5 razy) zamiast powiadomienia „aktualny”.
 # v30 (13.12.2026, 1.27.4): wynik testu A/B podaje przycięcia w walce (przed → po), gdy są; inaczej w meczach.
 # v29 (13.12.2026, 1.27.3): wynik testu A/B podaje też przycięcia w meczach na godzinę (przed → po).
 # v28 (12.12.2026, 1.27.1): ikona przy zegarze w stylu ikon systemowych (biały obrys pocisku, kropka stanu w rogu); przy jasnym pasku
@@ -245,7 +248,8 @@ $skryptTla = {
     try { $wt = Get-WersjeTeraz $(if ($w.kps) { $w.kps.sterownik } else { $null }); $w.gra = $(if ($wt.gra) { $wt.gra.w } else { $null }); $w.windows = $(if ($wt.windows) { $wt.windows.w } else { $null }) } catch {}
     try {
         $h = @(Read-HistoriaSesji | Where-Object { $_.fps_limit_proc -and (ConvertTo-Liczba $_.minuty) -ge 10 }) | Select-Object -Last 1
-        if ($h) { $w.ostatnia = @{ data = [string]$h.data; start = [string]$h.start; lim = (ConvertTo-Liczba $h.fps_limit_proc); lat = (ConvertTo-Liczba $h.opozn_sr); min = (ConvertTo-Liczba $h.minuty); real = (ConvertTo-Liczba $h.fps_prawdz) } }   # v19: real – widżet
+        if ($h) { $w.ostatnia = @{ data = [string]$h.data; start = [string]$h.start; lim = (ConvertTo-Liczba $h.fps_limit_proc); lat = (ConvertTo-Liczba $h.opozn_sr); min = (ConvertTo-Liczba $h.minuty); real = (ConvertTo-Liczba $h.fps_prawdz)
+                                   pw = $(try { $wM = ConvertTo-Liczba $h.walka_min; $wP = ConvertTo-Liczba $h.przyc50_walka; if ($null -ne $wP -and $wM -ge 5) { [Math]::Round($wP * 60.0 / $wM, 1) } else { $null } } catch { $null }) } }   # v19: real – widżet; v31: pw – przycięcia w walce na godz.
     } catch {}
     try { $w.awarieMecz = Get-AwarieOstatnie 7 'mecz' } catch {}   # v8: awarie gry w meczu z 7 dni
     try { $w.bench = Get-BenchPoZmianie } catch {}   # v3: benchmark po ostatniej zmianie sterownika / gry
@@ -383,6 +387,7 @@ function Get-WidzetTekst {   # 11 wierszy w stałej kolejności (RegExp skórki)
     $v1 = $(if ($o -and $null -ne $o.lim) { [string][int][Math]::Round([double]$o.lim) + '%' } else { '' })
     $v2 = $(if ($o -and $null -ne $o.lat) { Format-Ms $o.lat } else { '' })
     $v3 = $(if ($o -and $null -ne $o.real) { [string][int][Math]::Round([double]$o.real) } else { '' })
+    $v4 = $(if ($o -and $null -ne $o.pw) { Format-Ms $o.pw } else { '' })   # v31: przycięcia w walce
     $sto = ''
     if ($o) {
         $d = $null; try { $d = [datetime]::ParseExact("$($o.data) $($o.start)", 'yyyy-MM-dd HH:mm', $statIc) } catch {}
@@ -390,9 +395,9 @@ function Get-WidzetTekst {   # 11 wierszy w stałej kolejności (RegExp skórki)
         $sto = (Tr 'Ostatnia sesja') + $(if ($d) { ' · ' + $d.ToString('dd.MM HH:mm') } else { '' }) + $(if ($mm -ge 60) { ' · ' + [int][Math]::Floor($mm / 60) + ' h ' + ($mm % 60) + ' min' } elseif ($mm -gt 0) { " · $mm min" } else { '' })
     }
     $et = 'na limicie'; try { $et = Get-EtykietaCelu } catch {}
-    $wyn = (@($(if ($v1) { (Tr $et) + ' ' + $v1 }), $(if ($v2) { "$v2 ms" }), $(if ($v3) { $v3 + ' ' + (Tr 'kl/s') })) | Where-Object { $_ }) -join ' · '   # v20
+    $wyn = (@($(if ($v1) { (Tr $et) + ' ' + $v1 }), $(if ($v2) { "$v2 ms" }), $(if ($v3) { $v3 + ' ' + (Tr 'kl/s') }), $(if ($v4) { (Tr 'w walce') + ' ' + $v4 + '/h' })) | Where-Object { $_ }) -join ' · '   # v20; v31: w walce
     $w = [ordered]@{ stan = $stan; naglowek = $nag; podpis = $pod; v1 = $v1; l1 = (Tr $et); v2 = $v2; l2 = (Tr 'opóźnienie ms'); v3 = $v3; l3 = (Tr 'prawdziwe kl/s'); stopka = $sto; graj = (Tr 'Graj')
-                     status = $nag + $(if ($pod) { ' · ' + $pod } else { '' }); wyniki = $wyn; lgot = (Tr 'Gotowość'); lrap = (Tr 'Raport') }   # v20: wiersze dla skórki v2
+                     status = $nag + $(if ($pod) { ' · ' + $pod } else { '' }); wyniki = $wyn; lgot = (Tr 'Gotowość'); lrap = (Tr 'Raport'); v4 = $v4; l4 = (Tr 'przycięcia w walce na godz.') }   # v20: wiersze dla skórki v2; v31: v4 / l4 na końcu (skórka czyta wiersze 1–15)
     return (($w.Keys | ForEach-Object { $_ + '=' + ([string]$w[$_] -replace '[\r\n]', ' ') }) -join "`n") + "`n"
 }
 function Save-Widzet([switch]$Wymus, [switch]$Wylaczony) {   # tylko przy zmianie (i tylko z zainstalowanym widżetem)
@@ -722,7 +727,7 @@ $skryptAkt = {
     } catch { $w.blad = $_.Exception.Message }
     return $w
 }
-$script:akt = @{ bg = $null; ost = [datetime]::MinValue; nowa = $null; info = $null; blad = $null; instaluj = $false; wymus = $false; gotowa = $false; plik = $null; reczne = $false; cicho = $false; czekaInfo = $false; wynikSpr = $false }
+$script:akt = @{ bg = $null; ost = [datetime]::MinValue; nowa = $null; info = $null; blad = $null; instaluj = $false; wymus = $false; gotowa = $false; plik = $null; reczne = $false; cicho = $false; czekaInfo = $false; wynikSpr = $false; oczek = $null; ponow = $null; prob = 0 }   # v31: oczek – wersja z sygnału instalacji, ponow – ponowne sprawdzenie
 $script:aktAuto = $true; try { $script:aktAuto = [bool](Get-UstawieniaTrybu).aktualizacjeAuto } catch {}
 $script:werDiag = $false
 function Get-WersjaZainstalowana {   # v15: .NET → Get-ItemProperty → README.txt; nieudane źródła raz w dzienniku
@@ -870,7 +875,12 @@ function Complete-AktSprawdzenie($W) {
     Save-AktStan; Update-MenuAkt
     LogZ ('Aktualizacje: ' + $(if ($nowsza) { 'dostępna ' + $W.wersja + ' (zainstalowana ' + $jest + ')' } else { 'najnowsza wersja ' + $W.wersja + ' – zainstalowana ' + $jest }))
     if ($script:akt.instaluj) {
-        if ($nowsza -or $script:akt.wymus) { Start-AktPobranie } else { $script:akt.instaluj = $false; Show-Balon 'COD Godmode jest aktualny' ('Masz najnowszą wersję ' + $jest + '.') 'info' '' 'programok' }
+        if ($nowsza -or $script:akt.wymus) { $script:akt.oczek = $null; Start-AktPobranie }
+        elseif ($script:akt.oczek -and (Test-WersjaNowsza $script:akt.oczek $W.wersja) -and $script:akt.prob -lt 5) {   # v31: GitHub podaje jeszcze starsze wydanie niż sygnał – ponowię za minutę
+            $script:akt.prob++; $script:akt.ponow = (Get-Date).AddSeconds(60)
+            LogZ ('Aktualizacje: GitHub podaje jeszcze ' + $W.wersja + ', sygnał dotyczy ' + $script:akt.oczek + ' – ponowię za minutę (' + $script:akt.prob + '/5)')
+        }
+        else { $script:akt.instaluj = $false; $script:akt.oczek = $null; Show-Balon 'COD Godmode jest aktualny' ('Masz najnowszą wersję ' + $jest + '.') 'info' '' 'programok' }
         return
     }
     if ($nowsza -and -not $ci) { Show-AktPowiadomienie -Wymus:$rc }
@@ -953,6 +963,7 @@ function Receive-AktFlaga {   # przycisk „Zainstaluj” z powiadomienia (skró
         $wt = [datetime]::MinValue; $tr = ''; try { $wt = [IO.File]::GetLastWriteTime($f); $tr = ([IO.File]::ReadAllText($f)).Trim(); [IO.File]::Delete($f) } catch { continue }   # v9.1: czas przed usunięciem (po usunięciu FileInfo podaje 1601 r.)
         if (((Get-Date) - $wt).TotalMinutes -gt 10) { LogZ 'Aktualizacje: stary sygnał instalacji pominięty'; continue }   # ikona nie działała, gdy kliknięto – pomijamy
         if ($f -eq $aktFlagaProg) { $script:akt.ost = [datetime]::MinValue; LogZ ('Aktualizacje: sygnał instalacji z folderu programu' + $(if ($tr) { ' (' + $tr + ')' } else { '' })) }   # v16: zawsze świeże sprawdzenie GitHuba
+        $script:akt.oczek = $(if ($tr -match '(\d+\.\d+\.\d+)') { $matches[1] } else { $null }); $script:akt.prob = 0; $script:akt.ponow = $null   # v31: wersja z sygnału
         Set-Akcja $(if ($tr -eq 'wymus' -or $tr -like 'wymus *') { 'aktualizuj-wymus' } else { 'aktualizuj' })
         return
     }
@@ -1016,7 +1027,7 @@ function Get-PanelGotowoscModel {
     if ($g.ostatnia) {
         $d = $null; try { $d = [datetime]::ParseExact("$($g.ostatnia.data) $($g.ostatnia.start)", 'yyyy-MM-dd HH:mm', $statIc) } catch {}
         $m.prawo1 = 'ostatnio ' + (Get-EtykietaCelu) + ' ' + $(if ($null -ne $g.ostatnia.lim) { "$([int]$g.ostatnia.lim)%" } else { '—' })
-        $m.prawo2 = $(if ($null -ne $g.ostatnia.lat) { 'opóźn. ' + (Format-Ms $g.ostatnia.lat) + ' ms · ' } else { '' }) + $(if ($d) { $d.ToString('dd.MM HH:mm') } else { '' })
+        $m.prawo2 = $(if ($null -ne $g.ostatnia.lat) { 'opóźn. ' + (Format-Ms $g.ostatnia.lat) + ' ms · ' } else { '' }) + $(if ($null -ne $g.ostatnia.pw) { 'w walce ' + (Format-Ms $g.ostatnia.pw) + '/h · ' } else { '' }) + $(if ($d) { $d.ToString($(if ($null -ne $g.ostatnia.pw) { 'dd.MM' } else { 'dd.MM HH:mm' })) } else { '' })   # v31: w walce (data bez godziny – mieści się w panelu)
     }
     $m.uwagi = @(Get-UwagiZNaprawa)   # v6: uwagi z przyciskiem naprawy (zamiast listy tekstu)
     if ($script:statOk) { try { $tt = Get-TestAB; if ($tt) { $ww = Get-WynikTestuAB $tt; $m.uwagi += @{ t = 'Test A/B: ' + $tt.nazwa + ' – ' + $(if (-not $tt.zastosowano) { 'czeka na Graj' } elseif ($ww -and $ww.gotowy) { 'wynik gotowy' } else { "$(if ($ww) { $ww.nB } else { 0 })/$($script:testAbMecze) meczów" }); st = 'info'; b = 'Szczegóły'; a = { Set-Akcja 'testab'; try { [void](Close-CodPanel) } catch {}; 'Otwieram' } } } } catch {} }   # v18
@@ -2436,7 +2447,7 @@ function Get-PodgladZasobnika {
     $ps = [System.Windows.Forms.SystemInformation]::PowerStatus
     $w += @{ l = 'Zasilanie'; v = $(if ($ps.PowerLineStatus -eq 'Online') { 'zasilacz' } else { 'bateria ' + [int]($ps.BatteryLifePercent * 100) + '%' }); u = ''; st = $(if ($ps.PowerLineStatus -eq 'Online') { 'ok' } else { 'warn' }) }
     if ($g -and $g.kps -and $g.kps.sterownik) { $w += @{ l = 'Sterownik'; v = [string]$g.kps.sterownik; u = $(if ($g.kps.producent) { [string]$g.kps.producent } else { 'NVIDIA' }); st = 'ok' } }   # v14: producent karty
-    if ($g -and $g.ostatnia -and $null -ne $g.ostatnia.lim) { $w += @{ l = 'Ostatnia sesja'; v = "$([int]$g.ostatnia.lim)%"; u = ('na ' + (Get-EtykietaCelu)); st = 'ok'; p = [double]$g.ostatnia.lim / 100 }; if ($null -ne $g.ostatnia.lat) { $w += @{ l = 'Opóźnienie PC'; v = (Format-Ms $g.ostatnia.lat); u = 'ms'; st = 'ok' } } }
+    if ($g -and $g.ostatnia -and $null -ne $g.ostatnia.lim) { $w += @{ l = 'Ostatnia sesja'; v = "$([int]$g.ostatnia.lim)%"; u = ('na ' + (Get-EtykietaCelu)); st = 'ok'; p = [double]$g.ostatnia.lim / 100 }; if ($null -ne $g.ostatnia.lat) { $w += @{ l = 'Opóźnienie PC'; v = (Format-Ms $g.ostatnia.lat); u = 'ms'; st = 'ok' } }; if ($null -ne $g.ostatnia.pw) { $w += @{ l = 'Przycięcia w walce'; v = (Format-Ms $g.ostatnia.pw); u = '/h'; st = $(if ($g.ostatnia.pw -ge 12) { 'warn' } else { 'ok' }) } } }   # v31
     $sek += @{ n = 'System'; w = $w }
     return @{ tytul = 'COD Godmode'; stan = $st; stanTekst = $stT; sekcje = $sek; stopka = 'Klik: gotowość do gry · prawy przycisk: menu' }
 }
@@ -2638,6 +2649,7 @@ function Invoke-TickGlowny {
             try { $psS = Get-PomocnikStan; if ($psS -and $psS.sesja -and $psS.sesja.aktywna -and -not (Test-Path (Join-Path $PSScriptRoot 'Graj_COD.stan.json'))) { LogZ 'Pomocnik: zmiany na czas gry zostały po przerwanej sesji – przywracam'; [void](Stop-PomocnikSesja) } } catch {}
         }
         if ($script:akt.bg) { [void](Receive-AktZadanie) }   # v9: aktualizacje
+        elseif ($script:akt.ponow -and $teraz -ge $script:akt.ponow) { $script:akt.ponow = $null; $script:akt.ost = [datetime]::MinValue; if (-not (Start-AktZadanie 'sprawdz')) { $script:akt.instaluj = $false; $script:akt.oczek = $null } }   # v31: ponowne sprawdzenie po sygnale
         Receive-AktFlaga
         if ($script:widzetWl) { Receive-WidzetAkcja; if (($teraz - $script:tWidzet).TotalSeconds -ge 5) { $script:tWidzet = $teraz; Save-Widzet } }   # v19
         if (-not $script:sesja -and -not $script:graDziala -and ($teraz - $script:tTestAB).TotalSeconds -ge 30) { $script:tTestAB = $teraz; try { Test-WynikTestuAB } catch {} }   # v18

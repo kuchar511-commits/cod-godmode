@@ -15,6 +15,8 @@
 # v25 (29.11.2026, 1.10.0): Get-RaportSkok – raport otwarty od razu na meczu / sekcji (plik przejściowy z przekierowaniem,
 #      bo Windows gubi #kotwicę przy otwieraniu pliku); Start-Raport -Kotwica. 1.10.1: VRAM w statystykach GPU (vMax, vTot, v95Pct),
 #      „brak zdarzeń w dzienniku” jako szum diagnostyki.
+# v48 (17.12.2026, 1.28.0): własne procesy trybu gry na rdzeniach oszczędnych (Start-/Stop-WlasneOszczedne – CPU sets, bez zmiany
+#      priorytetu); wzorzec: Limit klatek w menu (MaxFpsInMenu@0) i V-Sync w menu (VSyncInMenu@0).
 # v47 (16.12.2026, 1.27.5): liczą się tylko przycięcia w walce – linia klatek w panelu „PRZYC. W WALCE x/H”, podsumowanie tygodnia
 #      „przycięcia w walce x/h” (historia_meczow.csv: p50w ważone minutami walki wmin), test A/B: p50w ważone minutami walki.
 # v46 (13.12.2026, 1.27.4): przycięcia w walce (Raport v36: bez lobby, intro, ładowania i pierwszej minuty na mapie) – Get-KlatkiSummary
@@ -1177,7 +1179,8 @@ $script:WzorzecKategorie = @(
     @{ n = 'Wyświetlanie'; k = @(
         @{ k = 'DisplayMode@0'; n = 'Tryb wyświetlania' }, @{ k = 'PreferredDisplayMode@0'; n = 'Preferowany tryb wyświetlania' },
         @{ k = 'CapFps@0'; n = 'Własny limit klatek' }, @{ k = 'MaxFpsInGame@0'; n = 'Limit klatek w grze'; p = @('120', '144', '165', '180', '200', '220', '230', '237', '240', '250', '300') },
-        @{ k = 'VSync@0'; n = 'Synchronizacja pionowa (V-Sync)' }, @{ k = 'NvidiaReflex@0'; n = 'NVIDIA Reflex Low Latency' }, @{ k = 'HDR@0'; n = 'HDR' }) },
+        @{ k = 'VSync@0'; n = 'Synchronizacja pionowa (V-Sync)' }, @{ k = 'NvidiaReflex@0'; n = 'NVIDIA Reflex Low Latency' }, @{ k = 'HDR@0'; n = 'HDR' },
+        @{ k = 'MaxFpsInMenu@0'; n = 'Limit klatek w menu'; p = @('60', '120', '144', '165', '200', '237', '240') }, @{ k = 'VSyncInMenu@0'; n = 'V-Sync w menu' }) },   # v48: mapa i plecak w DMZ to menu
     @{ n = 'Skalowanie i generowanie klatek'; k = @(
         @{ k = 'DynamicSceneResolution@0'; n = 'Dynamiczna rozdzielczość' }, @{ k = 'ResolutionMultiplier@0'; n = 'Rozdzielczość renderowania (%)'; p = @('50', '66', '75', '80', '90', '100', '110', '125', '150') },
         @{ k = 'DLSSPerfModeMP@0'; n = 'DLSS Super Resolution – tryb' }, @{ k = 'DLSSModelUI@0'; n = 'DLSS – model' },
@@ -2324,6 +2327,18 @@ function Start-TloOszczedne($Jest, [string[]]$Nazwy, [switch]$Przypnij) {   # $J
     }
     try { [IO.File]::WriteAllText($script:TloOszczedneSciezka, (ConvertTo-Json @($lista.ToArray()) -Depth 3), $statUtf8) } catch {}
     return $lista.ToArray()   # v42: bez dodatkowej tablicy (wywołujący i tak bierze @(...))
+}
+function Start-WlasneOszczedne([int[]]$Pidy, [int[]]$Pomin) {   # v48: własne procesy trybu gry tylko na rdzeniach oszczędnych (CPU sets); zwraca przypięte PID-y
+    $wyn = New-Object System.Collections.Generic.List[int]
+    if (-not (('CodGm.Oszczedne' -as [type]) -or (Add-TypeCache 'CodGm.Oszczedne' $oszczedneSrc))) { return $wyn.ToArray() }
+    $rdzE = $null; try { $rdzE = [CodGm.Oszczedne]::RdzenieE() } catch {}; if (-not $rdzE -or $rdzE.Length -eq 0) { return $wyn.ToArray() }
+    foreach ($p in @($Pidy | Where-Object { $_ -gt 0 } | Select-Object -Unique)) { if (@($Pomin) -contains $p) { continue }; try { if ([CodGm.Oszczedne]::Przypnij([uint32]$p, [uint32[]]$rdzE)) { $wyn.Add([int]$p) } } catch {} }
+    return $wyn.ToArray()
+}
+function Stop-WlasneOszczedne([int[]]$Pidy) {   # v48: zwolnienie (system decyduje); zwraca liczbę zwolnionych
+    $n = 0; if (-not ('CodGm.Oszczedne' -as [type])) { return 0 }
+    foreach ($p in @($Pidy | Where-Object { $_ -gt 0 } | Select-Object -Unique)) { try { if ([CodGm.Oszczedne]::Przypnij([uint32]$p, $null)) { $n++ } } catch {} }
+    return $n
 }
 function Stop-TloOszczedne($Lista) {   # zwraca liczbę przywróconych (proces o tym samym PID i czasie startu)
     $n = 0; $wp = @(Get-TloWpisy $Lista)   # v42
