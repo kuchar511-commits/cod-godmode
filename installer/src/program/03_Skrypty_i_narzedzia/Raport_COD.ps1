@@ -127,6 +127,8 @@ function Get-SeriaZCsv([string]$Path, [int]$Max = 1200) {
     return $o
 }
 
+# v40 (19.12.2026, 1.29.1): ekrany ultra wide – raport na szerokość okna (do 3400 px), od 2200 px sekcje pod sesją (Dni, Tygodnie,
+#      Godziny, Wersje, Benchmarki) w dwóch kolumnach; pasek sekcji podświetla sekcję najbliżej nad paskiem (także przy dwóch kolumnach).
 # v39 (19.12.2026, 1.29.0): tablica wyników na początku raportu – ostatnia sesja na tle 7 ostatnich (przycięcia w walce, czas na 240 Hz,
 #      opóźnienie, karta °C; przebieg i „zwykle”), rekordy meczów i seria bez przycięć w walce; tygodnie: kolumna KARTA (°C, limit mocy).
 # v38 (17.12.2026, 1.28.0): wykres klatek sesji z tłem faz gry – walka (generator działa bez przerwy ≥60 s w meczu, zielone)
@@ -510,6 +512,9 @@ tbody tr:hover td{background:rgba(255,255,255,.04)}
 .rek .r.nowy{border-color:rgba(250,126,0,.55);background:rgba(250,126,0,.08)}
 .rek .r.nowy b::after{content:" ★ nowy";color:#FA7E00;font:600 12px var(--ff);margin-left:4px}
 @media (max-width:920px){.tw{grid-template-columns:1fr 1fr}.rek{grid-template-columns:1fr}.tw .v{font-size:34px}}
+/* v40 (1.29.1): ekrany ultra wide – raport na szerokość okna, od 2200 px sekcje pod sesją w dwóch kolumnach */
+@media (min-width:1800px){.wrap{max-width:min(3400px,calc(100vw - 48px))}}
+@media (min-width:2200px){.kol{column-count:2;column-gap:18px}.kol>section{break-inside:avoid;-webkit-column-break-inside:avoid;page-break-inside:avoid}.tw .v{font-size:50px}}
 </style>
 </head>
 <body>
@@ -542,6 +547,7 @@ tbody tr:hover td{background:rgba(255,255,255,.04)}
     <div class="scroll" style="margin-top:6px"><table id="tMecze"></table></div>
   </section>
 
+  <div class="kol">   <!-- v40: ultra wide – dwie kolumny -->
   <section id="s-dni">
     <div class="sh"><h2 id="h30">OSTATNIE 30 DNI</h2><div class="ctl"><span class="note" id="n30"></span><div class="seg" id="zakres"><button data-d="7">7 DNI</button><button data-d="30" class="on">30 DNI</button><button data-d="90">90 DNI</button></div><button class="btn csv" data-t="tSes" data-n="sesje">CSV</button></div></div>
     <div class="chart"><div class="ct"><span>CZAS GRY DZIENNIE (H)</span><span class="lg"><span><i class="b" style="background:var(--acc)"></i>GODZINY</span><span><i style="background:var(--low)"></i>PING ŚREDNI (MS)</span></span></div><div class="cv" id="cDays"></div></div>
@@ -581,6 +587,7 @@ tbody tr:hover td{background:rgba(255,255,255,.04)}
     <div class="scroll"><table id="tBench"></table></div>
   </section>
 
+  </div>
   <footer>Raport generowany automatycznie przez COD Godmode po każdej sesji · dane: historia_sesji.csv, logi_lacza, historia_benchmarkow.csv, historia_starlink.csv, historia_meczow.csv, historia_wersji.csv · claude-opus-5-5</footer>
 </div>
 <script>
@@ -1182,7 +1189,7 @@ const CELN = (D && D.celN >= 30) ? D.celN : 240;   // v29: cel klatek z limitu g
     let id = sekcje.length ? sekcje[0].id : '';
     const g = ($('nav') ? $('nav').getBoundingClientRect().bottom : 0) + 24;
     if (innerHeight + scrollY >= document.documentElement.scrollHeight - 4 && sekcje.length) id = sekcje[sekcje.length - 1].id;
-    else sekcje.forEach(s => { if (s.getBoundingClientRect().top <= g) id = s.id; });
+    else { let best = -Infinity; sekcje.forEach(s => { const t = s.getBoundingClientRect().top; if (t <= g && t > best) { best = t; id = s.id; } }); }   // v40: najbliżej nad paskiem (dwie kolumny)
     navA.forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + id));
     const on = navA.find(a => a.classList.contains('on')); if (on) on.parentNode.scrollLeft = on.offsetLeft - 40;
   }
