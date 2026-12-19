@@ -262,6 +262,9 @@ function Show-PytanieZamknijGre {
         Log ("Wyjście z gry z panelu trybu gry (jak Alt+F4; okien: $n)")
     }
 }
+# v58 (19.12.2026, COD Godmode 1.29.0): po sesji – karta na tle poprzednich sesji (temperatura, limit mocy; powiadomienie, gdy rośnie),
+#     rekordy i serie (linia w panelu końcowym, powiadomienie), karta sesji PNG w stylu widżetu (Obrazy\COD Godmode; „Udostępnij”
+#     w panelu końcowym – do schowka, Discord: Ctrl+V), historia_meczow.csv: p50p (przycięcia przy mapie i menu na godzinę meczu).
 # v57 (17.12.2026, COD Godmode 1.28.0): własne procesy trybu gry (ten skrypt, Klatki, Strażnik, PresentMon) na rdzeniach oszczędnych
 #     na czas gry (gdy włączone przypięcie programów w tle – optTloE); nowe procesy co 60 s, po grze zwolnione.
 # v56 (16.12.2026, COD Godmode 1.27.5): liczą się tylko przycięcia w walce – linia na żywo w panelu trybu gry „Przycięcia w walce: N (x/h)”,
@@ -398,7 +401,7 @@ function Format-PrzyczM($P, $T) {   # v48: $T – programy w tle (nazwa → licz
 }
 function Get-RodzajMeczu($m) { if ($null -ne $m.gu95 -and [double]$m.gu95 -ge 30) { return 'ciezki' }; return 'lekki' }
 $meczeHistPath = Join-Path $PSScriptRoot 'historia_meczow.csv'
-$meczeHistCols = @('plik_lacza', 'data', 'od', 'do', 'min', 'rodzaj', 'lim', 'lat', 'real', 'gu', 'gu95', 'p50h', 'p50w', 'wmin')   # v54: p50h; v55: p50w; v56: wmin
+$meczeHistCols = @('plik_lacza', 'data', 'od', 'do', 'min', 'rodzaj', 'lim', 'lat', 'real', 'gu', 'gu95', 'p50h', 'p50w', 'wmin', 'p50p')   # v54: p50h; v55: p50w; v56: wmin; v58: p50p
 function Add-MeczeHistoria([string]$Plik, $Mecze) {
     $leaf = Split-Path $Plik -Leaf
     if ((Test-Path $meczeHistPath) -and @(Import-Csv $meczeHistPath -Delimiter ';' -Encoding UTF8 | Where-Object { $_.plik_lacza -eq $leaf }).Count) { return }
@@ -408,7 +411,8 @@ function Add-MeczeHistoria([string]$Plik, $Mecze) {
             rodzaj = (Get-RodzajMeczu $m); lim = $m.lim; lat = (Format-Ms $m.lat); real = (Format-Ms $m.real); gu = (Format-Ms $m.gu); gu95 = $m.gu95
             p50h = $(if ($null -ne $m.p50g -and [double]$m.sekG -ge 60) { Format-Ms ([double]$m.p50g * 3600.0 / [double]$m.sekG) } else { '' })   # v54
             p50w = $(if ($null -ne $m.p50w -and [double]$m.sekW -ge 60) { Format-Ms ([double]$m.p50w * 3600.0 / [double]$m.sekW) } else { '' })   # v55
-            wmin = $(if ($null -ne $m.p50w -and [double]$m.sekW -ge 60) { Format-Ms ([double]$m.sekW / 60.0) } else { '' }) }   # v56: minuty walki
+            wmin = $(if ($null -ne $m.p50w -and [double]$m.sekW -ge 60) { Format-Ms ([double]$m.sekW / 60.0) } else { '' })   # v56: minuty walki
+            p50p = $(if ($null -ne $m.p50 -and $null -ne $m.p50g -and [double]$m.min -ge 5) { Format-Ms ([Math]::Max(0.0, [double]$m.p50 - [double]$m.p50g) * 60.0 / [double]$m.min) } else { '' }) }   # v58: przy mapie i menu (okna bez generatora) na godzinę meczu
     }
 }
 # v27: historia meczów z poprzednich sesji (≥20 min) – raz, gdy pliku jeszcze nie ma (najwyżej 8 sesji)
@@ -1303,14 +1307,29 @@ function Save-KartaWyniku($M, [string]$Plik, [switch]$Test) {
         return $Plik
     } catch { Log ('Karta wyniku: ' + $_.Exception.Message); return $null }
 }
+function Save-KartaSesjiGraj {   # v58: karta sesji w stylu widżetu (Statystyki v49) – do schowka i otwarta; gdy się nie uda – dawna karta z panelu (v41)
+    $p = $null
+    try { if ($script:statOk -and $script:netCsv) { $p = $script:kartaSesji; if (-not $p -or -not (Test-Path $p)) { $p = New-KartaSesji (Split-Path $script:netCsv -Leaf); $script:kartaSesji = $p } } } catch { Log ('Karta sesji: ' + $_.Exception.Message); $p = $null }
+    if (-not $p) { return (Save-KartaWyniku $script:kartaModel) }
+    $sk = $false; try { $sk = Copy-KartaDoSchowka $p } catch {}
+    Log ('Karta sesji: ' + (Split-Path $p -Leaf) + $(if ($sk) { ' – w schowku (Discord: Ctrl+V) i w folderze Obrazy\COD Godmode' } else { ' – w folderze Obrazy\COD Godmode' }))
+    try { Start-Process $p } catch {}
+    return $p
+}
 function Show-PanelKoniec($Rada, [int]$Roznice) {
     try {
         $stan = if ($Rada -and @('warn', 'crit') -contains $Rada.stan) { [string]$Rada.stan } else { 'ok' }
         $txt = switch ($stan) { 'crit' { 'Przerwy łącza' } 'warn' { 'Uwaga' } default { $(if ($wynikStartu -eq 'reczny') { 'Zakończona ręcznie' } else { 'Zakończona' }) } }
         $m = Get-PanelKoniecModel $stan $txt $Rada $Roznice 'GG · sesja zapisana w historii'
+        try {   # v58: rekordy i serie, karta cieplejsza niż zwykle – linie pod meczami
+            $dod = @()
+            if ($script:statOk -and $script:netCsv) { $script:rekordy = Get-NoweRekordy (Split-Path $script:netCsv -Leaf); if ($script:rekordy -and @($script:rekordy.lista).Count) { $dod += ('★ ' + ((@($script:rekordy.lista) | ForEach-Object { $_.Substring(0, 1).ToUpper() + $_.Substring(1) }) -join ' · ')) } }
+            if ($script:trendKarty -and $script:trendKarty.st -eq 'warn') { $dod += ('Karta cieplejsza niż zwykle: ' + $script:trendKarty.tekst) }
+            if ($dod.Count) { $m.mecze = (@(@($m.mecze) + $dod) | Where-Object { $_ }) -join "`n" }
+        } catch {}
         $script:kartaModel = $m   # v41
         $p = @(@{ t = 'Raport sesji'; styl = 'glowny'; a = { $script:otworzRaport = $true; try { [void][Win32.Fg]::AllowSetForegroundWindow([uint32]::MaxValue) } catch {} } },
-               @{ t = 'Udostępnij'; opis = 'Obrazek z wynikiem sesji – do schowka i do folderu Obrazy\COD Godmode'; a = { [void](Save-KartaWyniku $script:kartaModel) } },   # v41
+               @{ t = 'Udostępnij'; opis = 'Karta sesji (obrazek) – do schowka (Discord: Ctrl+V) i do folderu Obrazy\COD Godmode'; a = { [void](Save-KartaSesjiGraj) } },   # v41; v58: karta sesji w stylu widżetu
                @{ t = 'Dziennik sesji'; a = { try { Start-Process notepad.exe -ArgumentList ('"' + $log + '"') } catch {} } })   # v35
         Show-CodPanel -Model $m -Seconds $script:panelKoniecSek -CloseWhenGameForeground -Przyciski $p   # v34: czas z Ustawień
         return $true
@@ -1383,6 +1402,14 @@ if ($TestStatus) {
                 $script:trendPanel = @{ t = $null; tm = $null; mm = $mmT; m = 'Mecze: 4 (lekkie 2 · ciężkie 2) · najlepszy – 240 Hz 86%, 17,9 ms · najsłabszy – 240 Hz 29%, 23,1 ms' }
                 Show-CodPanel -Model (Get-PanelKoniecModel $(if (@('warn', 'crit') -contains $rd.stan) { $rd.stan } else { 'ok' }) $(if (@('warn', 'crit') -contains $rd.stan) { 'Uwaga' } else { 'Zakończona' }) $rd 0 'GG · sesja zapisana w historii') -Przyciski @(@{ t = 'Raport sesji'; styl = 'glowny'; a = {} }, @{ t = 'Udostępnij'; a = {} }, @{ t = 'Dziennik sesji'; a = {} }) -RenderTo (Join-Path $TestOut 'panel_koniec.png')
                 try { [void](Save-KartaWyniku (Get-PanelKoniecModel 'ok' 'Zakończona' $rd 0 'GG · sesja zapisana w historii') -Plik (Join-Path $TestOut 'karta_wyniku.png') -Test) } catch { $wynikTestu += ' | karta: ' + $_.Exception.Message }   # v41
+                try {   # v58: karta sesji w stylu widżetu na przykładowych danych
+                    $tk0 = (Get-Date).Date.AddHours(20)
+                    $mmK = @(@(86, 'lekki'), @(41, 'ciezki'), @(74, 'lekki'), @(29, 'ciezki'), @(91, 'lekki')) | ForEach-Object -Begin { $iK = 0 } -Process { [pscustomobject]@{ t = $tk0.AddMinutes(12 * $iK); lim = $_[0]; r = $_[1] }; $iK++ }
+                    $rkK = [pscustomobject]@{ lista = @('najwięcej czasu na 240 Hz: 91% (mecz 20:48, poprzedni rekord 90%)', 'czysta sesja: 0 przycięć w 38 min walki – 2. z rzędu'); najLim = $null; najLat = $null; seriaM = 4; seriaMMax = 6; seriaS = 2; seriaSMax = 2; czysta = $true }
+                    $dK = [pscustomobject]@{ t0 = $tk0; koniec = $tk0.AddMinutes(87).ToString('HH:mm'); min = 87; gra = 'DMZ'; plik = ''; cel = '240 Hz'; lim = 78; lat = 26.4; real = 94; pw = 0; wMin = 38; pwN = 0; gT = 85; gTMax = 87; limMoc = 10; mecze = $mmK; rekordy = $rkK; wersja = '1.29.0' }
+                    $kpT = New-KartaSesji -Wyj (Join-Path $TestOut 'karta_sesji.png') -Dane $dK
+                    $wynikTestu += ' | karta sesji: ' + $(if ($kpT -and (Test-Path $kpT)) { 'OK ' + (Get-Item $kpT).Length + ' B' } else { 'BRAK' })
+                } catch { $wynikTestu += ' | karta sesji: ' + $_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber }
                 $linKontrola = @('KONTROLA USTAWIEŃ', '69/69 ZGODNE', 'ok'); $razem = 69; $uwagi = 0; $korekty = 2
                 $linGrafika = @('PEŁNY EKRAN · FG ×2 · REFLEX', 'GOTOWE', 'ok'); $linLegion = @('LEGION TOOLKIT', 'TRYB WŁASNY · 175 W', 'ok'); $nazwa = 'TRYB WŁASNY'; $moc = '175.00'
                 $ping = 21; $linPing = @('PING STARLINK', '21 MS', 'ok'); $stanStart = 'ok'; $script:chlodzenieOn = $false
@@ -1824,6 +1851,12 @@ finally {
             $doradca = Get-Doradca -Gpu (Get-GpuSummary) -Cpu (Get-CpuSummary) -Net $net -Bench $(if (@($script:benchThisSession).Count) { $script:lastBench } else { $null }) -Roznice @($roznice).Count -Chlodzenie ([bool]$chlodzenieSesji) -Klatki (Get-KlatkiSummary) -Tlo (Get-TloTop 3 -BezSystemowych)
             Log ('Doradca: ' + $doradca.tekst)
         } catch {}
+        try {   # v58: karta na tle poprzednich sesji – temperatura i czas na limicie mocy (kurz, ciepło w pokoju)
+            if (((Get-Date) - $sessionStart).TotalMinutes -ge 20) {
+                $script:trendKarty = Get-TrendKarty (Get-GpuSummary) $(if ($script:netCsv) { Split-Path $script:netCsv -Leaf } else { '' })
+                if ($script:trendKarty) { Log ('Karta na tle ' + $script:trendKarty.n + ' poprzednich sesji: ' + $script:trendKarty.tekst + $(if ($script:trendKarty.st -eq 'warn') { ' – UWAGA: ' + $script:trendKarty.rada } else { ' – w normie' })) }
+            }
+        } catch {}
         try { $tsk = Get-TloSkoki 3; if (@($tsk).Count) { Log ('Strażnik w tle: ' + (Format-TloSkoki $tsk) + ' – ' + ((@($tsk) | ForEach-Object { $_.nazwa + ': ' + (Get-RadaPrzeszkody $_.nazwa) }) -join '; ')) } else { Log 'Strażnik w tle: bez skoków procesora i dysku w tle' } } catch {}   # v44
     }
 
@@ -1852,6 +1885,21 @@ finally {
         Hud 'ZAKOŃCZONY' 'warn' $linie 'GG  ·  SESJA ZAPISANA W DZIENNIKU' 5
     } else {
         Hud $(if ($wynikStartu -eq 'reczny') { 'ZAKOŃCZONY RĘCZNIE' } else { 'ZAKOŃCZONY' }) 'off' $linie 'GG  ·  SESJA ZAPISANA W DZIENNIKU' 5
+    }
+
+    # 7b. v58: karta sesji (PNG w stylu widżetu, Obrazy\COD Godmode) i powiadomienia: rekordy / czysta gra, karta cieplejsza niż zwykle
+    if ($script:statOk -and $sessionStart -and $script:netCsv -and $wynikStartu -ne 'usypianie' -and ((Get-Date) - $sessionStart).TotalMinutes -ge 20) {
+        try { if (-not $script:kartaSesji) { $script:kartaSesji = New-KartaSesji (Split-Path $script:netCsv -Leaf); if ($script:kartaSesji) { Log ('Karta sesji: ' + (Split-Path $script:kartaSesji -Leaf) + ' (Obrazy\COD Godmode · przy zegarze: Karta ostatniej sesji)') } } } catch { Log ('Karta sesji: ' + $_.Exception.Message) }
+        try {
+            if (-not $script:rekordy) { $script:rekordy = Get-NoweRekordy (Split-Path $script:netCsv -Leaf) }
+            $rekL = @($(if ($script:rekordy) { $script:rekordy.lista }) | Where-Object { $_ })
+            if ($rekL.Count) {
+                Log ('Rekordy: ' + ($rekL -join ' · '))
+                $rekT = $(if (@($rekL | Where-Object { $_ -match '^(najwięcej|najniższe|rekordowa)' }).Count) { 'Nowy rekord!' } else { 'Czysta gra' })
+                [void](Send-PowiadomienieGodmode $rekT ((@($rekL | ForEach-Object { $_.Substring(0, 1).ToUpper() + $_.Substring(1) }) -join ' · ') + '. Kliknij – karta sesji trafi do schowka.') 'karta' 'ok')
+            }
+        } catch {}
+        try { if ($script:trendKarty -and $script:trendKarty.st -eq 'warn') { $tkTx = [string]$script:trendKarty.tekst; $tr2 = [string]$script:trendKarty.rada; [void](Send-PowiadomienieGodmode 'Karta cieplejsza niż zwykle' ($tkTx.Substring(0, 1).ToUpper() + $tkTx.Substring(1) + '. ' + $tr2.Substring(0, 1).ToUpper() + $tr2.Substring(1) + '.') 'raport' 'warn') } } catch {}
     }
 
     # v23: po panelu końcowym tryb gry znika z zasobnika – raport, sprzątanie po awarii i pilnowanie okna Steam idą już niewidocznie w tle

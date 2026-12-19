@@ -1,9 +1,17 @@
-﻿COD Godmode v1.28.1 (17.12.2026)
+﻿COD Godmode v1.29.0 (19.12.2026)
 Game mode, overlay and performance tracker for Call of Duty (Call of Duty HQ – Modern Warfare / Warzone: Steam, Battle.net or the Xbox app / PC Game Pass)
 Author: Marcin · scripts: claude-opus-5-5 · github.com/kuchar511-commits/cod-godmode
 
 WHAT IT DOES
-• New in 1.28.1: a rebuild of 1.28.0 – the 1.28.0 installer was blocked by Microsoft Defender (false positive);
+• New in 1.29.0: a scoreboard at the top of the report (the last session against the 7 before it: stutters in combat,
+  time at 240 Hz, latency, GPU temperature) with match records and the streak without stutters in combat; records and
+  streaks also in the end panel and in a notification after the game; a session card – a PNG image in the widget's style
+  to post on Discord ("Share" in the end panel or "Last session card" in the tray menu – it goes to the clipboard, Ctrl+V);
+  the GPU against previous sessions – a warning when the temperature or the time at the power limit goes up (dust, a warm
+  room), also in the weekly summary and the weekly table; a mini chart of recent sessions in the readiness panel; the A/B
+  test of map and menu settings judges stutters at the map and menus; a hint about the new, lighter Discord (Phoenix) when
+  the old one runs.
+• Changes in 1.28.1: a rebuild of 1.28.0 – the 1.28.0 installer was blocked by Microsoft Defender (false positive);
   same content.
 • Changes in 1.28.0: the report's frame chart shows the game phases (combat in green, map and menus in yellow); stutters in
   combat of the last session in the widget, the readiness panel and the tray preview; game mode's own processes on

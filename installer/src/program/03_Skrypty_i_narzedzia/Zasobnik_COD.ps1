@@ -13,6 +13,9 @@
 #      panelu i powiadomień przez krótki zegar akcji) – mniej CPU w spoczynku; gra wykrywana z migawki systemu (Initialize-Migawka,
 #      bez otwierania procesów), Get-Process tylko gdy gra jest; tryb diagnostyczny (Save-BledyCiche co 5 min); porządek w kopiach
 #      zapasowych raz na uruchomienie (5 najnowszych wersji, starsze do archiwum ZIP); tryby testowe piszą do %TEMP%.
+# v32 (19.12.2026, 1.29.0): mini wykres ostatnich sesji w panelu gotowości (pod „ostatnio 240 Hz …”), „Karta ostatniej sesji (do
+#      schowka)” w menu i po kliknięciu w powiadomienie o rekordzie (akcja „karta”), wynik testu A/B z przycięciami przy mapie i menu,
+#      podpowiedź o nowym Discordzie (Phoenix) w gotowości – informacja, bez zmiany stanu.
 # v31 (17.12.2026, 1.28.0): przycięcia w walce ostatniej sesji – widżet (wiersz wyników „w walce x/h”, v4 / l4), panel gotowości
 #      (prawy górny róg) i podgląd po najechaniu; sygnał instalacji z wersją nowszą niż podaje GitHub – ponowne sprawdzenie po minucie
 #      (do 5 razy) zamiast powiadomienia „aktualny”.
@@ -124,7 +127,7 @@ if ($Aktualizuj) {   # v9: przycisk „Zainstaluj” w powiadomieniu (skrót) �
     $mA = $null; if ([System.Threading.Mutex]::TryOpenExisting('Local\COD_Godmode_Zasobnik', [ref]$mA)) { $mA.Dispose(); exit }   # ikona działa – ona zainstaluje; inaczej startujemy jako ikona
 }
 if ($PowKlik) {   # v23: kliknięcie w treść powiadomienia Windows (skrót .lnk) – sygnał dla działającej ikony przy zegarze; zamknięta lista akcji
-    if ($PowKlik -notmatch '^(panel|graj|ustawienia|testab|wzorzec-pytaj|aktinfo|dziennik|raport)$') { exit }
+    if ($PowKlik -notmatch '^(panel|graj|ustawienia|testab|wzorzec-pytaj|aktinfo|dziennik|raport|karta)$') { exit }   # v32: karta
     $dK = Join-Path $env:LOCALAPPDATA 'COD_Godmode'
     try { if (-not (Test-Path $dK)) { New-Item -ItemType Directory -Force -Path $dK | Out-Null }; [IO.File]::WriteAllText((Join-Path $dK 'akcja_klik.txt'), $PowKlik) } catch {}
     $mK = $null; if ([System.Threading.Mutex]::TryOpenExisting('Local\COD_Godmode_Zasobnik', [ref]$mK)) { $mK.Dispose(); exit }   # inaczej startujemy jako ikona i wykonamy akcję
@@ -247,7 +250,9 @@ $skryptTla = {
     } catch {}
     try { $wt = Get-WersjeTeraz $(if ($w.kps) { $w.kps.sterownik } else { $null }); $w.gra = $(if ($wt.gra) { $wt.gra.w } else { $null }); $w.windows = $(if ($wt.windows) { $wt.windows.w } else { $null }) } catch {}
     try {
-        $h = @(Read-HistoriaSesji | Where-Object { $_.fps_limit_proc -and (ConvertTo-Liczba $_.minuty) -ge 10 }) | Select-Object -Last 1
+        $hWsz = @(Read-HistoriaSesji | Where-Object { $_.fps_limit_proc -and (ConvertTo-Liczba $_.minuty) -ge 10 }); $h = $hWsz | Select-Object -Last 1
+        $w.sesje = @($hWsz | Select-Object -Last 8 | ForEach-Object { $wM2 = ConvertTo-Liczba $_.walka_min; $wP2 = ConvertTo-Liczba $_.przyc50_walka; $dt = [string]$_.data
+            @{ d = $(if ($dt.Length -ge 10) { $dt.Substring(8, 2) + '.' + $dt.Substring(5, 2) } else { $dt }); lim = (ConvertTo-Liczba $_.fps_limit_proc); pw = $(if ($null -ne $wP2 -and $wM2 -ge 5) { [Math]::Round($wP2 * 60.0 / $wM2, 1) } else { $null }) } })   # v32: mini wykres w panelu gotowości
         if ($h) { $w.ostatnia = @{ data = [string]$h.data; start = [string]$h.start; lim = (ConvertTo-Liczba $h.fps_limit_proc); lat = (ConvertTo-Liczba $h.opozn_sr); min = (ConvertTo-Liczba $h.minuty); real = (ConvertTo-Liczba $h.fps_prawdz)
                                    pw = $(try { $wM = ConvertTo-Liczba $h.walka_min; $wP = ConvertTo-Liczba $h.przyc50_walka; if ($null -ne $wP -and $wM -ge 5) { [Math]::Round($wP * 60.0 / $wM, 1) } else { $null } } catch { $null }) } }   # v19: real – widżet; v31: pw – przycięcia w walce na godz.
     } catch {}
@@ -524,6 +529,7 @@ Add-Pozycja 'Test A/B ustawień…' 'testab'   # v18
 if (Get-RainmeterExe) { Add-Pozycja 'Widżet na pulpit (Rainmeter)' 'widzet' }   # v19
 [void]$menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
 Add-Pozycja 'Raport sesji' 'raport'
+Add-Pozycja 'Karta ostatniej sesji (do schowka)' 'karta'   # v32: obrazek PNG – Discord: Ctrl+V
 Add-Pozycja 'Dziennik trybu gry' 'dziennik'
 Add-Pozycja 'Ustawienia…' 'ustawienia'
 Add-Pozycja 'Sprawdź aktualizacje' 'aktualizacje'; $script:miAkt = $menu.Items[$menu.Items.Count - 1]   # v9: po wykryciu nowej wersji – „Zainstaluj …”
@@ -795,7 +801,7 @@ function Get-AktOpisKrotki([int]$Max = 180) {   # pierwsze punkty z opisu wydani
 }
 $script:klikLnk = @{}
 function Get-KlikSkrot([string]$A) {   # v23: kliknięcie w treść powiadomienia → skrót .lnk otwierany przez Windows (PowerShell 5.1 nie odbiera zdarzeń WinRT)
-    if ($A -notmatch '^(panel|graj|ustawienia|testab|wzorzec-pytaj|aktinfo|dziennik|raport)$') { return $null }
+    if ($A -notmatch '^(panel|graj|ustawienia|testab|wzorzec-pytaj|aktinfo|dziennik|raport|karta)$') { return $null }   # v32: karta
     if ($script:klikLnk[$A]) { return $script:klikLnk[$A] }
     try {
         $dir = Join-Path $godmodeLocal 'akcje'; if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
@@ -812,7 +818,7 @@ function Receive-AkcjaKlik {   # v23: sygnał z kliknięcia w powiadomienie (Zas
     $p = Join-Path $godmodeLocal 'akcja_klik.txt'
     if (-not (Test-Path $p)) { return }
     $a = ''; try { $a = ([IO.File]::ReadAllText($p)).Trim() } catch {}; try { Remove-Item $p -Force } catch {}
-    if ($a -match '^(panel|graj|ustawienia|testab|wzorzec-pytaj|aktinfo|dziennik|raport)$') { LogZ ('Powiadomienie: kliknięcie → ' + $a); Set-Akcja $a }
+    if ($a -match '^(panel|graj|ustawienia|testab|wzorzec-pytaj|aktinfo|dziennik|raport|karta)$') { LogZ ('Powiadomienie: kliknięcie → ' + $a); Set-Akcja $a }   # v32: karta
 }
 function Set-AktSkrot {   # skrót dla przycisku „Zainstaluj” w powiadomieniu (Windows otwiera go sam, także gdy ten program nie czeka)
     try {
@@ -1029,6 +1035,7 @@ function Get-PanelGotowoscModel {
         $m.prawo1 = 'ostatnio ' + (Get-EtykietaCelu) + ' ' + $(if ($null -ne $g.ostatnia.lim) { "$([int]$g.ostatnia.lim)%" } else { '—' })
         $m.prawo2 = $(if ($null -ne $g.ostatnia.lat) { 'opóźn. ' + (Format-Ms $g.ostatnia.lat) + ' ms · ' } else { '' }) + $(if ($null -ne $g.ostatnia.pw) { 'w walce ' + (Format-Ms $g.ostatnia.pw) + '/h · ' } else { '' }) + $(if ($d) { $d.ToString($(if ($null -ne $g.ostatnia.pw) { 'dd.MM' } else { 'dd.MM HH:mm' })) } else { '' })   # v31: w walce (data bez godziny – mieści się w panelu)
     }
+    if (@($g.sesje).Count -ge 2) { $m.sesjeWykres = @($g.sesje) }   # v32: mini wykres ostatnich sesji pod „ostatnio …”
     $m.uwagi = @(Get-UwagiZNaprawa)   # v6: uwagi z przyciskiem naprawy (zamiast listy tekstu)
     if ($script:statOk) { try { $tt = Get-TestAB; if ($tt) { $ww = Get-WynikTestuAB $tt; $m.uwagi += @{ t = 'Test A/B: ' + $tt.nazwa + ' – ' + $(if (-not $tt.zastosowano) { 'czeka na Graj' } elseif ($ww -and $ww.gotowy) { 'wynik gotowy' } else { "$(if ($ww) { $ww.nB } else { 0 })/$($script:testAbMecze) meczów" }); st = 'info'; b = 'Szczegóły'; a = { Set-Akcja 'testab'; try { [void](Close-CodPanel) } catch {}; 'Otwieram' } } } } catch {} }   # v18
     $k = $g.kps; $kon = $g.kontrola; $k6 = @()
@@ -1092,6 +1099,7 @@ function Get-UwagiZNaprawa {
         $n = Get-NaprawaUwagi $u; if ($n) { $r.b = $n.b; $r.a = $n.a; $r.opis = $n.opis }
         $w += $r
     }
+    if ($script:got -and $script:got.kps) { foreach ($x in @($script:got.kps.info)) { if ([string]$x -like 'Discord w starej wersji*') { $w += @{ t = [string]$x; st = 'info' } } } }   # v32: informacja – bez zmiany stanu gotowości
     $kon = if ($script:got) { $script:got.kontrola } else { $null }
     if ($kon -and -not $kon.brakWzorca -and @($kon.roznice).Count -and -not $script:graDziala) {   # ustawienia gry różne od wzorca – Graj i tak poprawi
         $nr = @($kon.roznice).Count
@@ -1193,6 +1201,7 @@ function Get-TekstWynikuAB($W) {
     if ($null -ne $W.limA -and $null -ne $W.limB) { $cz += 'na limicie ' + [int][Math]::Round($W.limA) + '% → ' + [int][Math]::Round($W.limB) + '%' }
     if ($W.PSObject.Properties['p50wA'] -and $null -ne $W.p50wA -and $null -ne $W.p50wB) { $cz += 'przycięcia w walce ' + (Format-Ms $W.p50wA) + ' → ' + (Format-Ms $W.p50wB) + ' na godz.' }   # v30
     elseif ($W.PSObject.Properties['p50hA'] -and $null -ne $W.p50hA -and $null -ne $W.p50hB) { $cz += 'przycięcia w meczach ' + (Format-Ms $W.p50hA) + ' → ' + (Format-Ms $W.p50hB) + ' na godz.' }   # v29
+    if ($W.PSObject.Properties['p50pA'] -and $null -ne $W.p50pA -and $null -ne $W.p50pB) { $cz += 'przy mapie i menu ' + (Format-Ms $W.p50pA) + ' → ' + (Format-Ms $W.p50pB) + ' na godz.' }   # v32
     return ($cz -join ' · ')
 }
 function Get-PanelTestABModel {
@@ -2451,12 +2460,21 @@ function Get-PodgladZasobnika {
     $sek += @{ n = 'System'; w = $w }
     return @{ tytul = 'COD Godmode'; stan = $st; stanTekst = $stT; sekcje = $sek; stopka = 'Klik: gotowość do gry · prawy przycisk: menu' }
 }
+function Open-KartaSesji {   # v32: karta ostatniej sesji (PNG w stylu widżetu, Statystyki v49) – do schowka (Discord: Ctrl+V) i otwarta
+    if (-not $script:statOk -or $script:sesja) { return }
+    $p = $null; try { $p = New-KartaSesji } catch { LogZ ('Karta sesji: ' + $_.Exception.Message) }
+    if (-not $p) { Show-Balon 'Karta sesji' 'Brak zapisanej sesji (co najmniej 5 minut gry).' 'info'; return }
+    $sk = $false; try { $sk = Copy-KartaDoSchowka $p } catch {}
+    LogZ ('Karta sesji: ' + (Split-Path $p -Leaf) + $(if ($sk) { ' – w schowku (Discord: Ctrl+V)' } else { '' }))
+    try { [void][ZasobnikNat]::AllowSetForegroundWindow(-1) } catch {}; try { Start-Process $p } catch {}
+}
 function Invoke-Akcja([string]$A) {
     switch ($A) {
         'panel' { Show-Gotowosc }
         'graj' { Start-Graj }
         'raport' { try { [void][ZasobnikNat]::AllowSetForegroundWindow(-1) } catch {}; try { if ((Test-Path $raportPath) -and -not $script:sesja) { Start-Process $raportPath } else { Start-Raport -Otworz } } catch {} }
         'dziennik' { try { Start-Process notepad.exe -ArgumentList ('"' + (Join-Path $PSScriptRoot 'Graj_COD.log') + '"') } catch {} }
+        'karta' { Open-KartaSesji }   # v32
         'ustawienia' { Show-Ustawienia }
         'testab' { Show-TestAB }   # v18
         'wzorzec-pytaj' { Show-ZmianyUstawien }   # v21

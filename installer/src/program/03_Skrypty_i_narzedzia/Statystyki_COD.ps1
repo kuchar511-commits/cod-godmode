@@ -15,6 +15,10 @@
 # v25 (29.11.2026, 1.10.0): Get-RaportSkok – raport otwarty od razu na meczu / sekcji (plik przejściowy z przekierowaniem,
 #      bo Windows gubi #kotwicę przy otwieraniu pliku); Start-Raport -Kotwica. 1.10.1: VRAM w statystykach GPU (vMax, vTot, v95Pct),
 #      „brak zdarzeń w dzienniku” jako szum diagnostyki.
+# v49 (19.12.2026, 1.29.0): trend karty (Get-TrendKarty – temperatura i czas na limicie mocy na tle 10 poprzednich sesji; podsumowanie
+#      tygodnia: karta °C i limit mocy, ostrzeżenie względem najlepszego z 4 poprzednich tygodni), rekordy i serie (Get-NoweRekordy),
+#      karta sesji PNG w stylu widżetu (New-KartaSesji, Copy-KartaDoSchowka – Obrazy\COD Godmode, 30 ostatnich), test A/B: przycięcia przy
+#      mapie i menu (historia_meczow.csv: p50p – decydują w testach mapy i menu), podpowiedź o nowym Discordzie (Phoenix) przy starym kliencie.
 # v48 (17.12.2026, 1.28.0): własne procesy trybu gry na rdzeniach oszczędnych (Start-/Stop-WlasneOszczedne – CPU sets, bez zmiany
 #      priorytetu); wzorzec: Limit klatek w menu (MaxFpsInMenu@0) i V-Sync w menu (VSyncInMenu@0).
 # v47 (16.12.2026, 1.27.5): liczą się tylko przycięcia w walce – linia klatek w panelu „PRZYC. W WALCE x/H”, podsumowanie tygodnia
@@ -1341,7 +1345,7 @@ function Get-PodsumowanieTygodnia([datetime]$Pon) {
     $ses = @(Read-HistoriaSesji | ForEach-Object {
         $t = $null; try { $t = [datetime]::ParseExact("$($_.data) $($_.start)", 'yyyy-MM-dd HH:mm', $statIc) } catch {}
         if ($t) { [pscustomobject]@{ t = $t; min = (ConvertTo-Liczba $_.minuty); lat = (ConvertTo-Liczba $_.opozn_sr); ping = (ConvertTo-Liczba $_.ping_sr)
-                                     pm = (ConvertTo-Liczba $_.przyc50_mecze); mm = (ConvertTo-Liczba $_.mecze_min); pg = (ConvertTo-Liczba $_.przyc50_gra); gm = (ConvertTo-Liczba $_.gra_min) } } })
+                                     pm = (ConvertTo-Liczba $_.przyc50_mecze); mm = (ConvertTo-Liczba $_.mecze_min); pg = (ConvertTo-Liczba $_.przyc50_gra); gm = (ConvertTo-Liczba $_.gra_min); gC = (ConvertTo-Liczba $_.gpu_sr_c); lM = (ConvertTo-Liczba $_.limit_mocy_proc) } } })   # v49: karta
     $mec = @(); $mp = Join-Path $PSScriptRoot 'historia_meczow.csv'
     if (Test-Path $mp) { $mec = @(Import-Csv $mp -Delimiter ';' -Encoding UTF8 | ForEach-Object { $t = $null; try { $t = [datetime]::ParseExact("$($_.data) $($_.od)", 'yyyy-MM-dd HH:mm', $statIc) } catch {}; if ($t) { [pscustomobject]@{ t = $t; r = [string]$_.rodzaj; min = (ConvertTo-Liczba $_.min); lim = (ConvertTo-Liczba $_.lim); pw = (ConvertTo-Liczba $_.p50w); wm = (ConvertTo-Liczba $_.wmin) } } }) }   # v47: przycięcia w walce
     $sr = { param($l, $p, $wg) $a = 0.0; $b = 0.0; foreach ($x in @($l)) { if ($null -ne $x.$p) { $q = $(if ($wg -and $x.$wg) { [double]$x.$wg } else { 1.0 }); $a += [double]$x.$p * $q; $b += $q } }; if ($b -gt 0) { $a / $b } else { $null } }
@@ -1355,9 +1359,12 @@ function Get-PodsumowanieTygodnia([datetime]$Pon) {
         $wP = 0.0; $wM = 0.0; foreach ($x in $m) { if ($null -ne $x.pw -and $x.wm -gt 0) { $wP += [double]$x.pw * [double]$x.wm / 60.0; $wM += [double]$x.wm } }   # v47: przycięcia w walce – ważone minutami walki
         [pscustomobject]@{ n = $s.Count; h = $(if ($s.Count) { (@($s | ForEach-Object { [double]$_.min }) | Measure-Object -Sum).Sum / 60.0 } else { 0.0 })
             lat = (& $sr $s 'lat' 'min'); ping = (& $sr $s 'ping' 'min'); prz = $(if ($mS -ge 10) { $pS * 60.0 / $mS } else { $null }); przW = $(if ($wM -ge 10) { $wP * 60.0 / $wM } else { $null })
-            lekkie = (& $sr $mL 'lim' 'min'); ciezkie = (& $sr $mC 'lim' 'min'); nL = $mL.Count; nC = $mC.Count }
+            lekkie = (& $sr $mL 'lim' 'min'); ciezkie = (& $sr $mC 'lim' 'min'); nL = $mL.Count; nC = $mC.Count
+            gC = (& $sr @($s | Where-Object { $_.min -ge 20 }) 'gC' 'min'); lM = (& $sr @($s | Where-Object { $_.min -ge 20 }) 'lM' 'min') }   # v49: karta (sesje ≥20 min)
     }
-    [pscustomobject]@{ od = $pon; do = $nast.AddDays(-1); a = (& $licz $pon $nast); b = (& $licz $pop $pon) }
+    $wcz = @(1..4 | ForEach-Object { & $licz $pon.AddDays(-7 * $_) $pon.AddDays(-7 * ($_ - 1)) } | Where-Object { $null -ne $_.gC })   # v49: najlepszy z 4 poprzednich tygodni
+    $najC = $(if ($wcz.Count) { @($wcz | Sort-Object gC)[0] } else { $null })
+    [pscustomobject]@{ od = $pon; do = $nast.AddDays(-1); a = (& $licz $pon $nast); b = (& $licz $pop $pon); najC = $(if ($najC) { $najC.gC } else { $null }); najL = $(if ($najC) { $najC.lM } else { $null }) }
 }
 function Format-PodsumowanieTygodnia($P) {
     if (-not $P -or -not $P.a.n) { return $null }
@@ -1370,9 +1377,11 @@ function Format-PodsumowanieTygodnia($P) {
     if ($null -ne $a.lat) { $cz += 'opóźnienie ' + (& $f1 $a.lat) + ' ms' + (& $roz $a.lat $b.lat 0.3) }
     if ($null -ne $a.przW) { $cz += 'przycięcia w walce ' + (& $f1 $a.przW) + '/h' + (& $roz $a.przW $b.przW 0.9) }   # v47: bez mapy, menu i ładowania
     elseif ($null -ne $a.prz) { $cz += 'przycięcia w meczach ' + [int][Math]::Round($a.prz) + '/h' + (& $roz $a.prz $b.prz 2) }
+    if ($null -ne $a.gC) { $cz += 'karta ' + [int][Math]::Round($a.gC) + ' °C' + (& $roz $a.gC $b.gC 1) + $(if ($null -ne $a.lM) { ', limit mocy ' + [int][Math]::Round($a.lM) + '% czasu' } else { '' }) }   # v49
+    $ostK = ''; if ($null -ne $a.gC -and $null -ne $P.najC -and $a.gC - $P.najC -ge 3) { $ostK = ' Karta cieplejsza o ' + [int][Math]::Round($a.gC - $P.najC) + ' °C niż w najlepszym z 4 poprzednich tygodni – sprawdź kurz w wylotach i radiatorze, wolne wloty pod laptopem i temperaturę w pokoju.' }
     $cz += "$($a.n) " + (Get-Odmiana ([int]$a.n) 'sesja' 'sesje' 'sesji') + $(if ($a.nL + $a.nC) { ', ' + ($a.nL + $a.nC) + ' ' + (Get-Odmiana ([int]($a.nL + $a.nC)) 'mecz' 'mecze' 'meczów') } else { '' })
     [pscustomobject]@{ tytul = ('Tydzień {0:dd.MM}–{1:dd.MM}: {2} h gry' -f $P.od, $P.do, (& $f1 $a.h)) + $(if ($b.n) { ' (' + $(if ($a.h -ge $b.h) { '+' } else { '−' }) + (& $f1 ([Math]::Abs($a.h - $b.h))) + ' h)' } else { '' })
-                       tekst = ($cz -join ' · ') + $(if ($b.n) { '. W nawiasach: zmiana względem poprzedniego tygodnia.' } else { '' }) }
+                       tekst = ($cz -join ' · ') + $(if ($b.n) { '. W nawiasach: zmiana względem poprzedniego tygodnia.' } else { '' }) + $ostK; karta = $(if ($ostK) { 'warn' } else { 'ok' }) }
 }
 
 # Pierwsze wypełnienie: sterowniki z dziennika trybu gry („Przed startem: sterownik NVIDIA …”), buildy gry z logu Steam, reszta – stan obecny
@@ -1501,6 +1510,7 @@ function Invoke-KontrolaPrzedStartem([switch]$TylkoOdczyt, $SeriaPingow) {   # v
     $ov = [string](Get-RejWartosc 'HKLM:\SYSTEM\CurrentControlSet\Control\Power\User\PowerSchemes' 'ActiveOverlayAcPowerScheme')
     $optZas = $true; try { $optZas = [bool](Get-UstawieniaTrybu).optZasilanie } catch {}   # v36: tryb gry sam przełącza zasilanie na czas gry
     if ($ov -and $ov -ne 'ded574b5-45a0-4f42-8737-46345c09c238' -and -not $optZas) { $inf.Add('tryb zasilania Windows (na zasilaczu) inny niż „Najlepsza wydajność”: Ustawienia → System → Zasilanie') }
+    try { $dsc = Get-DiscordStary; if ($dsc) { $inf.Add($dsc.tekst) } } catch {}   # v49: stary Discord (Electron) – podpowiedź o nowej wersji Phoenix
     # v8.2: monitor na maksymalnym odświeżaniu (po aktualizacji sterownika lub ponownym podłączeniu HDMI Windows potrafi zejść na 60–144 Hz)
     try {
         $vcs = @(Get-CimInstance Win32_VideoController -ErrorAction Stop | Where-Object { $_.CurrentRefreshRate -gt 0 })
@@ -2970,7 +2980,7 @@ function Start-Raport([switch]$Otworz, [string]$Kotwica) {
 # =====================================================================================================
 $testAbPath   = Join-Path $PSScriptRoot 'test_ab.json'
 $histTestPath = Join-Path $PSScriptRoot 'historia_testow.csv'
-$testCols     = @('start', 'koniec', 'nazwa', 'zmiany', 'decyzja', 'wynik', 'mecze_a', 'mecze_b', 'lim_a', 'lim_b', 'lat_a', 'lat_b', 'real_a', 'real_b', 'gu95_a', 'gu95_b', 'p50h_a', 'p50h_b', 'p50w_a', 'p50w_b')   # v45: p50h; v46: p50w
+$testCols     = @('start', 'koniec', 'nazwa', 'zmiany', 'decyzja', 'wynik', 'mecze_a', 'mecze_b', 'lim_a', 'lim_b', 'lat_a', 'lat_b', 'real_a', 'real_b', 'gu95_a', 'gu95_b', 'p50h_a', 'p50h_b', 'p50w_a', 'p50w_b', 'p50p_a', 'p50p_b')   # v45: p50h; v46: p50w; v49: p50p
 $script:testAbMecze = 5; $script:testAbMinuty = 60
 function Get-TestAB { if (-not (Test-Path $testAbPath)) { return $null }; try { return ([IO.File]::ReadAllText($testAbPath) | ConvertFrom-Json) } catch { return $null } }
 function Save-TestAB($T) { [IO.File]::WriteAllText($testAbPath, ($T | ConvertTo-Json -Depth 5), $statUtf8) }
@@ -2989,7 +2999,7 @@ function Read-MeczeHistoria {   # mecze: t, min, r (lekki / ciezki), lim (% czas
     $mp = Join-Path $PSScriptRoot 'historia_meczow.csv'; if (-not (Test-Path $mp)) { return @() }
     return @(Import-Csv $mp -Delimiter ';' -Encoding UTF8 | ForEach-Object {
         $t = $null; try { $t = [datetime]::ParseExact("$($_.data) $($_.od)", 'yyyy-MM-dd HH:mm', $statIc) } catch {}
-        if ($t) { [pscustomobject]@{ t = $t; min = (ConvertTo-Liczba $_.min); r = [string]$_.rodzaj; lim = (ConvertTo-Liczba $_.lim); lat = (ConvertTo-Liczba $_.lat); real = (ConvertTo-Liczba $_.real); gu95 = (ConvertTo-Liczba $_.gu95); p50h = (ConvertTo-Liczba $_.p50h); p50w = (ConvertTo-Liczba $_.p50w); wmin = (ConvertTo-Liczba $_.wmin) } } } | Sort-Object t)   # v47: wmin   # v46: p50w   # v45: p50h – przycięcia ≥50 ms w meczu na godzinę
+        if ($t) { [pscustomobject]@{ t = $t; min = (ConvertTo-Liczba $_.min); r = [string]$_.rodzaj; lim = (ConvertTo-Liczba $_.lim); lat = (ConvertTo-Liczba $_.lat); real = (ConvertTo-Liczba $_.real); gu95 = (ConvertTo-Liczba $_.gu95); p50h = (ConvertTo-Liczba $_.p50h); p50w = (ConvertTo-Liczba $_.p50w); wmin = (ConvertTo-Liczba $_.wmin); p50p = $(if ($_.PSObject.Properties['p50p']) { ConvertTo-Liczba $_.p50p } else { $null }); plik = [string]$_.plik_lacza } } } | Sort-Object t)   # v49: p50p (mapa i menu), plik   # v47: wmin   # v46: p50w   # v45: p50h – przycięcia ≥50 ms w meczu na godzinę
 }
 function Get-PropozycjeTestuAB {   # maks. 3 propozycje: @{ id; nazwa; kierunek = szybciej | ladniej; zmiany = @(@{ k; a; b }); opis }
     $wyn = New-Object System.Collections.Generic.List[object]
@@ -3068,7 +3078,7 @@ function Get-WynikTestuAB($T) {
     $minB = 0.0; $minBL = 0.0; foreach ($x in $B) { if ($x.min) { $minB += [double]$x.min; if ($x.r -eq 'lekki') { $minBL += [double]$x.min } } }
     $w = [ordered]@{ nA = $A.Count; nB = $B.Count; minB = [Math]::Round($minB); gotowy = ($B.Count -ge $script:testAbMecze -and $minB -ge $script:testAbMinuty); decyzja = ''; powod = '' }
     $srW = { param($l, $p) $a = 0.0; $w = 0.0; foreach ($x in @($l)) { $q = $(if ($x.wmin) { [double]$x.wmin } else { [double]$x.min }); if ($null -ne $x.$p -and $q) { $a += [double]$x.$p * $q; $w += $q } }; if ($w -gt 0) { $a / $w } else { $null } }   # v47: przycięcia w walce ważone minutami walki
-    foreach ($p in 'lim', 'lat', 'real', 'gu95', 'p50h', 'p50w') {   # v45: p50h; v46: p50w (przycięcia w walce) – przycięcia w meczach na godzinę (mecze bez tej kolumny pomijane)
+    foreach ($p in 'lim', 'lat', 'real', 'gu95', 'p50h', 'p50w', 'p50p') {   # v45: p50h; v46: p50w (przycięcia w walce) – przycięcia w meczach na godzinę (mecze bez tej kolumny pomijane); v49: p50p – przy mapie i menu
         $srP = $(if ($p -eq 'p50w') { $srW } else { $sr })   # v47
         $srA = & $srP $A $p; $srB = & $srP $B $p   # uwaga: $a / $A to w PowerShellu ta sama zmienna – osobne nazwy
         $aL = & $srP @($A | Where-Object { $_.r -eq 'lekki' }) $p; $aC = & $srP @($A | Where-Object { $_.r -eq 'ciezki' }) $p
@@ -3079,8 +3089,12 @@ function Get-WynikTestuAB($T) {
         $dLat = $w.latB - $w.latA; $dLim = $(if ($null -ne $w.limA -and $null -ne $w.limB) { $w.limB - $w.limA } else { 0 }); $dReal = $(if ($null -ne $w.realA -and $null -ne $w.realB) { $w.realB - $w.realA } else { 0 })
         $pA = $w.p50hA; $pB = $w.p50hB; $okP = ($null -ne $pA -and $null -ne $pB)   # v45: przycięcia w meczach (na godzinę)
         $gdzieP = 'w meczach'; if ($null -ne $w.p50wA -and $null -ne $w.p50wB) { $pA = $w.p50wA; $pB = $w.p50wB; $okP = $true; $gdzieP = 'w walce' }   # v46: najpierw przycięcia w walce
+        $menuT = (@($T.zmiany | Where-Object { [string]$_.k -match '^(MaxFpsInMenu|VSyncInMenu)@' }).Count -gt 0)   # v49: test mapy i menu – decydują przycięcia przy mapie i menu
+        $qA = $w.p50pA; $qB = $w.p50pB; $okQ = ($menuT -and $null -ne $qA -and $null -ne $qB)
         if ($dLat -gt 0.5) { $w.decyzja = 'cofnij'; $w.powod = 'opóźnienie wzrosło' }
+        elseif ($okQ -and $qB - $qA -ge 20 -and $qB -ge 1.5 * $qA) { $w.decyzja = 'cofnij'; $w.powod = 'więcej przycięć przy mapie i menu' }
         elseif ($okP -and $pB - $pA -ge 3 -and $pB -ge 1.5 * $pA) { $w.decyzja = 'cofnij'; $w.powod = 'więcej przycięć ' + $gdzieP }
+        elseif ($okQ -and $qA - $qB -ge 20 -and $qB -le 0.67 * $qA) { $w.decyzja = 'zostaw'; $w.powod = 'mniej przycięć przy mapie i menu' }
         elseif ($okP -and $pA - $pB -ge 2 -and $pB -le 0.75 * $pA) { $w.decyzja = 'zostaw'; $w.powod = 'mniej przycięć ' + $gdzieP }
         elseif ($dLat -le -0.5 -or $dLim -ge 5 -or ($T.id -ne 'limit' -and $dReal -ge 2)) { $w.decyzja = 'zostaw'; $w.powod = $(if ($dLat -le -0.5) { 'niższe opóźnienie' } elseif ($dLim -ge 5) { 'więcej czasu na limicie' } else { 'więcej prawdziwych klatek' }) }
         elseif ($T.kierunek -eq 'ladniej') { $w.decyzja = 'zostaw'; $w.powod = 'ładniejszy obraz bez straty' }
@@ -3099,9 +3113,205 @@ function Stop-TestAB([switch]$Cofnij) {   # zostaw (wzorzec zostaje z B) albo co
     $f = { param($v) if ($null -eq $v) { '' } else { ([string][Math]::Round([double]$v, 1)).Replace('.', ',') } }
     $r = @{ start = (([string]$t.start).Replace('T', ' ') -replace ':\d\d$', ''); koniec = (Get-Date).ToString('yyyy-MM-dd HH:mm'); nazwa = [string]$t.nazwa
             zmiany = ((@($t.zmiany) | ForEach-Object { "$($_.k)=$($_.a)→$($_.b)" }) -join ', '); decyzja = $(if ($Cofnij) { 'cofnięty' } else { 'zostawiony' }); wynik = $(if ($w) { [string]$w.decyzja } else { '' }) }
-    if ($w) { $r.mecze_a = $w.nA; $r.mecze_b = $w.nB; foreach ($p in 'lim', 'lat', 'real', 'gu95', 'p50h', 'p50w') { $r[$p + '_a'] = & $f $w.($p + 'A'); $r[$p + '_b'] = & $f $w.($p + 'B') } }   # v45: p50h; v46: p50w
+    if ($w) { $r.mecze_a = $w.nA; $r.mecze_b = $w.nB; foreach ($p in 'lim', 'lat', 'real', 'gu95', 'p50h', 'p50w', 'p50p') { $r[$p + '_a'] = & $f $w.($p + 'A'); $r[$p + '_b'] = & $f $w.($p + 'B') } }   # v45: p50h; v46: p50w
     try { Write-CsvRow $histTestPath $testCols $r } catch {}
     Remove-Item $testAbPath -Force -ErrorAction SilentlyContinue
     Stat-Log ('Test A/B: ' + $(if ($Cofnij) { 'cofnięty' } else { 'zostawiony' }) + ' – ' + $t.nazwa + $(if ($w -and $w.nB) { " ($($w.nB) meczów B)" } else { '' }))
     return $(if ($Cofnij) { 'Cofnięte' } else { 'Zostawione' })
+}
+
+# =====================================================================================================
+# v49 (1.29.0): trend karty, rekordy i serie, karta sesji PNG, stary Discord
+# =====================================================================================================
+# Karta na tle poprzednich sesji (≥20 min, ostatnie 10): temperatura i czas na limicie mocy rosną z sesji na sesję – kurz, ciepło w pokoju
+function Get-TrendKarty($Gpu, [string]$PominPlik = '') {
+    if (-not $Gpu -or $null -eq $Gpu.avgT) { return $null }
+    $hs = @(Read-HistoriaSesji | Where-Object { [string]$_.plik_lacza -ne $PominPlik -and (ConvertTo-Liczba $_.minuty) -ge 20 -and $null -ne (ConvertTo-Liczba $_.gpu_sr_c) } | Select-Object -Last 10)
+    if ($hs.Count -lt 5) { return $null }
+    $tZw = Get-Mediana @($hs | ForEach-Object { ConvertTo-Liczba $_.gpu_sr_c })
+    $tNaj = @($hs | ForEach-Object { [double](ConvertTo-Liczba $_.gpu_sr_c) } | Sort-Object)[0]
+    $lZw = Get-Mediana @($hs | ForEach-Object { ConvertTo-Liczba $_.limit_mocy_proc })
+    $tt = [double]$Gpu.avgT; $ll = $(if ($null -ne $Gpu.pwrPct) { [double]$Gpu.pwrPct } else { $null })
+    $cieplej = ($tt - $tZw -ge 3); $limWiecej = ($null -ne $ll -and $null -ne $lZw -and $ll - $lZw -ge 5 -and $ll -ge 8)
+    $tx = 'karta ' + [int][Math]::Round($tt) + ' °C (zwykle ' + [int][Math]::Round($tZw) + ', najlepiej ' + [int][Math]::Round($tNaj) + ')' + $(if ($null -ne $ll -and $null -ne $lZw) { ' · limit mocy ' + [int][Math]::Round($ll) + '% czasu (zwykle ' + [int][Math]::Round($lZw) + '%)' } else { '' })
+    [pscustomobject]@{ st = $(if ($cieplej -or $limWiecej) { 'warn' } else { 'ok' }); tekst = $tx; n = $hs.Count; t = $tt; tZw = $tZw; tNaj = $tNaj; l = $ll; lZw = $lZw
+        rada = $(if ($cieplej -or $limWiecej) { 'sprawdź chłodzenie: kurz w wylotach i radiatorze, wolne wloty pod laptopem, podstawka, temperatura w pokoju' } else { '' }) }
+}
+# Rekordy meczów (≥10 min): najwięcej czasu na limicie klatek, najniższe opóźnienie; serie bez przycięć w walce – mecze (≥5 min walki) i sesje
+function Get-NoweRekordy([string]$Plik) {
+    $wyn = [ordered]@{ lista = @(); najLim = $null; najLat = $null; seriaM = 0; seriaMMax = 0; seriaS = 0; seriaSMax = 0; czysta = $false }
+    $lst = New-Object System.Collections.Generic.List[string]
+    $mec = @(Read-MeczeHistoria | Where-Object { $_.min -ge 10 })
+    $nowe = @($mec | Where-Object { $_.plik -and $_.plik -eq $Plik })
+    $t1 = $(if ($nowe.Count) { @($nowe | Sort-Object t)[0].t } else { $null })
+    $stare = @($(if ($t1) { $mec | Where-Object { $_.t -lt $t1 } } else { $mec }))
+    $vLim = @($mec | Where-Object { $null -ne $_.lim } | Sort-Object lim -Descending); if ($vLim.Count) { $wyn.najLim = $vLim[0] }
+    $vLat = @($mec | Where-Object { $null -ne $_.lat -and $_.lat -gt 0 } | Sort-Object lat); if ($vLat.Count) { $wyn.najLat = $vLat[0] }
+    if ($nowe.Count -and $stare.Count -ge 5) {
+        $sLim = @($stare | Where-Object { $null -ne $_.lim } | Sort-Object lim -Descending); $nLim = @($nowe | Where-Object { $null -ne $_.lim } | Sort-Object lim -Descending)
+        if ($sLim.Count -and $nLim.Count -and [double]$nLim[0].lim -gt [double]$sLim[0].lim) { $lst.Add(('najwięcej czasu na {0}: {1}% (mecz {2:HH:mm}, poprzedni rekord {3}%)' -f (Get-EtykietaCelu), [int][Math]::Round([double]$nLim[0].lim), $nLim[0].t, [int][Math]::Round([double]$sLim[0].lim))) }
+        $sLat = @($stare | Where-Object { $null -ne $_.lat -and $_.lat -gt 0 } | Sort-Object lat); $nLat = @($nowe | Where-Object { $null -ne $_.lat -and $_.lat -gt 0 } | Sort-Object lat)
+        if ($sLat.Count -and $nLat.Count -and [double]$nLat[0].lat -lt [double]$sLat[0].lat - 0.05) { $lst.Add(('najniższe opóźnienie: {0} ms (mecz {1:HH:mm}, poprzedni rekord {2} ms)' -f (Format-Ms $nLat[0].lat), $nLat[0].t, (Format-Ms $sLat[0].lat))) }
+    }
+    $w5 = @($mec | Where-Object { $null -ne $_.p50w -and $_.wmin -ge 5 } | Sort-Object t)
+    $bieg = 0; $maxPrz = 0; foreach ($x in $w5) { if ([double]$x.p50w -eq 0) { $bieg++ } else { if ($bieg -gt $maxPrz) { $maxPrz = $bieg }; $bieg = 0 } }
+    $wyn.seriaM = $bieg; $wyn.seriaMMax = [Math]::Max($bieg, $maxPrz)
+    if ($w5.Count -and $w5[-1].plik -eq $Plik -and $bieg -ge 3) { $lst.Add($(if ($bieg -gt $maxPrz) { 'rekordowa seria: ' } else { 'seria: ' }) + $bieg + ' ' + (Get-Odmiana $bieg 'mecz' 'mecze' 'meczów') + ' z rzędu bez przycięć w walce') }
+    $hs = @(Read-HistoriaSesji | Where-Object { (ConvertTo-Liczba $_.walka_min) -ge 5 -and $null -ne (ConvertTo-Liczba $_.przyc50_walka) })
+    $bS = 0; $maxS = 0; foreach ($x in $hs) { if ((ConvertTo-Liczba $x.przyc50_walka) -eq 0) { $bS++ } else { if ($bS -gt $maxS) { $maxS = $bS }; $bS = 0 } }
+    $wyn.seriaS = $bS; $wyn.seriaSMax = [Math]::Max($bS, $maxS)
+    if ($hs.Count -and [string]$hs[-1].plik_lacza -eq $Plik -and $bS -ge 1) {
+        $wyn.czysta = $true
+        $lst.Add('czysta sesja: 0 przycięć w ' + [int][Math]::Round((ConvertTo-Liczba $hs[-1].walka_min)) + ' min walki' + $(if ($bS -ge 2) { ' – ' + $bS + '. z rzędu' + $(if ($bS -gt $maxS) { ' (rekord)' } else { '' }) } else { '' }))
+    }
+    $wyn.lista = $lst.ToArray()
+    return [pscustomobject]$wyn
+}
+# Stary Discord (Electron: kilka procesów, dużo pamięci) – podpowiedź o nowej, lżejszej wersji Phoenix (Ustawienia Discorda → Phoenix)
+function Get-DiscordStary {
+    $pp = @(Get-Process -Name Discord -ErrorAction SilentlyContinue); if ($pp.Count -lt 4) { return $null }
+    $ws = 0.0; foreach ($p in $pp) { try { $ws += [double]$p.WorkingSet64 } catch {} }
+    if ($ws -lt 600MB) { return $null }
+    $gb = ([string][Math]::Round($ws / 1GB, 1)).Replace('.', ',')
+    [pscustomobject]@{ n = $pp.Count; gb = $gb; tekst = "Discord w starej wersji ($($pp.Count) procesów, $gb GB RAM) – nowa wersja Phoenix jest lżejsza: Ustawienia Discorda → Phoenix (wczesny dostęp)" }
+}
+# Karta sesji – obraz PNG 1200×630 (×1,5) w stylu widżetu: czarne tło, pomarańczowy akcent, czcionki widżetu (Anurati / Quicksand, gdy są)
+$script:kartyDir = Join-Path ([Environment]::GetFolderPath('MyPictures')) 'COD Godmode'
+function Get-DaneKartySesji([string]$Plik = '') {
+    $hs = @(Read-HistoriaSesji | Where-Object { (ConvertTo-Liczba $_.minuty) -ge 5 })
+    $h = $(if ($Plik) { @($hs | Where-Object { [string]$_.plik_lacza -eq $Plik }) | Select-Object -Last 1 } else { $hs | Select-Object -Last 1 })
+    if (-not $h) { return $null }
+    $t0 = $null; try { $t0 = [datetime]::ParseExact("$($h.data) $($h.start)", 'yyyy-MM-dd HH:mm', $statIc) } catch {}
+    if (-not $t0) { return $null }
+    $wM = ConvertTo-Liczba $h.walka_min; $wP = ConvertTo-Liczba $h.przyc50_walka
+    $mm = @(); $rk = $null
+    if ([string]$h.plik_lacza) { $mm = @(Read-MeczeHistoria | Where-Object { $_.plik -eq [string]$h.plik_lacza }); try { $rk = Get-NoweRekordy ([string]$h.plik_lacza) } catch {} }
+    $wer = ''; try { $rg = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Software\Microsoft\Windows\CurrentVersion\Uninstall\COD_Godmode'); if ($rg) { try { $wer = [string]$rg.GetValue('DisplayVersion') } finally { $rg.Close() } } } catch {}
+    [pscustomobject]@{ t0 = $t0; koniec = [string]$h.koniec; min = (ConvertTo-Liczba $h.minuty); gra = ((@(([string]$h.gra) -split ' \+ ') | Where-Object { $_ -and $_ -ne 'COD HQ' }) -join ' + '); plik = [string]$h.plik_lacza
+        cel = (Get-EtykietaCelu $h.fps_limit); lim = (ConvertTo-Liczba $h.fps_limit_proc); lat = (ConvertTo-Liczba $h.opozn_sr); real = (ConvertTo-Liczba $h.fps_prawdz)
+        pw = $(if ($null -ne $wP -and $wM -ge 5) { [Math]::Round($wP * 60.0 / $wM, 1) } else { $null }); wMin = $wM; pwN = $wP
+        gT = (ConvertTo-Liczba $h.gpu_sr_c); gTMax = (ConvertTo-Liczba $h.gpu_maks_c); limMoc = (ConvertTo-Liczba $h.limit_mocy_proc)
+        mecze = $mm; rekordy = $rk; wersja = $wer }
+}
+function New-KartaSesji([string]$Plik = '', [string]$Wyj = '', $Dane = $null) {
+    $D = $(if ($Dane) { $Dane } else { Get-DaneKartySesji $Plik }); if (-not $D) { return $null }
+    Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
+    $kol = { param([string]$x, [int]$a = 255) $x = $x.TrimStart('#'); [System.Windows.Media.Color]::FromArgb([byte]$a, [Convert]::ToByte($x.Substring(0, 2), 16), [Convert]::ToByte($x.Substring(2, 2), 16), [Convert]::ToByte($x.Substring(4, 2), 16)) }
+    $pd = { param([string]$x, [int]$a = 255) $b = New-Object System.Windows.Media.SolidColorBrush((& $kol $x $a)); $b.Freeze(); $b }
+    $barwy = @{ ok = '2EE66B'; warn = 'FFC400'; crit = 'FF4D4D'; off = '9D9D9D'; ak = 'FA7E00'; temp = 'FF7A45' }
+    $famT = New-Object System.Windows.Media.FontFamily('Segoe UI Variable Display'); $famX = New-Object System.Windows.Media.FontFamily('Segoe UI Variable Text'); $famV = $famT; $anu = $false
+    try {   # czcionki widżetu (kopiowane przez program do skórki Rainmetera)
+        $sk = $null; $ini = Join-Path $env:APPDATA 'Rainmeter\Rainmeter.ini'
+        if ([IO.File]::Exists($ini)) { foreach ($l in [IO.File]::ReadAllLines($ini)) { if ($l -match '^SkinPath=(.+)$') { $sk = $matches[1].Trim() } } }
+        if (-not $sk) { $sk = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Rainmeter\Skins' }
+        $fo = Join-Path $sk 'COD Godmode\@Resources\Fonts'
+        if (Test-Path $fo) {
+            $bu = New-Object Uri(($fo.TrimEnd('\') + '\'))
+            foreach ($f in @(Get-ChildItem $fo -File -ErrorAction SilentlyContinue)) {
+                if ($f.BaseName -match '^Anurati') { $famT = New-Object System.Windows.Media.FontFamily($bu, './#Anurati'); $anu = $true }
+                elseif ($f.BaseName -match '^Quicksand') { $famX = New-Object System.Windows.Media.FontFamily($bu, './#Quicksand') }
+            }
+        }
+    } catch {}
+    $W = 1200; $H = 630; $L = 64; $R = 1136
+    $cv = New-Object System.Windows.Controls.Canvas; $cv.Width = $W; $cv.Height = $H; $cv.ClipToBounds = $true
+    $bg = New-Object System.Windows.Media.LinearGradientBrush((& $kol '0A0B0D'), (& $kol '17120C'), 35.0); $cv.Background = $bg
+    $glow = New-Object System.Windows.Shapes.Rectangle; $glow.Width = $W; $glow.Height = $H
+    $rg2 = New-Object System.Windows.Media.RadialGradientBrush; $rg2.Center = '0.95,0.02'; $rg2.GradientOrigin = '0.95,0.02'; $rg2.RadiusX = 0.62; $rg2.RadiusY = 1.0
+    $rg2.GradientStops.Add((New-Object System.Windows.Media.GradientStop((& $kol $barwy.ak 62), 0.0))); $rg2.GradientStops.Add((New-Object System.Windows.Media.GradientStop((& $kol $barwy.ak 0), 1.0))); $glow.Fill = $rg2; [void]$cv.Children.Add($glow)
+    $dodaj = { param($el, [double]$x, [double]$y) [System.Windows.Controls.Canvas]::SetLeft($el, $x); [System.Windows.Controls.Canvas]::SetTop($el, $y); [void]$cv.Children.Add($el) }
+    $tekst = { param([string]$t, $fam, [double]$sz, [string]$c, [int]$a = 255, [string]$wg = 'Normal') $tb = New-Object System.Windows.Controls.TextBlock; $tb.Text = $t; $tb.FontFamily = $fam; $tb.FontSize = $sz; $tb.Foreground = (& $pd $c $a); $tb.FontWeight = $wg; $tb }
+    $szer = { param($el) $el.Measure((New-Object System.Windows.Size([double]::PositiveInfinity, [double]::PositiveInfinity))); $el.DesiredSize.Width }
+    $f1 = { param($v) if ($null -eq $v) { '—' } else { ([string][Math]::Round([double]$v, 1)).Replace('.', ',') } }
+    # nagłówek: akcent, ikona, tytuł, podtytuł
+    $ab = New-Object System.Windows.Shapes.Rectangle; $ab.Width = 4; $ab.Height = 64; $ab.Fill = (& $pd $barwy.ak); & $dodaj $ab ($L - 22) 54
+    $ikP = Join-Path $PSScriptRoot 'ikony\godmode_64.png'
+    if (Test-Path $ikP) { try { $bi = New-Object System.Windows.Media.Imaging.BitmapImage; $bi.BeginInit(); $bi.CacheOption = 'OnLoad'; $bi.UriSource = New-Object Uri($ikP); $bi.EndInit(); $bi.Freeze(); $im = New-Object System.Windows.Controls.Image; $im.Source = $bi; $im.Width = 64; $im.Height = 64; & $dodaj $im $L 54 } catch {} }
+    $tyt = $(if ($anu) { 'COD GODMODE' } else { (('COD GODMODE').ToCharArray() -join [string][char]0x2009) })
+    $tb = & $tekst $tyt $famT 34 'FFFFFF' 255 $(if ($anu) { 'Normal' } else { 'SemiBold' }); & $dodaj $tb ($L + 84) 52
+    $czas = $(if ($D.min -ge 60) { [string][int][Math]::Floor($D.min / 60) + ' h ' + ([int]($D.min % 60)).ToString('00') + ' min' } else { [string][int]$D.min + ' min' })
+    $pod = (@($(if ($D.gra) { $D.gra.ToUpper() }), $D.t0.ToString('dd.MM.yyyy'), ($D.t0.ToString('HH:mm') + $(if ($D.koniec) { '–' + $D.koniec } else { '' })), $czas) | Where-Object { $_ }) -join '  ·  '
+    $tb = & $tekst $pod $famX 19 'FFFFFF' 165; & $dodaj $tb ($L + 86) 98
+    # plakietka: czysta sesja / nowy rekord
+    $rk = $D.rekordy; $nowyRek = ($rk -and @($rk.lista | Where-Object { $_ -match '^(najwięcej|najniższe|rekordowa)' }).Count)
+    $pl = $(if ($null -ne $D.pw -and $D.pw -eq 0) { @('CZYSTA SESJA', $barwy.ok) } elseif ($nowyRek) { @('NOWY REKORD', $barwy.ak) } else { $null })
+    if ($pl) {
+        $bd = New-Object System.Windows.Controls.Border; $bd.CornerRadius = 15; $bd.Padding = '16,5,16,6'; $bd.Background = (& $pd $pl[1] 38); $bd.BorderBrush = (& $pd $pl[1] 200); $bd.BorderThickness = 1.5
+        $bd.Child = (& $tekst $pl[0] $famX 16 $pl[1] 255 'SemiBold'); $wb = & $szer $bd; & $dodaj $bd ($R - $wb) 66
+    }
+    # kafle
+    $st = { param($v, [double]$ok, [double]$warn, [switch]$Mniej) if ($null -eq $v) { 'off' } elseif ($Mniej) { if ($v -lt $ok) { 'ok' } elseif ($v -lt $warn) { 'warn' } else { 'crit' } } else { if ($v -ge $ok) { 'ok' } elseif ($v -ge $warn) { 'warn' } else { 'crit' } } }
+    $kafle = @(
+        @{ l = ('CZAS NA ' + ([string]$D.cel).ToUpper()); v = $(if ($null -ne $D.lim) { [string][int][Math]::Round($D.lim) } else { '—' }); u = '%'; c = $barwy[(& $st $D.lim 70 40)]; s = $(if ($null -ne $D.real) { 'prawdziwe klatki ' + [int][Math]::Round($D.real) + '/s' } else { 'limit klatek w meczach' }) },
+        @{ l = 'OPÓŹNIENIE PC'; v = (& $f1 $D.lat); u = 'ms'; c = $barwy.ak; s = 'średnio w meczach' },
+        @{ l = 'PRZYCIĘCIA W WALCE'; v = $(if ($null -ne $D.pw) { & $f1 $D.pw } else { '—' }); u = '/h'; c = $barwy[(& $st $D.pw 3 12 -Mniej)]; s = $(if ($null -ne $D.pwN -and $D.wMin) { [string][int]$D.pwN + ' w ' + [int][Math]::Round($D.wMin) + ' min walki' } else { 'brak minut walki' }) },
+        @{ l = 'KARTA GRAFICZNA'; v = $(if ($null -ne $D.gT) { [string][int][Math]::Round($D.gT) } else { '—' }); u = '°C'; c = $barwy.temp; s = (@($(if ($null -ne $D.gTMax) { 'maks. ' + [int]$D.gTMax + ' °C' }), $(if ($null -ne $D.limMoc) { 'limit ' + [int]$D.limMoc + '%' })) | Where-Object { $_ }) -join ' · ' }
+    )
+    $kw = ($R - $L - 3 * 24) / 4
+    for ($i = 0; $i -lt 4; $i++) {
+        $k = $kafle[$i]; $x = $L + $i * ($kw + 24)
+        $bd = New-Object System.Windows.Controls.Border; $bd.Width = $kw; $bd.Height = 212; $bd.CornerRadius = 14; $bd.Background = (& $pd 'FFFFFF' 11); $bd.BorderBrush = (& $pd 'FFFFFF' 22); $bd.BorderThickness = 1; & $dodaj $bd $x 164
+        $pas = New-Object System.Windows.Shapes.Rectangle; $pas.Width = 44; $pas.Height = 4; $pas.RadiusX = 2; $pas.RadiusY = 2; $pas.Fill = (& $pd $k.c); & $dodaj $pas ($x + 24) 186
+        $tb = & $tekst $k.l $famX 15.5 'FFFFFF' 160 'SemiBold'; $tb.Width = $kw - 40; $tb.TextTrimming = 'CharacterEllipsis'; & $dodaj $tb ($x + 24) 202
+        $tv = New-Object System.Windows.Controls.TextBlock; $tv.FontFamily = $famV; $tv.Foreground = (& $pd 'FFFFFF')
+        $r1 = New-Object System.Windows.Documents.Run($k.v); $r1.FontSize = 74; $r1.FontWeight = 'SemiBold'; $tv.Inlines.Add($r1)
+        $r2 = New-Object System.Windows.Documents.Run(' ' + $k.u); $r2.FontSize = 24; $r2.Foreground = (& $pd 'FFFFFF' 165); $tv.Inlines.Add($r2); & $dodaj $tv ($x + 21) 226
+        $tb = & $tekst $k.s $famX 15.5 'FFFFFF' 145; $tb.Width = $kw - 44; $tb.TextTrimming = 'CharacterEllipsis'; & $dodaj $tb ($x + 24) 334
+    }
+    # mecze: czas na limicie klatek (kolor), okrągły lekki, kwadratowy ciężki
+    $mm = @($D.mecze | Sort-Object t | Select-Object -Last 9)
+    $tb = & $tekst ('MECZE  ·  CZAS NA ' + ([string]$D.cel).ToUpper()) $famX 15 'FFFFFF' 150 'SemiBold'; & $dodaj $tb $L 414
+    if ($mm.Count) {
+        for ($i = 0; $i -lt $mm.Count; $i++) {
+            $m = $mm[$i]; $x = $L + $i * 62; $sm = & $st $m.lim 70 40
+            $bd = New-Object System.Windows.Controls.Border; $bd.Width = 54; $bd.Height = 36; $bd.CornerRadius = $(if ($m.r -eq 'ciezki') { 6 } else { 18 }); $bd.Background = (& $pd $barwy[$sm] 220)
+            $tv = & $tekst $(if ($null -ne $m.lim) { [string][int][Math]::Round($m.lim) } else { '—' }) $famV 17 '000000' 230 'SemiBold'; $tv.HorizontalAlignment = 'Center'; $tv.VerticalAlignment = 'Center'; $bd.Child = $tv; & $dodaj $bd $x 444
+            $tg = & $tekst $m.t.ToString('HH:mm') $famX 13 'FFFFFF' 130; $tg.Width = 54; $tg.TextAlignment = 'Center'; & $dodaj $tg $x 486
+        }
+    } else { $tb = & $tekst 'mecze ≥5 min pojawią się tutaj po sesji z meczami' $famX 16 'FFFFFF' 120; & $dodaj $tb $L 450 }
+    # rekordy i serie
+    $xr = 660; $tb = & $tekst 'REKORDY I SERIE' $famX 15 'FFFFFF' 150 'SemiBold'; & $dodaj $tb $xr 414
+    $lin = @(); if ($rk) { $lin = @($rk.lista | Select-Object -First 3) }
+    if (-not $lin.Count -and $rk) {
+        if ($rk.najLim) { $lin += ('rekord ' + $D.cel + ': ' + [int][Math]::Round([double]$rk.najLim.lim) + '% (' + $rk.najLim.t.ToString('dd.MM') + ')') }
+        if ($rk.najLat) { $lin += ('rekord opóźnienia: ' + (Format-Ms $rk.najLat.lat) + ' ms (' + $rk.najLat.t.ToString('dd.MM') + ')') }
+        if ($rk.seriaMMax -ge 2) { $lin += ('najdłuższa seria bez przycięć w walce: ' + $rk.seriaMMax + ' ' + (Get-Odmiana ([int]$rk.seriaMMax) 'mecz' 'mecze' 'meczów')) }
+        $nowe = $false
+    } else { $nowe = $true }
+    $y = 442
+    foreach ($ln in $lin) {
+        $tg = & $tekst $(if ($nowe) { '★' } else { '·' }) $famV 18 $(if ($nowe) { $barwy.ak } else { 'FFFFFF' }) $(if ($nowe) { 255 } else { 120 }); & $dodaj $tg $xr ($y - 1)
+        if ($y -gt 528) { break }
+        $ln = $ln -replace ' \(mecz \d\d:\d\d, poprzedni rekord ([^)]+)\)', ' (było $1)'
+        $tb = & $tekst ($ln.Substring(0, 1).ToUpper() + $ln.Substring(1)) $famX 17 'FFFFFF' $(if ($nowe) { 235 } else { 175 }); $tb.Width = $R - $xr - 26; $tb.TextWrapping = 'Wrap'; $tb.MaxHeight = 50; & $dodaj $tb ($xr + 26) $y
+        $tb.Measure((New-Object System.Windows.Size(($R - $xr - 26), [double]::PositiveInfinity))); $y += [Math]::Min(50, $tb.DesiredSize.Height) + 10
+    }
+    if (-not $lin.Count) { $tb = & $tekst 'pierwsze rekordy po kilku meczach' $famX 16 'FFFFFF' 120; & $dodaj $tb $xr 450 }
+    # stopka
+    $li = New-Object System.Windows.Shapes.Rectangle; $li.Width = $R - $L; $li.Height = 1; $li.Fill = (& $pd 'FFFFFF' 26); & $dodaj $li $L 552
+    $tb = & $tekst ('COD GODMODE' + $(if ($D.wersja) { ' ' + $D.wersja } else { '' })) $famX 15 'FFFFFF' 135 'SemiBold'; & $dodaj $tb $L 570
+    $tb = & $tekst 'wynik z czarnej skrzynki trybu gry' $famX 15 'FFFFFF' 105; $wt = & $szer $tb; & $dodaj $tb ($R - $wt) 570
+    # render 1,5× (1800×945)
+    [System.Windows.Media.TextOptions]::SetTextRenderingMode($cv, 'Grayscale')
+    $cv.Measure((New-Object System.Windows.Size($W, $H))); $cv.Arrange((New-Object System.Windows.Rect(0, 0, $W, $H))); $cv.UpdateLayout()
+    $sk2 = 1.5; $rtb = New-Object System.Windows.Media.Imaging.RenderTargetBitmap([int]($W * $sk2), [int]($H * $sk2), [double](96 * $sk2), [double](96 * $sk2), [System.Windows.Media.PixelFormats]::Pbgra32); $rtb.Render($cv)   # przecinek wiąże mocniej niż mnożenie – nawiasy przy dpi
+    if (-not $Wyj) {
+        if (-not (Test-Path $script:kartyDir)) { New-Item -ItemType Directory -Force -Path $script:kartyDir | Out-Null }
+        $Wyj = Join-Path $script:kartyDir ('Karta_sesji_' + $D.t0.ToString('yyyy-MM-dd_HHmm') + '.png')
+    }
+    $enc = New-Object System.Windows.Media.Imaging.PngBitmapEncoder; $enc.Frames.Add([System.Windows.Media.Imaging.BitmapFrame]::Create($rtb))
+    $fs = [IO.File]::Create($Wyj); try { $enc.Save($fs) } finally { $fs.Dispose() }
+    try { if ((Split-Path $Wyj -Parent) -eq $script:kartyDir) { @(Get-ChildItem $script:kartyDir -Filter 'Karta_sesji_*.png' -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -Skip 30) | ForEach-Object { Remove-Item $_.FullName -Force -ErrorAction SilentlyContinue } } } catch {}   # 30 ostatnich
+    return $Wyj
+}
+# Karta do schowka: obraz i plik (Discord wkleja plik PNG – bez utraty jakości)
+function Copy-KartaDoSchowka([string]$Plik) {
+    if (-not $Plik -or -not (Test-Path $Plik)) { return $false }
+    try {
+        Add-Type -AssemblyName PresentationCore, WindowsBase
+        $bi = New-Object System.Windows.Media.Imaging.BitmapImage; $bi.BeginInit(); $bi.CacheOption = 'OnLoad'; $bi.UriSource = New-Object Uri($Plik); $bi.EndInit(); $bi.Freeze()
+        $do = New-Object System.Windows.DataObject; $do.SetImage($bi)
+        $fl = New-Object System.Collections.Specialized.StringCollection; [void]$fl.Add($Plik); $do.SetFileDropList($fl)
+        [System.Windows.Clipboard]::SetDataObject($do, $true); return $true
+    } catch { return $false }
 }

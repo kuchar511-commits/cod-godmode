@@ -3598,6 +3598,70 @@ $script:TrDaneEN = @'
 [
 "V-Sync w menu",
 "V-Sync in menus"
+],
+[
+"Karta ostatniej sesji (do schowka)",
+"Last session card (to clipboard)"
+],
+[
+"ostatnie sesje",
+"recent sessions"
+],
+[
+"Karta sesji",
+"Session card"
+],
+[
+"Brak zapisanej sesji (co najmniej 5 minut gry).",
+"No saved session (at least 5 minutes of play)."
+],
+[
+"Nowy rekord!",
+"New record!"
+],
+[
+"Czysta gra",
+"Clean play"
+],
+[
+"Karta cieplejsza niż zwykle",
+"GPU hotter than usual"
+],
+[
+"Karta sesji (obrazek) – do schowka (Discord: Ctrl+V) i do folderu Obrazy\\COD Godmode",
+"Session card (image) – to the clipboard (Discord: Ctrl+V) and to the Pictures\\COD Godmode folder"
+],
+[
+"TABLICA WYNIKÓW",
+"SCOREBOARD"
+],
+[
+"Wyniki",
+"Scores"
+],
+[
+"KARTA",
+"GPU"
+],
+[
+"Rekord opóźnienia (mecz)",
+"Latency record (match)"
+],
+[
+"Seria bez przycięć w walce",
+"Streak without stutters in combat"
+],
+[
+"brak pomiaru w ostatniej sesji",
+"not measured in the last session"
+],
+[
+"przebieg po co najmniej 2 sesjach",
+"trend after at least 2 sessions"
+],
+[
+"Tablica wyników pojawi się po pierwszej sesji ≥10 min",
+"The scoreboard appears after the first session of 10+ min"
 ]
 ],
 "wz": [
@@ -4436,9 +4500,41 @@ $script:TrDaneEN = @'
 [
 "^(.+) walki$",
 "$1 of combat"
+],
+[
+"^Discord w starej wersji \\((\\d+) procesów, ([\\d,]+) GB RAM\\) – nowa wersja Phoenix jest lżejsza: Ustawienia Discorda → Phoenix \\(wczesny dostęp\\)$",
+"Discord is the old version ($1 processes, $2 GB RAM) – the new Phoenix version is lighter: Discord Settings → Phoenix (early access)"
+],
+[
+"^Karta cieplejsza niż zwykle: (.+)$",
+"GPU hotter than usual: $1"
+],
+[
+"^Czas na (.+)$",
+"Time at $1"
+],
+[
+"^Rekord (.+) \\(mecz\\)$",
+"$1 record (match)"
 ]
 ],
 "fr": [
+[
+"Kliknij – karta sesji trafi do schowka.",
+"Click – the session card goes to the clipboard."
+],
+[
+"więcej przycięć przy mapie i menu",
+"more stutters at map and menu"
+],
+[
+"mniej przycięć przy mapie i menu",
+"fewer stutters at map and menu"
+],
+[
+"z rzędu bez przycięć w walce",
+"in a row without stutters in combat"
+],
 [
 "Wi-Fi albo router tej sieci",
 "Wi-Fi or this network's router"
@@ -4452,12 +4548,32 @@ $script:TrDaneEN = @'
 "on a network without Starlink"
 ],
 [
+"najniższe opóźnienie",
+"lowest latency"
+],
+[
 "sieć bez Starlinka",
 "network without Starlink"
 ],
 [
+"najwięcej czasu na",
+"most time at"
+],
+[
+"przy mapie i menu",
+"at map and menu"
+],
+[
+"poprzedni rekord",
+"previous record"
+],
+[
 "antena Starlink",
 "Starlink dish"
+],
+[
+"rekordowa seria",
+"record streak"
 ],
 [
 "karta średnio",
@@ -4474,6 +4590,10 @@ $script:TrDaneEN = @'
 [
 "vs poprzedni",
 "vs previous"
+],
+[
+"czysta sesja",
+"clean session"
 ],
 [
 "brak danych",

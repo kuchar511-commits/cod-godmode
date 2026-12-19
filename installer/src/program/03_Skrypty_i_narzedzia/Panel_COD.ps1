@@ -12,6 +12,8 @@
 #      czas na 240 Hz, kształt = lekki / ciężki, najlepszy ▲ i najsłabszy ▼, klik → raport na tym meczu); przyciski z potwierdzeniem
 #      (.potw) i opisem (.opis), dwa rzędy przy długich etykietach. Podgląd po najechaniu znika od razu po zjechaniu z ikony.
 #      Kliknięcie poza panelem (Gotowość, na żywo, koniec) zamyka go.
+# v25 (19.12.2026, 1.29.0): mini wykres ostatnich sesji pod tekstem po prawej (model .sesjeWykres: wysokość = czas na limicie klatek,
+#      kolor = przycięcia w walce, ostatnia sesja jaśniej; podpowiedź po najechaniu).
 # v24 (09.12.2026, 1.23.0): Hide-CodPodglad bez cichego błędu, gdy typ podglądu nie był jeszcze wczytany.
 # v23 (08.12.2026, 1.22.0): podgląd po najechaniu chowany prawym kliknięciem i zablokowany, dopóki menu ikony jest otwarte (+1,5 s po
 #      zamknięciu) – wcześniej ruch myszy nad ikoną pokazywał go znowu nad menu.
@@ -611,6 +613,32 @@ function New-PanelTagi($T, [bool]$Nat) {
 function Update-PanelTagi($Stan) {
     foreach ($b in $Stan.przyciski) { $on = ([string]$b.Tag -eq $Stan.wybrany); $b.Background = ConvertTo-PanelBrush $script:PanelAkcentSys.jasny2 $(if ($on) { 200 } else { 18 }); $b.Foreground = ConvertTo-PanelBrush $(if ($on) { '#000000' } else { '#FFFFFF' }) $(if ($on) { 255 } else { 215 }) }
 }
+# v25: mini wykres ostatnich sesji pod „Prawo2” – przebudowa tylko po zmianie danych
+function Update-PanelSesjeWykres($root, $M) {
+    $p2 = $root.FindName('Prawo2'); if (-not $p2) { return }
+    $sp = $p2.Parent; if (-not ($sp -is [System.Windows.Controls.Panel])) { return }
+    $ses = @(@($M.sesjeWykres) | Where-Object { $_ })
+    $syg = (@($ses | ForEach-Object { "$($_.d)|$($_.lim)|$($_.pw)" })) -join '#'
+    if (-not ($p2.Tag -is [hashtable])) { $p2.Tag = @{ el = $null; syg = '' } }
+    $d = $p2.Tag; if ($d.syg -eq $syg) { return }
+    if ($d.el) { $sp.Children.Remove($d.el); $d.el = $null }
+    $d.syg = $syg
+    if ($ses.Count -lt 2) { return }
+    $nat = ([string]$root.Tag -eq 'natywny'); $kol = $(if ($nat) { $script:PanelNatKolory } else { $script:PanelKolory })
+    $rz = New-Object System.Windows.Controls.StackPanel; $rz.Orientation = 'Horizontal'; $rz.HorizontalAlignment = 'Right'; $rz.Margin = '0,7,0,0'; $rz.Background = ConvertTo-PanelBrush '#000000' 1
+    $et = New-Object System.Windows.Controls.TextBlock; $et.Text = 'ostatnie sesje'; $et.FontSize = 10.5; $et.VerticalAlignment = 'Bottom'; $et.Margin = '0,0,6,0'
+    $et.FontFamily = $(if ($nat) { $script:PanelFontText } else { 'Segoe UI' }); $et.Foreground = ConvertTo-PanelBrush '#FFFFFF' 120; [void]$rz.Children.Add($et)
+    for ($i = 0; $i -lt $ses.Count; $i++) {
+        $x = $ses[$i]; $lim = $(if ($null -ne $x.lim) { [double]$x.lim } else { 0.0 })
+        $stP = $(if ($null -eq $x.pw) { 'off' } elseif ([double]$x.pw -lt 3) { 'ok' } elseif ([double]$x.pw -lt 12) { 'warn' } else { 'crit' })
+        $b = New-Object System.Windows.Controls.Border; $b.Width = 7; $b.Height = 4.0 + 18.0 * [Math]::Max(0.0, [Math]::Min(1.0, ($lim - 40.0) / 60.0)); $b.VerticalAlignment = 'Bottom'; $b.CornerRadius = 2; $b.Margin = '3,0,0,0'   # wysokość: skala 40–100% (różnice widoczne)
+        $b.Background = ConvertTo-PanelBrush $(if ($kol[$stP]) { $kol[$stP] } else { '#9D9D9D' }) $(if ($i -eq $ses.Count - 1) { 255 } else { 140 })
+        $b.ToolTip = ('{0} · {1} {2} · przycięcia w walce {3}' -f $x.d, (Get-PanelCel), $(if ($null -ne $x.lim) { [string][int][Math]::Round($lim) + '%' } else { '—' }), $(if ($null -ne $x.pw) { ([string]$x.pw).Replace('.', ',') + '/h' } else { '—' }))
+        [void]$rz.Children.Add($b)
+    }
+    $ob = New-Object System.Windows.Controls.Border; $ob.Height = 22; $ob.Width = 0; [void]$rz.Children.Add($ob)   # stała wysokość wiersza
+    [void]$sp.Children.Add($rz); $d.el = $rz
+}
 # v16: dodatki pod kaflami – pasek meczów (przed tekstem „Mecze”) i uwagi z przyciskami (po nim); przebudowa tylko po zmianie treści
 function Update-PanelDodatki($root, $M) {
     $mz = $root.FindName('Mecze'); if (-not $mz) { return }
@@ -651,6 +679,7 @@ function Update-CodPanelCard($root, $M) {
     } else { $ho.Foreground = $ho.Tag }
     $root.FindName('Prawo1').Text = (Format-PanelTekst ([string]$M.prawo1))
     $root.FindName('Prawo2').Text = (Format-PanelTekst ([string]$M.prawo2))
+    try { Update-PanelSesjeWykres $root $M } catch {}   # v25
     $root.FindName('StopkaTekst').Text = [string]$M.stopka
     $mz = $root.FindName('Mecze')   # v26: linia z najlepszym / najsłabszym meczem (panel końcowy)
     if ($mz) { if ($M.mecze) { $mz.Text = (Format-PanelTekst ([string]$M.mecze)); $mz.Visibility = 'Visible' } else { $mz.Visibility = 'Collapsed' } }
