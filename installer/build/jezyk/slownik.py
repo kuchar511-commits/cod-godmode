@@ -578,3 +578,8 @@ WZ.extend([
 FR.extend([('przy mapie i menu', 'at map and menu'), ('więcej przycięć przy mapie i menu', 'more stutters at map and menu'), ('mniej przycięć przy mapie i menu', 'fewer stutters at map and menu'),
  ('Kliknij – karta sesji trafi do schowka.', 'Click – the session card goes to the clipboard.'), ('rekordowa seria', 'record streak'), ('czysta sesja', 'clean session'),
  ('z rzędu bez przycięć w walce', 'in a row without stutters in combat'), ('najwięcej czasu na', 'most time at'), ('najniższe opóźnienie', 'lowest latency'), ('poprzedni rekord', 'previous record')])
+
+# 1.29.2 (20.12.2026): trend karty – temperatura albo limit mocy
+DOK.update({'Karta częściej na limicie mocy': 'GPU at the power limit more often'})
+WZ.extend([(r'^Karta częściej na limicie mocy: (.+)$', r'GPU at the power limit more often: $1')])
+FR.extend([('temperatura w normie, więc to nie kurz ani chłodzenie', 'temperature is normal, so it is not dust or cooling'), ('karta częściej dochodziła do limitu mocy w cięższych scenach', 'the GPU hit the power limit more often in heavier scenes'), ('np. ciężkie mecze', 'e.g. heavy matches')])

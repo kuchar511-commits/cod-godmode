@@ -15,6 +15,8 @@
 # v25 (29.11.2026, 1.10.0): Get-RaportSkok – raport otwarty od razu na meczu / sekcji (plik przejściowy z przekierowaniem,
 #      bo Windows gubi #kotwicę przy otwieraniu pliku); Start-Raport -Kotwica. 1.10.1: VRAM w statystykach GPU (vMax, vTot, v95Pct),
 #      „brak zdarzeń w dzienniku” jako szum diagnostyki.
+# v50 (20.12.2026, 1.29.2): trend karty rozróżnia przyczynę – temperatura wyższa niż zwykle (warn, rada: chłodzenie) albo sam limit mocy
+#      przy zwykłej temperaturze (info, „Karta częściej na limicie mocy” – cięższe sceny, nie kurz); pola rodzaj i tytul.
 # v49 (19.12.2026, 1.29.0): trend karty (Get-TrendKarty – temperatura i czas na limicie mocy na tle 10 poprzednich sesji; podsumowanie
 #      tygodnia: karta °C i limit mocy, ostrzeżenie względem najlepszego z 4 poprzednich tygodni), rekordy i serie (Get-NoweRekordy),
 #      karta sesji PNG w stylu widżetu (New-KartaSesji, Copy-KartaDoSchowka – Obrazy\COD Godmode, 30 ostatnich), test A/B: przycięcia przy
@@ -3134,8 +3136,9 @@ function Get-TrendKarty($Gpu, [string]$PominPlik = '') {
     $tt = [double]$Gpu.avgT; $ll = $(if ($null -ne $Gpu.pwrPct) { [double]$Gpu.pwrPct } else { $null })
     $cieplej = ($tt - $tZw -ge 3); $limWiecej = ($null -ne $ll -and $null -ne $lZw -and $ll - $lZw -ge 5 -and $ll -ge 8)
     $tx = 'karta ' + [int][Math]::Round($tt) + ' °C (zwykle ' + [int][Math]::Round($tZw) + ', najlepiej ' + [int][Math]::Round($tNaj) + ')' + $(if ($null -ne $ll -and $null -ne $lZw) { ' · limit mocy ' + [int][Math]::Round($ll) + '% czasu (zwykle ' + [int][Math]::Round($lZw) + '%)' } else { '' })
-    [pscustomobject]@{ st = $(if ($cieplej -or $limWiecej) { 'warn' } else { 'ok' }); tekst = $tx; n = $hs.Count; t = $tt; tZw = $tZw; tNaj = $tNaj; l = $ll; lZw = $lZw
-        rada = $(if ($cieplej -or $limWiecej) { 'sprawdź chłodzenie: kurz w wylotach i radiatorze, wolne wloty pod laptopem, podstawka, temperatura w pokoju' } else { '' }) }
+    [pscustomobject]@{ st = $(if ($cieplej) { 'warn' } elseif ($limWiecej) { 'info' } else { 'ok' }); tekst = $tx; n = $hs.Count; t = $tt; tZw = $tZw; tNaj = $tNaj; l = $ll; lZw = $lZw
+        rodzaj = $(if ($cieplej) { 'temp' } elseif ($limWiecej) { 'moc' } else { '' }); tytul = $(if ($cieplej) { 'Karta cieplejsza niż zwykle' } elseif ($limWiecej) { 'Karta częściej na limicie mocy' } else { '' })   # v50
+        rada = $(if ($cieplej) { 'sprawdź chłodzenie: kurz w wylotach i radiatorze, wolne wloty pod laptopem, podstawka, temperatura w pokoju' } elseif ($limWiecej) { 'temperatura w normie, więc to nie kurz ani chłodzenie – karta częściej dochodziła do limitu mocy w cięższych scenach (np. ciężkie mecze)' } else { '' }) }
 }
 # Rekordy meczów (≥10 min): najwięcej czasu na limicie klatek, najniższe opóźnienie; serie bez przycięć w walce – mecze (≥5 min walki) i sesje
 function Get-NoweRekordy([string]$Plik) {

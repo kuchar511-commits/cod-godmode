@@ -262,6 +262,8 @@ function Show-PytanieZamknijGre {
         Log ("Wyjście z gry z panelu trybu gry (jak Alt+F4; okien: $n)")
     }
 }
+# v59 (20.12.2026, COD Godmode 1.29.2): karta na tle poprzednich sesji – tytuł i rada według przyczyny (temperatura: ostrzeżenie,
+#     sam limit mocy przy zwykłej temperaturze: informacja „Karta częściej na limicie mocy”, bez rady o kurzu).
 # v58 (19.12.2026, COD Godmode 1.29.0): po sesji – karta na tle poprzednich sesji (temperatura, limit mocy; powiadomienie, gdy rośnie),
 #     rekordy i serie (linia w panelu końcowym, powiadomienie), karta sesji PNG w stylu widżetu (Obrazy\COD Godmode; „Udostępnij”
 #     w panelu końcowym – do schowka, Discord: Ctrl+V), historia_meczow.csv: p50p (przycięcia przy mapie i menu na godzinę meczu).
@@ -1324,7 +1326,7 @@ function Show-PanelKoniec($Rada, [int]$Roznice) {
         try {   # v58: rekordy i serie, karta cieplejsza niż zwykle – linie pod meczami
             $dod = @()
             if ($script:statOk -and $script:netCsv) { $script:rekordy = Get-NoweRekordy (Split-Path $script:netCsv -Leaf); if ($script:rekordy -and @($script:rekordy.lista).Count) { $dod += ('★ ' + ((@($script:rekordy.lista) | ForEach-Object { $_.Substring(0, 1).ToUpper() + $_.Substring(1) }) -join ' · ')) } }
-            if ($script:trendKarty -and $script:trendKarty.st -eq 'warn') { $dod += ('Karta cieplejsza niż zwykle: ' + $script:trendKarty.tekst) }
+            if ($script:trendKarty -and $script:trendKarty.st -ne 'ok') { $dod += ([string]$script:trendKarty.tytul + ': ' + $script:trendKarty.tekst) }   # v59: temperatura albo limit mocy
             if ($dod.Count) { $m.mecze = (@(@($m.mecze) + $dod) | Where-Object { $_ }) -join "`n" }
         } catch {}
         $script:kartaModel = $m   # v41
@@ -1854,7 +1856,7 @@ finally {
         try {   # v58: karta na tle poprzednich sesji – temperatura i czas na limicie mocy (kurz, ciepło w pokoju)
             if (((Get-Date) - $sessionStart).TotalMinutes -ge 20) {
                 $script:trendKarty = Get-TrendKarty (Get-GpuSummary) $(if ($script:netCsv) { Split-Path $script:netCsv -Leaf } else { '' })
-                if ($script:trendKarty) { Log ('Karta na tle ' + $script:trendKarty.n + ' poprzednich sesji: ' + $script:trendKarty.tekst + $(if ($script:trendKarty.st -eq 'warn') { ' – UWAGA: ' + $script:trendKarty.rada } else { ' – w normie' })) }
+                if ($script:trendKarty) { Log ('Karta na tle ' + $script:trendKarty.n + ' poprzednich sesji: ' + $script:trendKarty.tekst + $(if ($script:trendKarty.st -eq 'warn') { ' – UWAGA: ' + $script:trendKarty.rada } elseif ($script:trendKarty.st -eq 'info') { ' – informacja: ' + $script:trendKarty.rada } else { ' – w normie' })) }
             }
         } catch {}
         try { $tsk = Get-TloSkoki 3; if (@($tsk).Count) { Log ('Strażnik w tle: ' + (Format-TloSkoki $tsk) + ' – ' + ((@($tsk) | ForEach-Object { $_.nazwa + ': ' + (Get-RadaPrzeszkody $_.nazwa) }) -join '; ')) } else { Log 'Strażnik w tle: bez skoków procesora i dysku w tle' } } catch {}   # v44
@@ -1899,7 +1901,7 @@ finally {
                 [void](Send-PowiadomienieGodmode $rekT ((@($rekL | ForEach-Object { $_.Substring(0, 1).ToUpper() + $_.Substring(1) }) -join ' · ') + '. Kliknij – karta sesji trafi do schowka.') 'karta' 'ok')
             }
         } catch {}
-        try { if ($script:trendKarty -and $script:trendKarty.st -eq 'warn') { $tkTx = [string]$script:trendKarty.tekst; $tr2 = [string]$script:trendKarty.rada; [void](Send-PowiadomienieGodmode 'Karta cieplejsza niż zwykle' ($tkTx.Substring(0, 1).ToUpper() + $tkTx.Substring(1) + '. ' + $tr2.Substring(0, 1).ToUpper() + $tr2.Substring(1) + '.') 'raport' 'warn') } } catch {}
+        try { if ($script:trendKarty -and $script:trendKarty.st -ne 'ok') { $tkTx = [string]$script:trendKarty.tekst; $tr2 = [string]$script:trendKarty.rada; [void](Send-PowiadomienieGodmode ([string]$script:trendKarty.tytul) ($tkTx.Substring(0, 1).ToUpper() + $tkTx.Substring(1) + '. ' + $tr2.Substring(0, 1).ToUpper() + $tr2.Substring(1) + '.') 'raport' ([string]$script:trendKarty.st)) } } catch {}   # v59: tytuł i stan według przyczyny
     }
 
     # v23: po panelu końcowym tryb gry znika z zasobnika – raport, sprzątanie po awarii i pilnowanie okna Steam idą już niewidocznie w tle

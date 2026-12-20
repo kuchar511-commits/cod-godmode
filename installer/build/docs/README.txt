@@ -1,9 +1,11 @@
-﻿COD Godmode v1.29.1 (19.12.2026)   (do wersji 1.6.7: COD_goodmode)
+﻿COD Godmode v1.29.2 (20.12.2026)   (do wersji 1.6.7: COD_goodmode)
 Nakładka i tracker trybu gry dla Call of Duty (Call of Duty HQ – MW4 / Warzone: Steam, Battle.net albo aplikacja Xbox / PC Game Pass)
 Autor: Marcin · skrypty: claude-opus-5-5
 
 CO ROBI
-• Nowe w 1.29.1: raport na ekranach ultra wide – na szerokość okna (do 3400 px), a od 2200 px sekcje pod sesją
+• Nowe w 1.29.2: ostrzeżenie o karcie po sesji rozróżnia przyczynę – wyższa temperatura (sprawdź chłodzenie) albo sam
+  limit mocy przy zwykłej temperaturze (informacja „Karta częściej na limicie mocy” – cięższe sceny, nie kurz).
+• Zmiany w 1.29.1: raport na ekranach ultra wide – na szerokość okna (do 3400 px), a od 2200 px sekcje pod sesją
   (Dni, Tygodnie, Godziny, Wersje, Benchmarki) w dwóch kolumnach.
 • Zmiany w 1.29.0: tablica wyników na początku raportu (ostatnia sesja na tle 7 ostatnich: przycięcia w walce, czas na 240 Hz,
   opóźnienie, temperatura karty) z rekordami meczów i serią bez przycięć w walce; rekordy i serie także w panelu końcowym

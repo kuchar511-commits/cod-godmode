@@ -3662,6 +3662,10 @@ $script:TrDaneEN = @'
 [
 "Tablica wyników pojawi się po pierwszej sesji ≥10 min",
 "The scoreboard appears after the first session of 10+ min"
+],
+[
+"Karta częściej na limicie mocy",
+"GPU at the power limit more often"
 ]
 ],
 "wz": [
@@ -4516,9 +4520,21 @@ $script:TrDaneEN = @'
 [
 "^Rekord (.+) \\(mecz\\)$",
 "$1 record (match)"
+],
+[
+"^Karta częściej na limicie mocy: (.+)$",
+"GPU at the power limit more often: $1"
 ]
 ],
 "fr": [
+[
+"karta częściej dochodziła do limitu mocy w cięższych scenach",
+"the GPU hit the power limit more often in heavier scenes"
+],
+[
+"temperatura w normie, więc to nie kurz ani chłodzenie",
+"temperature is normal, so it is not dust or cooling"
+],
 [
 "Kliknij – karta sesji trafi do schowka.",
 "Click – the session card goes to the clipboard."
@@ -4562,6 +4578,10 @@ $script:TrDaneEN = @'
 [
 "przy mapie i menu",
 "at map and menu"
+],
+[
+"np. ciężkie mecze",
+"e.g. heavy matches"
 ],
 [
 "poprzedni rekord",
