@@ -583,3 +583,11 @@ FR.extend([('przy mapie i menu', 'at map and menu'), ('więcej przycięć przy m
 DOK.update({'Karta częściej na limicie mocy': 'GPU at the power limit more often'})
 WZ.extend([(r'^Karta częściej na limicie mocy: (.+)$', r'GPU at the power limit more often: $1')])
 FR.extend([('temperatura w normie, więc to nie kurz ani chłodzenie', 'temperature is normal, so it is not dust or cooling'), ('karta częściej dochodziła do limitu mocy w cięższych scenach', 'the GPU hit the power limit more often in heavier scenes'), ('np. ciężkie mecze', 'e.g. heavy matches')])
+
+# 1.30.0 (21.12.2026): profile grafiki, seria w widżecie
+DOK.update({'Balans': 'Balanced', 'seria': 'streak', 'bez przycięć': 'without stutters', 'przy starcie gry': 'at game start',
+ 'trwa test A/B – najpierw go zakończ': 'an A/B test is running – finish it first', 'nieznany profil': 'unknown profile', 'brak wzorca': 'no template'})
+WZ.extend([(r'^Profil grafiki: (.+) \(DLSS (.+)\)$', r'Graphics profile: $1 (DLSS $2)')])
+FR.extend([('Przełącza na profil', 'Switches to the profile'), ('Generator klatek, Reflex i reszta ustawień bez zmian.', 'Frame generation, Reflex and the other settings stay the same.'),
+ ('DLSS Ultra Performance – niższe opóźnienie i więcej prawdziwych klatek', 'DLSS Ultra Performance – lower latency and more real frames'),
+ ('DLSS Maximum Performance – ładniejszy obraz, opóźnienie ok. 2 ms wyższe', 'DLSS Maximum Performance – nicer image, latency about 2 ms higher')])

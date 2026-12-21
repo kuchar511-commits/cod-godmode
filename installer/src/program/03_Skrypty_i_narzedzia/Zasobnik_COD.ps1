@@ -13,6 +13,9 @@
 #      panelu i powiadomień przez krótki zegar akcji) – mniej CPU w spoczynku; gra wykrywana z migawki systemu (Initialize-Migawka,
 #      bez otwierania procesów), Get-Process tylko gdy gra jest; tryb diagnostyczny (Save-BledyCiche co 5 min); porządek w kopiach
 #      zapasowych raz na uruchomienie (5 najnowszych wersji, starsze do archiwum ZIP); tryby testowe piszą do %TEMP%.
+# v33 (21.12.2026, 1.30.0): profil grafiki w panelu gotowości (przycisk „Opóźnienie” / „Balans” – tryb DLSS, gra ustawiana od razu
+#      przy zamkniętej grze), powiadomienia z ciszy nocnej odkładane i pokazywane po jej końcu (do 18 h), widżet: seria meczów bez
+#      przycięć w walce w stopce (★ = rekord).
 # v32 (19.12.2026, 1.29.0): mini wykres ostatnich sesji w panelu gotowości (pod „ostatnio 240 Hz …”), „Karta ostatniej sesji (do
 #      schowka)” w menu i po kliknięciu w powiadomienie o rekordzie (akcja „karta”), wynik testu A/B z przycięciami przy mapie i menu,
 #      podpowiedź o nowym Discordzie (Phoenix) w gotowości – informacja, bez zmiany stanu.
@@ -202,6 +205,7 @@ function Get-ProcesyGry {   # v4: najpierw tania migawka (tylko nazwy); Get-Proc
 }
 if (-not $godmodeLocal) { $godmodeLocal = Join-Path $env:LOCALAPPDATA 'COD_Godmode' }
 if (-not $powiadomieniaPath) { $powiadomieniaPath = Join-Path $godmodeLocal 'powiadomienia.jsonl' }
+$script:powOdlozPath = Join-Path $godmodeLocal 'powiadomienia_odlozone.jsonl'   # v33: odłożone w ciszy nocnej
 $stanZPath = Join-Path $godmodeLocal 'zasobnik.json'
 if ($TestPanel -or $TestDolacz) { $stanZTest = Join-Path $env:TEMP 'Zasobnik_COD_test_pamiec.json'; try { if (Test-Path $stanZPath) { Copy-Item $stanZPath $stanZTest -Force } } catch {}; $stanZPath = $stanZTest }   # v13: testy nie zapisują pamięci powiadomień programu
 $startupLnk = Join-Path ([Environment]::GetFolderPath('Startup')) 'COD Godmode - ikona przy zegarze.lnk'
@@ -251,6 +255,7 @@ $skryptTla = {
     try { $wt = Get-WersjeTeraz $(if ($w.kps) { $w.kps.sterownik } else { $null }); $w.gra = $(if ($wt.gra) { $wt.gra.w } else { $null }); $w.windows = $(if ($wt.windows) { $wt.windows.w } else { $null }) } catch {}
     try {
         $hWsz = @(Read-HistoriaSesji | Where-Object { $_.fps_limit_proc -and (ConvertTo-Liczba $_.minuty) -ge 10 }); $h = $hWsz | Select-Object -Last 1
+        try { if ($h -and [string]$h.plik_lacza) { $rkS = Get-NoweRekordy ([string]$h.plik_lacza); if ($rkS) { $w.seria = @{ m = [int]$rkS.seriaM; mMax = [int]$rkS.seriaMMax } } } } catch {}   # v33: seria w widżecie
         $w.sesje = @($hWsz | Select-Object -Last 8 | ForEach-Object { $wM2 = ConvertTo-Liczba $_.walka_min; $wP2 = ConvertTo-Liczba $_.przyc50_walka; $dt = [string]$_.data
             @{ d = $(if ($dt.Length -ge 10) { $dt.Substring(8, 2) + '.' + $dt.Substring(5, 2) } else { $dt }); lim = (ConvertTo-Liczba $_.fps_limit_proc); pw = $(if ($null -ne $wP2 -and $wM2 -ge 5) { [Math]::Round($wP2 * 60.0 / $wM2, 1) } else { $null }) } })   # v32: mini wykres w panelu gotowości
         if ($h) { $w.ostatnia = @{ data = [string]$h.data; start = [string]$h.start; lim = (ConvertTo-Liczba $h.fps_limit_proc); lat = (ConvertTo-Liczba $h.opozn_sr); min = (ConvertTo-Liczba $h.minuty); real = (ConvertTo-Liczba $h.fps_prawdz)
@@ -398,6 +403,7 @@ function Get-WidzetTekst {   # 11 wierszy w stałej kolejności (RegExp skórki)
         $d = $null; try { $d = [datetime]::ParseExact("$($o.data) $($o.start)", 'yyyy-MM-dd HH:mm', $statIc) } catch {}
         $mm = 0; try { $mm = [int][double]$o.min } catch {}
         $sto = (Tr 'Ostatnia sesja') + $(if ($d) { ' · ' + $d.ToString('dd.MM HH:mm') } else { '' }) + $(if ($mm -ge 60) { ' · ' + [int][Math]::Floor($mm / 60) + ' h ' + ($mm % 60) + ' min' } elseif ($mm -gt 0) { " · $mm min" } else { '' })
+        if ($g.seria -and [int]$g.seria.m -ge 2) { $sto += ' · ' + (Tr 'seria') + ' ' + [int]$g.seria.m + ' ' + (Tr 'bez przycięć') + $(if ([int]$g.seria.m -ge 3 -and [int]$g.seria.m -ge [int]$g.seria.mMax) { ' ★' } else { '' }) }   # v33
     }
     $et = 'na limicie'; try { $et = Get-EtykietaCelu } catch {}
     $wyn = (@($(if ($v1) { (Tr $et) + ' ' + $v1 }), $(if ($v2) { "$v2 ms" }), $(if ($v3) { $v3 + ' ' + (Tr 'kl/s') }), $(if ($v4) { (Tr 'w walce') + ' ' + $v4 + '/h' })) | Where-Object { $_ }) -join ' · '   # v20; v31: w walce
@@ -629,12 +635,43 @@ function Show-Balon([string]$Tytul, [string]$Tekst, [string]$Stan = 'info', [str
     } catch {}
 }
 function Show-PowiadomieniaZKolejki {
+    try { Show-PowiadomieniaOdlozone } catch {}   # v33
     try {
         if (-not (Test-Path $powiadomieniaPath)) { return }
         if ((Get-Item $powiadomieniaPath).Length -eq 0) { return }
         $l = @([IO.File]::ReadAllLines($powiadomieniaPath, $utf8)); [IO.File]::WriteAllText($powiadomieniaPath, '', $utf8)
+        $l = @($l | Where-Object { $_ -and $_.Trim() -and -not (Add-PowiadomienieOdlozone $_) })   # v33: w ciszy nocnej – odłożone, nie pominięte
         foreach ($x in $l) { if ($x.Trim()) { try { $o = $x | ConvertFrom-Json; $typ = $(if ([string]$o.t -match '(?i)awari|wywali') { 'awaria' } else { 'tryb' }); $wl = 'ok'; try { $wl = Test-PowiadomienieWl $typ ([string]$o.s) } catch {}; if ($wl -eq 'ok') { Show-Balon ([string]$o.t) ([string]$o.x) ([string]$o.s) ([string]$o.a) $typ } else { LogZ ('Powiadomienie pominięte (' + $wl + '): ' + [string]$o.t) } } catch {} } }   # v5: rodzaj + cisza nocna
     } catch {}
+}
+# v33: powiadomienia trybu gry z ciszy nocnej – zapisane i pokazane po jej końcu (najwyżej 18 h; awarie i stan „crit” jak dotąd od razu)
+function Add-PowiadomienieOdlozone([string]$X) {   # $true = odłożone (trwa cisza nocna)
+    try {
+        $o = $X | ConvertFrom-Json; $typ = $(if ([string]$o.t -match '(?i)awari|wywali') { 'awaria' } else { 'tryb' })
+        $wl = 'ok'; try { $wl = Test-PowiadomienieWl $typ ([string]$o.s) } catch {}
+        if ($wl -ne 'cisza') { return $false }
+        if (-not (Test-Path $godmodeLocal)) { New-Item -ItemType Directory -Force -Path $godmodeLocal | Out-Null }
+        [IO.File]::AppendAllText($script:powOdlozPath, $X.Trim() + "`r`n", $utf8)
+        LogZ ('Powiadomienie odłożone do końca ciszy nocnej: ' + [string]$o.t)
+        return $true
+    } catch { return $false }
+}
+function Show-PowiadomieniaOdlozone {
+    if (-not (Test-Path $script:powOdlozPath) -or (Get-Item $script:powOdlozPath).Length -eq 0) { return }
+    $l = @([IO.File]::ReadAllLines($script:powOdlozPath, $utf8) | Where-Object { $_ -and $_.Trim() }); if (-not $l.Count) { return }
+    $o0 = $null; try { $o0 = $l[0] | ConvertFrom-Json } catch {}
+    $wl = 'ok'; if ($o0) { try { $wl = Test-PowiadomienieWl 'tryb' ([string]$o0.s) } catch {} }
+    if ($wl -eq 'cisza') { return }   # cisza trwa – czekamy
+    [IO.File]::WriteAllText($script:powOdlozPath, '', $utf8)
+    foreach ($x in $l) {
+        try {
+            $o = $x | ConvertFrom-Json
+            $wiek = 0.0; try { $wiek = ((Get-Date) - [datetime]::Parse([string]$o.czas, [Globalization.CultureInfo]::InvariantCulture)).TotalHours } catch {}
+            if ($wiek -gt 18) { LogZ ('Powiadomienie odłożone – za stare (' + [int]$wiek + ' h): ' + [string]$o.t); continue }
+            $typ = $(if ([string]$o.t -match '(?i)awari|wywali') { 'awaria' } else { 'tryb' })
+            if ($wl -eq 'ok') { Show-Balon ([string]$o.t) ([string]$o.x) ([string]$o.s) ([string]$o.a) $typ } else { LogZ ('Powiadomienie pominięte (' + $wl + '): ' + [string]$o.t) }
+        } catch {}
+    }
 }
 # Powiadomienia z wyniku sprawdzenia – każde raz (pamięć w %LOCALAPPDATA%\COD_Godmode\zasobnik.json)
 function Get-TypPowiadomienia([string]$Klucz) {   # v5: rodzaj z prefiksu klucza (Ustawienia → Powiadomienia)
@@ -1100,6 +1137,17 @@ function Get-UwagiZNaprawa {
         $w += $r
     }
     if ($script:got -and $script:got.kps) { foreach ($x in @($script:got.kps.info)) { if ([string]$x -like 'Discord w starej wersji*') { $w += @{ t = [string]$x; st = 'info' } } } }   # v32: informacja – bez zmiany stanu gotowości
+    try {   # v33: profil grafiki jednym kliknięciem (tryb DLSS) – przy zamkniętej grze i bez testu A/B
+        if ($script:statOk -and -not $script:graDziala -and -not (Get-TestAB)) {
+            $pg = Get-ProfilGrafiki
+            if ($pg) {
+                $inny = $(if ($pg.id -eq 'opoznienie') { 'balans' } else { 'opoznienie' }); $pi = @($script:ProfileGrafiki | Where-Object { $_.id -eq $inny })[0]
+                $w += @{ t = ('Profil grafiki: ' + $(if ($pg.id) { $pg.nazwa } else { 'własny' }) + ' (DLSS ' + $pg.dlss + ')'); st = 'info'; b = [string]$pi.nazwa; prof = $inny
+                         opis = ('Przełącza na profil ' + $pi.nazwa + ': ' + $pi.opis + '. Generator klatek, Reflex i reszta ustawień bez zmian.')
+                         a = { param($u) $r = Set-ProfilGrafiki ([string]$u.prof); if ($r -eq [string]$u.b) { $r = $(if (@(Get-ProcesyGry).Count) { 'przy starcie gry' } else { [string](Invoke-NaprawWzorzec) }); $script:naprawSpr = Get-Date }; $r } }
+            }
+        }
+    } catch {}
     $kon = if ($script:got) { $script:got.kontrola } else { $null }
     if ($kon -and -not $kon.brakWzorca -and @($kon.roznice).Count -and -not $script:graDziala) {   # ustawienia gry różne od wzorca – Graj i tak poprawi
         $nr = @($kon.roznice).Count

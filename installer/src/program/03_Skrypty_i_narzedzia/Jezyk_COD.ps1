@@ -3666,6 +3666,30 @@ $script:TrDaneEN = @'
 [
 "Karta częściej na limicie mocy",
 "GPU at the power limit more often"
+],
+[
+"Balans",
+"Balanced"
+],
+[
+"seria",
+"streak"
+],
+[
+"bez przycięć",
+"without stutters"
+],
+[
+"przy starcie gry",
+"at game start"
+],
+[
+"trwa test A/B – najpierw go zakończ",
+"an A/B test is running – finish it first"
+],
+[
+"nieznany profil",
+"unknown profile"
 ]
 ],
 "wz": [
@@ -4524,9 +4548,21 @@ $script:TrDaneEN = @'
 [
 "^Karta częściej na limicie mocy: (.+)$",
 "GPU at the power limit more often: $1"
+],
+[
+"^Profil grafiki: (.+) \\(DLSS (.+)\\)$",
+"Graphics profile: $1 (DLSS $2)"
 ]
 ],
 "fr": [
+[
+"DLSS Maximum Performance – ładniejszy obraz, opóźnienie ok. 2 ms wyższe",
+"DLSS Maximum Performance – nicer image, latency about 2 ms higher"
+],
+[
+"DLSS Ultra Performance – niższe opóźnienie i więcej prawdziwych klatek",
+"DLSS Ultra Performance – lower latency and more real frames"
+],
 [
 "karta częściej dochodziła do limitu mocy w cięższych scenach",
 "the GPU hit the power limit more often in heavier scenes"
@@ -4534,6 +4570,10 @@ $script:TrDaneEN = @'
 [
 "temperatura w normie, więc to nie kurz ani chłodzenie",
 "temperature is normal, so it is not dust or cooling"
+],
+[
+"Generator klatek, Reflex i reszta ustawień bez zmian.",
+"Frame generation, Reflex and the other settings stay the same."
 ],
 [
 "Kliknij – karta sesji trafi do schowka.",
@@ -4566,6 +4606,10 @@ $script:TrDaneEN = @'
 [
 "najniższe opóźnienie",
 "lowest latency"
+],
+[
+"Przełącza na profil",
+"Switches to the profile"
 ],
 [
 "sieć bez Starlinka",

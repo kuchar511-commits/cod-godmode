@@ -15,6 +15,8 @@
 # v25 (29.11.2026, 1.10.0): Get-RaportSkok – raport otwarty od razu na meczu / sekcji (plik przejściowy z przekierowaniem,
 #      bo Windows gubi #kotwicę przy otwieraniu pliku); Start-Raport -Kotwica. 1.10.1: VRAM w statystykach GPU (vMax, vTot, v95Pct),
 #      „brak zdarzeń w dzienniku” jako szum diagnostyki.
+# v51 (21.12.2026, 1.30.0): profile grafiki (Get-/Set-ProfilGrafiki: „Opóźnienie” – DLSS Ultra Performance, „Balans” – DLSS Maximum
+#      Performance; wzorzec z kopią w _kopie_zapasowe), bez podpowiedzi o Discordzie Phoenix (tylko dla kont Nitro).
 # v50 (20.12.2026, 1.29.2): trend karty rozróżnia przyczynę – temperatura wyższa niż zwykle (warn, rada: chłodzenie) albo sam limit mocy
 #      przy zwykłej temperaturze (info, „Karta częściej na limicie mocy” – cięższe sceny, nie kurz); pola rodzaj i tytul.
 # v49 (19.12.2026, 1.29.0): trend karty (Get-TrendKarty – temperatura i czas na limicie mocy na tle 10 poprzednich sesji; podsumowanie
@@ -1512,7 +1514,7 @@ function Invoke-KontrolaPrzedStartem([switch]$TylkoOdczyt, $SeriaPingow) {   # v
     $ov = [string](Get-RejWartosc 'HKLM:\SYSTEM\CurrentControlSet\Control\Power\User\PowerSchemes' 'ActiveOverlayAcPowerScheme')
     $optZas = $true; try { $optZas = [bool](Get-UstawieniaTrybu).optZasilanie } catch {}   # v36: tryb gry sam przełącza zasilanie na czas gry
     if ($ov -and $ov -ne 'ded574b5-45a0-4f42-8737-46345c09c238' -and -not $optZas) { $inf.Add('tryb zasilania Windows (na zasilaczu) inny niż „Najlepsza wydajność”: Ustawienia → System → Zasilanie') }
-    try { $dsc = Get-DiscordStary; if ($dsc) { $inf.Add($dsc.tekst) } } catch {}   # v49: stary Discord (Electron) – podpowiedź o nowej wersji Phoenix
+    # v51: bez podpowiedzi o Discordzie Phoenix – wczesny dostęp tylko dla kont Nitro (Get-DiscordStary zostaje)
     # v8.2: monitor na maksymalnym odświeżaniu (po aktualizacji sterownika lub ponownym podłączeniu HDMI Windows potrafi zejść na 60–144 Hz)
     try {
         $vcs = @(Get-CimInstance Win32_VideoController -ErrorAction Stop | Where-Object { $_.CurrentRefreshRate -gt 0 })
@@ -3317,4 +3319,37 @@ function Copy-KartaDoSchowka([string]$Plik) {
         $fl = New-Object System.Collections.Specialized.StringCollection; [void]$fl.Add($Plik); $do.SetFileDropList($fl)
         [System.Windows.Clipboard]::SetDataObject($do, $true); return $true
     } catch { return $false }
+}
+
+# =====================================================================================================
+# v51 (1.30.0): profile grafiki jednym kliknięciem – tylko tryb DLSS (generator klatek, Reflex i reszta wzorca bez zmian)
+# =====================================================================================================
+$script:ProfileGrafiki = @(
+    [ordered]@{ id = 'opoznienie'; nazwa = 'Opóźnienie'; opis = 'DLSS Ultra Performance – niższe opóźnienie i więcej prawdziwych klatek'; zmiany = [ordered]@{ 'DLSSPerfModeMP@0' = 'Ultra Performance' } },
+    [ordered]@{ id = 'balans'; nazwa = 'Balans'; opis = 'DLSS Maximum Performance – ładniejszy obraz, opóźnienie ok. 2 ms wyższe'; zmiany = [ordered]@{ 'DLSSPerfModeMP@0' = 'Maximum Performance' } }
+)
+function Get-ProfilGrafiki {   # aktywny profil według wzorca; id '' = własne ustawienie; $null = wzorzec bez trybu DLSS
+    $wzP = Join-Path $PSScriptRoot 'COD_wzorzec.json'; if (-not (Test-Path $wzP)) { return $null }
+    $wz = $null; try { $wz = [IO.File]::ReadAllText($wzP) | ConvertFrom-Json } catch { return $null }
+    if (-not $wz -or -not $wz.ustawienia -or -not $wz.ustawienia.PSObject.Properties['DLSSPerfModeMP@0']) { return $null }
+    $dl = [string]$wz.ustawienia.'DLSSPerfModeMP@0'
+    foreach ($pr in $script:ProfileGrafiki) {
+        $zg = $true; foreach ($kl in @($pr.zmiany.Keys)) { if ([string]$wz.ustawienia.$kl -ne [string]$pr.zmiany[$kl]) { $zg = $false } }
+        if ($zg) { return [pscustomobject]@{ id = $pr.id; nazwa = $pr.nazwa; opis = $pr.opis; dlss = $dl } }
+    }
+    return [pscustomobject]@{ id = ''; nazwa = 'własny'; opis = ''; dlss = $dl }
+}
+function Set-ProfilGrafiki([string]$Id) {   # zmienia wzorzec (kopia poprzedniego w _kopie_zapasowe); do gry – Kontrola (Graj przy starcie albo „Popraw teraz”)
+    $pr = @($script:ProfileGrafiki | Where-Object { $_.id -eq $Id })[0]; if (-not $pr) { return 'nieznany profil' }
+    if (Get-TestAB) { return 'trwa test A/B – najpierw go zakończ' }
+    $wzP = Join-Path $PSScriptRoot 'COD_wzorzec.json'; if (-not (Test-Path $wzP)) { return 'brak wzorca' }
+    try {
+        $kd = Join-Path $PSScriptRoot '_kopie_zapasowe'; if (-not (Test-Path $kd)) { New-Item -ItemType Directory -Force -Path $kd | Out-Null }
+        Copy-Item $wzP (Join-Path $kd ('COD_wzorzec.json.backup_' + (Get-Date).ToString('yyyyMMdd_HHmmss') + '_profil')) -Force
+        $wz = [IO.File]::ReadAllText($wzP) | ConvertFrom-Json
+        foreach ($kl in @($pr.zmiany.Keys)) { if ($wz.ustawienia.PSObject.Properties[$kl]) { $wz.ustawienia.$kl = [string]$pr.zmiany[$kl] } else { $wz.ustawienia | Add-Member -NotePropertyName $kl -NotePropertyValue ([string]$pr.zmiany[$kl]) } }
+        [IO.File]::WriteAllText($wzP, ($wz | ConvertTo-Json -Depth 4), $statUtf8)
+        Stat-Log ('Profil grafiki: ' + $pr.nazwa + ' (' + ((@($pr.zmiany.Keys) | ForEach-Object { $_ + ' = ' + $pr.zmiany[$_] }) -join ', ') + ')')
+        return $pr.nazwa
+    } catch { return 'Błąd' }
 }

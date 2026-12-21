@@ -127,6 +127,9 @@ function Get-SeriaZCsv([string]$Path, [int]$Max = 1200) {
     return $o
 }
 
+# v41 (21.12.2026, 1.30.0): podział rajdów DMZ – odcinek dzielony także w środku, gdy ≥2 min bez generatora (menu między rajdami
+#      bez ekranu ładowania; wcześniej np. 90 min liczone jako jeden mecz); przycięcia w walce sesji = suma meczów z ≥1 min walki
+#      (jak w historii meczów, panelu i karcie sesji).
 # v40 (19.12.2026, 1.29.1): ekrany ultra wide – raport na szerokość okna (do 3400 px), od 2200 px sekcje pod sesją (Dni, Tygodnie,
 #      Godziny, Wersje, Benchmarki) w dwóch kolumnach; pasek sekcji podświetla sekcję najbliżej nad paskiem (także przy dwóch kolumnach).
 # v39 (19.12.2026, 1.29.0): tablica wyników na początku raportu – ostatnia sesja na tle 7 ostatnich (przycięcia w walce, czas na 240 Hz,
@@ -257,6 +260,27 @@ function Get-MeczeZCsv([string]$Path, $Limit, $Sl) {
         if ($koniec) { $odc2.Add($koniec) }
     }
     $odc = $odc2
+    # v41: podział w środku odcinka – ≥2 min (2 bloki po 1 min) z przewagą okien bez generatora = menu między rajdami bez ekranu ładowania
+    $odc3 = New-Object System.Collections.Generic.List[object]
+    foreach ($o in $odc) {
+        $a = $o[0]; $b = $o[1]
+        if (($b - $a + 1) -lt 72) { $odc3.Add($o); continue }   # odcinek krótszy niż 6 min – bez podziału
+        $blk = New-Object System.Collections.Generic.List[object]
+        for ($q = $a; $q -le $b; $q += 12) { $qd = [Math]::Min($b, $q + 11); $blk.Add(@($q, $qd, (($qd - $q) -ge 11 -and (& $udzial $q $qd) -ge 0.6))) }
+        $pocz = $a; $iB = 0
+        while ($iB -lt $blk.Count) {
+            if (-not $blk[$iB][2]) { $iB++; continue }
+            $jB = $iB; while ($jB -lt $blk.Count -and $blk[$jB][2]) { $jB++ }
+            if (($jB - $iB) -ge 2 -and $iB -gt 0 -and $jB -lt $blk.Count) {   # bieg w środku (brzegi przycina v17.1)
+                $lo = $blk[$iB][0]; $hi = $blk[$jB - 1][1]
+                if ($lo - 1 -ge $pocz) { $odc3.Add(@($pocz, ($lo - 1))) }
+                $odc3.Add(@($lo, $hi)); $pocz = $hi + 1
+            }
+            $iB = $jB
+        }
+        if ($pocz -le $b) { $odc3.Add(@($pocz, $b)) }
+    }
+    $odc = $odc3
     $wyn = New-Object System.Collections.ArrayList; $nr = 0
     foreach ($o in $odc) {
         $a = $o[0]; $b = $o[1]; $ol = New-Object System.Collections.Generic.List[object]; for ($i = $a; $i -le $b; $i++) { if (-not $zly[$i]) { $ol.Add($w[$i]) } }
@@ -608,7 +632,8 @@ const CELN = (D && D.celN >= 30) ? D.celN : 240;   // v29: cel klatek z limitu g
   const przycMecze = s => {
     const mm = lista((D.mecze || {})[s.plik]).filter(m => m.typ === 'mecz' && m.p50g != null);
     if (mm.length) { const p = mm.reduce((a, m) => a + m.p50g, 0), sek = mm.reduce((a, m) => a + (m.sekG || 0), 0);
-      const wp = mm.reduce((a, m) => a + (m.sekW != null ? (m.p50w || 0) : 0), 0), ws = mm.reduce((a, m) => a + (m.sekW || 0), 0);   // v36: przycięcia w walce
+      const mw = mm.filter(m => m.sekW != null && m.sekW >= 60);   // v41: jak w historii meczów – mecze z ≥1 min walki
+      const wp = mw.reduce((a, m) => a + (m.p50w || 0), 0), ws = mw.reduce((a, m) => a + (m.sekW || 0), 0);   // v36: przycięcia w walce
       return { n: p, min: sek / 60, h: sek >= 60 ? p * 3600 / sek : null, przycz: przyczSuma(mm), przTlo: przTloSuma(mm), wn: ws >= 60 ? wp : null, wh: ws >= 60 ? wp * 3600 / ws : null, wmin: ws >= 60 ? ws / 60 : null }; }   // v37: wmin
     if (s.p50m != null && s.mMin != null && s.mMin > 0) { const wOk = s.p50w != null && s.wMin != null && s.wMin > 0; return { n: s.p50m, min: s.mMin, h: s.p50m * 60 / s.mMin, wn: wOk ? s.p50w : null, wh: wOk ? s.p50w * 60 / s.wMin : null, wmin: wOk ? s.wMin : null }; }
     return null;

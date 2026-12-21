@@ -262,6 +262,8 @@ function Show-PytanieZamknijGre {
         Log ("Wyjście z gry z panelu trybu gry (jak Alt+F4; okien: $n)")
     }
 }
+# v60 (21.12.2026, COD Godmode 1.30.0): przycięcia w walce sesji (panel, dziennik, historia sesji, karta, widżet) = suma meczów
+#     z ≥1 min walki – ta sama liczba co w historii meczów i raporcie (wcześniej doliczane krótkie odcinki, np. baza DMZ).
 # v59 (20.12.2026, COD Godmode 1.29.2): karta na tle poprzednich sesji – tytuł i rada według przyczyny (temperatura: ostrzeżenie,
 #     sam limit mocy przy zwykłej temperaturze: informacja „Karta częściej na limicie mocy”, bez rady o kurzu).
 # v58 (19.12.2026, COD Godmode 1.29.0): po sesji – karta na tle poprzednich sesji (temperatura, limit mocy; powiadomienie, gdy rośnie),
@@ -382,7 +384,7 @@ function Update-PrzycMeczy([switch]$Koniec) {
         $p = 0; $sek = 0.0; $pz = @{}; $pt = @{}; $pW = 0; $sekW = 0.0; $jestW = $false
         foreach ($m in $mm) {
             if ($null -ne $m.p50g -and $null -ne $m.sekG) { $p += [int]$m.p50g; $sek += [double]$m.sekG }
-            if ($null -ne $m.p50w -and $null -ne $m.sekW) { $pW += [int]$m.p50w; $sekW += [double]$m.sekW; $jestW = $true }   # v55: przycięcia w walce
+            if ($null -ne $m.p50w -and $null -ne $m.sekW -and [double]$m.sekW -ge 60) { $pW += [int]$m.p50w; $sekW += [double]$m.sekW; $jestW = $true }   # v55: przycięcia w walce; v60: tylko mecze z ≥1 min walki (jak historia meczów)
             if ($m.przycz) { foreach ($kz in @($m.przycz.Keys)) { $pz[$kz] = [int]$pz[$kz] + [int]$m.przycz[$kz] } }   # v29: przyczyny przycięć
             if ($m.przTlo) { foreach ($kz in @($m.przTlo.Keys)) { $pt[$kz] = [int]$pt[$kz] + [int]$m.przTlo[$kz] } }   # v48: które programy w tle
         }
