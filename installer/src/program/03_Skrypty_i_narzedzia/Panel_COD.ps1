@@ -12,6 +12,8 @@
 #      czas na 240 Hz, kształt = lekki / ciężki, najlepszy ▲ i najsłabszy ▼, klik → raport na tym meczu); przyciski z potwierdzeniem
 #      (.potw) i opisem (.opis), dwa rzędy przy długich etykietach. Podgląd po najechaniu znika od razu po zjechaniu z ikony.
 #      Kliknięcie poza panelem (Gotowość, na żywo, koniec) zamyka go.
+# v27 (22.12.2026, 1.31.1): barwy biegną wokół ramki (osobny wątek, bez rozmycia co klatkę), okno pojawia się i znika w całości w rytmie
+#      odświeżania ekranu, kafle przebudowywane tylko po zmianie danych, akcja przycisku po zniknięciu panelu
 # v26 (22.12.2026, 1.31.0): platyna zamiast złota, obwódka chroma pokazująca stan i chroma na „Graj” (siła i ruch z Ustawień), ikona
 #      z paska zegara w panelach, kafel z problemem: krawędź w kolorze stanu i kliknięcie = naprawa; w podglądzie kolor tylko przy uwadze.
 # v25 (19.12.2026, 1.29.0): mini wykres ostatnich sesji pod tekstem po prawej (model .sesjeWykres: wysokość = czas na limicie klatek,
@@ -193,10 +195,164 @@ $script:PanelNatKolory = @{ ok = '#6CCB5F'; warn = '#FCE100'; crit = '#FF99A4'; 
 $script:PanelChroma = @{ sila = 60; ruch = $true }
 try { if (Get-Command Get-UstawieniaTrybu -ErrorAction SilentlyContinue) { $uCh = Get-UstawieniaTrybu; if ($null -ne $uCh.chromaSila) { $script:PanelChroma.sila = [int]$uCh.chromaSila }; if ($null -ne $uCh.chromaRuch) { $script:PanelChroma.ruch = [bool]$uCh.chromaRuch } } } catch {}
 function Test-ChromaRuch {   # ruch tylko przy otwartym panelu i bez gry – żadnego obciążenia karty w meczu
-    if (-not $script:PanelChroma.ruch -or [int]$script:PanelChroma.sila -le 0) { return $false }
+    if ($script:PanelBezRuchu -or -not $script:PanelChroma.ruch -or [int]$script:PanelChroma.sila -le 0) { return $false }
     try { if (Get-Process -Name $(if ($codProcNames) { $codProcNames } else { @('cod', 'sp26-cod') }) -ErrorAction SilentlyContinue) { return $false } } catch {}
     return $true
 }
+# v27 (1.31.1): barwy biegnące wokół ramki i płynne pojawianie się okna – kod C# we własnych wątkach (raz do DLL, Add-TypeCache)
+$script:chromaSrc = @'
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+namespace CodGm {
+// Pierścień chroma: barwy biegną wokół ramki. Ruch liczy osobny wątek, więc odświeżanie panelu go nie zatrzymuje.
+public class Pierscien : FrameworkElement {
+    public double Rog = 8; public double Alfa = 0.6; public bool Ruch; public bool Zewnatrz; public double Okres = 8; public string Barwy = "";
+    static Dispatcher watek; static readonly object blokada = new object(); static readonly Stopwatch zegar = Stopwatch.StartNew();
+    static readonly Dictionary<string, BitmapSource> mapy = new Dictionary<string, BitmapSource>();
+    HostVisual gosc; VisualTarget cel; DrawingVisual rys; Size rozm;
+    public static int Aktywne;
+    public Pierscien() { IsHitTestVisible = false; PresentationSource.AddSourceChangedHandler(this, delegate(object s, SourceChangedEventArgs e) { if (e.NewSource == null) Stop(); else Start(); }); }
+    static Dispatcher Watek() {
+        lock (blokada) {
+            if (watek != null) return watek;
+            ManualResetEvent ok = new ManualResetEvent(false);
+            Thread t = new Thread(delegate() { watek = Dispatcher.CurrentDispatcher; ok.Set(); Dispatcher.Run(); });
+            t.SetApartmentState(ApartmentState.STA); t.IsBackground = true; t.Name = "COD Godmode chroma"; t.Priority = ThreadPriority.AboveNormal; t.Start(); ok.WaitOne();
+            return watek;
+        }
+    }
+    static BitmapSource Mapa(string barwy) {
+        lock (mapy) {
+            BitmapSource m; if (mapy.TryGetValue(barwy, out m)) return m;
+            string[] h = barwy.Split(','); int n = h.Length; Color[] c = new Color[n];
+            for (int i = 0; i < n; i++) c[i] = (Color)ColorConverter.ConvertFromString(h[i]);
+            const int W = 512; byte[] p = new byte[W * W * 4];
+            for (int y = 0; y < W; y++) for (int x = 0; x < W; x++) {
+                double a = (Math.Atan2(y - W / 2 + 0.5, x - W / 2 + 0.5) / (2 * Math.PI) + 1) % 1 * n; int i = (int)a % n; double f = a - Math.Floor(a); f = f * f * (3 - 2 * f);
+                Color k = c[i], l = c[(i + 1) % n]; int o = (y * W + x) * 4;
+                p[o] = (byte)(k.B + (l.B - k.B) * f); p[o + 1] = (byte)(k.G + (l.G - k.G) * f); p[o + 2] = (byte)(k.R + (l.R - k.R) * f); p[o + 3] = 255;
+            }
+            m = BitmapSource.Create(W, W, 96, 96, PixelFormats.Bgra32, null, p, W * 4); m.Freeze(); mapy[barwy] = m; return m;
+        }
+    }
+    static ImageBrush Pedzel(BitmapSource m, Size s, double alfa, RotateTransform ob) {
+        double r = Math.Sqrt(s.Width * s.Width + s.Height * s.Height) / 2 + 12;
+        ImageBrush b = new ImageBrush(m); b.ViewportUnits = BrushMappingMode.Absolute; b.Viewport = new Rect(s.Width / 2 - r, s.Height / 2 - r, 2 * r, 2 * r);
+        b.Stretch = Stretch.Fill; b.TileMode = TileMode.None; b.Opacity = alfa; b.Transform = ob; return b;
+    }
+    static void Rysuj(DrawingContext dc, BitmapSource m, Size s, double rog, double alfa, bool zewn, RotateTransform ob) {
+        int n = zewn ? 7 : 16;
+        for (int i = 0; i < n; i++) {   // poświata: cienkie warstwy o malejącej sile zamiast rozmycia liczonego co klatkę
+            double f = 1 - i / (double)n, d = zewn ? -(2.0 + i) : 1.9 + i, a = alfa * (zewn ? 0.34 : 0.24) * f * f;
+            if (s.Width - 2 * d < 4 || s.Height - 2 * d < 4 || a < 0.003) continue;
+            dc.DrawRoundedRectangle(null, new Pen(Pedzel(m, s, a, ob), 1.02), new Rect(d, d, s.Width - 2 * d, s.Height - 2 * d), Math.Max(1, rog - d), Math.Max(1, rog - d));
+        }
+        double g = zewn ? 1.5 : 1.5, z = zewn ? -0.75 : 0.75;
+        dc.DrawRoundedRectangle(null, new Pen(Pedzel(m, s, Math.Min(1, alfa * (zewn ? 1.4 : 1.25)), ob), g), new Rect(z, z, s.Width - 2 * z, s.Height - 2 * z), rog - z, rog - z);
+    }
+    static double Kat(double okres) { return (zegar.Elapsed.TotalSeconds / okres * 360) % 360; }
+    void Start() {
+        if (!Ruch || gosc != null) return;
+        gosc = new HostVisual(); AddVisualChild(gosc); Interlocked.Increment(ref Aktywne); HostVisual g = gosc; rozm = new Size(0, 0);
+        Watek().BeginInvoke(new Action(delegate() { try { VisualTarget v = new VisualTarget(g); rys = new DrawingVisual(); v.RootVisual = rys; cel = v; } catch { } }));
+        Przerysuj(RenderSize);
+    }
+    void Stop() {
+        if (gosc == null) return;
+        HostVisual g = gosc; gosc = null; Interlocked.Decrement(ref Aktywne);
+        Watek().BeginInvoke(new Action(delegate() { try { if (cel != null) { cel.RootVisual = null; cel.Dispose(); } } catch { } cel = null; rys = null; }));
+        try { RemoveVisualChild(g); } catch { }
+    }
+    public void Odswiez() { rozm = new Size(0, 0); InvalidateVisual(); Przerysuj(RenderSize); }   // zmiana siły lub stanu bez przeskoku barw
+    void Przerysuj(Size s) {
+        if (gosc == null || s.Width < 4 || s.Height < 4 || s == rozm) return;
+        rozm = s; BitmapSource m = Mapa(Barwy); double rog = Rog, alfa = Alfa, okres = Okres; bool ze = Zewnatrz;
+        Watek().BeginInvoke(new Action(delegate() {
+            if (rys == null) return;
+            RotateTransform ob = new RotateTransform(0, s.Width / 2, s.Height / 2); double k = Kat(okres);
+            DoubleAnimation an = new DoubleAnimation(k, k + 360, new Duration(TimeSpan.FromSeconds(okres))); an.RepeatBehavior = RepeatBehavior.Forever; Timeline.SetDesiredFrameRate(an, 60);
+            using (DrawingContext dc = rys.RenderOpen()) Rysuj(dc, m, s, rog, alfa, ze, ob);
+            ob.BeginAnimation(RotateTransform.AngleProperty, an);
+        }));
+    }
+    protected override int VisualChildrenCount { get { return gosc != null ? 1 : 0; } }
+    protected override Visual GetVisualChild(int i) { return gosc; }
+    protected override Size MeasureOverride(Size a) { return new Size(0, 0); }
+    protected override Size ArrangeOverride(Size s) { Przerysuj(s); return s; }
+    protected override void OnRender(DrawingContext dc) {
+        if (gosc != null || RenderSize.Width < 4 || RenderSize.Height < 4) return;   // bez ruchu i w podglądzie PNG – rysunek stały
+        Rysuj(dc, Mapa(Barwy), RenderSize, Rog, Alfa, Zewnatrz, new RotateTransform(210, RenderSize.Width / 2, RenderSize.Height / 2));
+    }
+}
+// Pojawianie się i znikanie całego okna (razem ze szkłem): osobny wątek w rytmie odświeżania ekranu (DwmFlush), treść nie jest przerysowywana
+public class Wejscie {
+    [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
+    [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr h, int i, int v);
+    [DllImport("user32.dll")] static extern bool SetLayeredWindowAttributes(IntPtr h, uint k, byte a, uint f);
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr p, int x, int y, int cx, int cy, uint f);
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out R r);
+    [DllImport("user32.dll")] static extern bool IsWindow(IntPtr h);
+    [DllImport("dwmapi.dll")] static extern int DwmFlush();
+    [StructLayout(LayoutKind.Sequential)] struct R { public int L, T, P, D; }
+    readonly IntPtr h; double a; int przes, baza, nr; readonly object b = new object();
+    public double[] Klatki = new double[0]; public volatile bool Trwa;
+    public Wejscie(IntPtr okno) { h = okno; SetWindowLong(h, -20, GetWindowLong(h, -20) | 0x00080000); SetLayeredWindowAttributes(h, 0, 0, 2); }
+    void Ustaw(double na, int np) {
+        a = na; SetLayeredWindowAttributes(h, 0, (byte)Math.Round(255 * Math.Max(0, Math.Min(1, na))), 2);
+        if (np != przes) { R r; if (GetWindowRect(h, out r)) SetWindowPos(h, IntPtr.Zero, baza + np, r.T, 0, 0, 0x0001 | 0x0004 | 0x0010 | 0x0200 | 0x4000); przes = np; }
+    }
+    // cel = 1 pojawia się, 0 znika; droga w pikselach (w prawo); po = wykonane w wątku okna
+    public void Animuj(double cel, int droga, double ms, Action po) {
+        Dispatcher okno = Dispatcher.CurrentDispatcher; int moj; R r0; GetWindowRect(h, out r0);
+        lock (b) { moj = ++nr; if (!Trwa) baza = r0.L - przes; Trwa = true; }
+        Thread t = new Thread(delegate() {
+            List<double> kl = new List<double>(400); double a0, ost = 0; int p0, p1 = cel > 0 ? 0 : droga;
+            lock (b) { if (moj != nr) return; a0 = a; if (cel > 0 && a <= 0) Ustaw(0, droga); p0 = przes; }
+            DwmFlush(); Stopwatch sw = Stopwatch.StartNew();
+            while (true) {
+                double t1 = sw.Elapsed.TotalMilliseconds, x = Math.Min(1, t1 / ms); if (ost > 0) kl.Add(t1 - ost); ost = t1;
+                double ru = cel > 0 ? 1 - Math.Pow(1 - x, 4) : x * x, al = cel > 0 ? 1 - Math.Pow(1 - Math.Min(1, x * 1.4), 2) : x * (2 - x);
+                lock (b) { if (moj != nr || !IsWindow(h)) return; Ustaw(a0 + (cel - a0) * al, (int)Math.Round(p0 + (p1 - p0) * ru)); if (x >= 1) { Trwa = false; break; } }
+                if (DwmFlush() != 0) Thread.Sleep(4);
+            }
+            Klatki = kl.ToArray();
+            if (po != null) okno.BeginInvoke(po);
+        });
+        t.IsBackground = true; t.Priority = ThreadPriority.AboveNormal; t.Name = "COD Godmode okno"; t.Start();
+    }
+}
+}
+'@
+function Initialize-PanelChroma {
+    if ('CodGm.Pierscien' -as [type]) { return $true }
+    if ($script:chromaBrak) { return $false }
+    $rf = @('PresentationFramework', 'PresentationCore', 'WindowsBase', 'System.Xaml')
+    try { if (Get-Command Add-TypeCache -ErrorAction SilentlyContinue) { [void](Add-TypeCache 'CodGm.Pierscien' $script:chromaSrc $rf) } } catch {}
+    if (-not ('CodGm.Pierscien' -as [type])) { try { Add-Type -TypeDefinition $script:chromaSrc -ReferencedAssemblies $rf -ErrorAction Stop } catch { $script:chromaBrak = $true } }
+    return [bool]('CodGm.Pierscien' -as [type])
+}
+function Get-ChromaBarwy([string]$Stan = 'ok') {
+    switch ($Stan) {
+        'warn' { '#FFC400,#FFE59A,#E09A00,#FFD24D,#B87A00' }
+        'crit' { '#FF5A52,#FFB3AE,#D8342C,#FF7A73,#A82019' }
+        'off'  { '#8E949D,#D9DCE1,#6E737C,#B4B9C1' }
+        default { '#7FD8FF,#A5A0FF,#F0A0DC,#FFC79A,#D9F2A0,#8FE8CF' }
+    }
+}
+function New-PanelPierscien([string]$Stan = 'ok', [double]$Rog = 8, [switch]$Ruch, [switch]$Zewnatrz) {
+    $p = New-Object CodGm.Pierscien; $p.Rog = $Rog; $p.Zewnatrz = [bool]$Zewnatrz; $p.Ruch = [bool]$Ruch; $p.Barwy = Get-ChromaBarwy $Stan; $p.Alfa = Get-ChromaAlfa $Stan
+    return $p
+}
+function Get-ChromaAlfa([string]$Stan = 'ok') { $a = [Math]::Max(0, [Math]::Min(100, [int]$script:PanelChroma.sila)) / 100.0; if (@('warn', 'crit') -contains $Stan -and $a -lt 0.35) { $a = 0.35 }; return $a }
 function New-ChromaBrush([string]$Stan = 'ok', [double]$Mnoznik = 1.0, [switch]$Ruch) {
     $barwy = switch ($Stan) {
         'warn' { @('#FFC400', '#FFDD75', '#E09A00', '#FFC400') }
@@ -221,8 +377,19 @@ function New-ChromaBrush([string]$Stan = 'ok', [double]$Mnoznik = 1.0, [switch]$
 }
 # Obwódka + słaba poświata do wewnątrz, na wierzchu siatki okna; $Siatka = Grid; zwraca dodany element
 function Set-PanelChroma($Siatka, [string]$Stan = 'ok', [double]$Rog = 8, [switch]$Ruch) {
-    foreach ($e in @($Siatka.Children | Where-Object { [string]$_.Tag -eq 'chroma' })) { $Siatka.Children.Remove($e) }
+    $byl = @($Siatka.Children | Where-Object { [string]$_.Tag -eq 'chroma' }); $pusta = ([int]$script:PanelChroma.sila -le 0 -and @('warn', 'crit') -notcontains $Stan)
+    if (-not $pusta -and $byl.Count -eq 1 -and (Initialize-PanelChroma) -and $byl[0] -is [CodGm.Pierscien] -and $byl[0].Ruch -eq [bool]$Ruch) {   # v27: ta sama obwódka – tylko barwy i siła, bez przeskoku
+        $byl[0].Barwy = Get-ChromaBarwy $Stan; $byl[0].Alfa = Get-ChromaAlfa $Stan; $byl[0].Odswiez(); return $byl[0]
+    }
+    foreach ($e in $byl) { $Siatka.Children.Remove($e) }
     if ([int]$script:PanelChroma.sila -le 0 -and @('warn', 'crit') -notcontains $Stan) { return $null }
+    if (Initialize-PanelChroma) {
+        $p = New-PanelPierscien $Stan $Rog -Ruch:$Ruch; $p.Tag = 'chroma'
+        if ($Siatka.RowDefinitions.Count -gt 1) { [System.Windows.Controls.Grid]::SetRowSpan($p, $Siatka.RowDefinitions.Count) }
+        if ($Siatka.ColumnDefinitions.Count -gt 1) { [System.Windows.Controls.Grid]::SetColumnSpan($p, $Siatka.ColumnDefinitions.Count) }
+        [System.Windows.Controls.Panel]::SetZIndex($p, 50); [void]$Siatka.Children.Add($p)
+        return $p
+    }
     $w = New-Object System.Windows.Controls.Grid; $w.Tag = 'chroma'; $w.IsHitTestVisible = $false; $w.ClipToBounds = $true
     $pos = New-Object System.Windows.Controls.Border; $pos.CornerRadius = $Rog; $pos.BorderThickness = 9; $pos.Margin = '-5'; $pos.Opacity = 0.32
     $bl = New-Object System.Windows.Media.Effects.BlurEffect; $bl.Radius = 16; $bl.RenderingBias = 'Performance'; $pos.Effect = $bl
@@ -244,6 +411,11 @@ function New-PanelZnak([double]$Wys = 11) {
 function Set-PrzyciskChroma($bt, [switch]$Ruch) {
     $pg = New-Object System.Windows.Media.LinearGradientBrush([System.Windows.Media.ColorConverter]::ConvertFromString('#F4F5F7'), [System.Windows.Media.ColorConverter]::ConvertFromString('#C9CDD4'), 90.0); $pg.Freeze()
     $bt.Background = $pg; $bt.Foreground = ConvertTo-PanelBrush '#14161A'; $bt.FontWeight = 'SemiBold'
+    if (Initialize-PanelChroma) {   # v27
+        $bt.Template = [System.Windows.Markup.XamlReader]::Parse('<ControlTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" TargetType="Button"><Grid><Grid x:Name="Ch" IsHitTestVisible="False"/><Border x:Name="B" CornerRadius="4" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border></Grid><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Opacity" Value="0.92"/></Trigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="B" Property="Opacity" Value="0.8"/></Trigger></ControlTemplate.Triggers></ControlTemplate>')
+        if ([int]$script:PanelChroma.sila -gt 0) { [void]$bt.ApplyTemplate(); $sCh = $bt.Template.FindName('Ch', $bt); if ($sCh) { [void]$sCh.Children.Add((New-PanelPierscien 'ok' 4 -Ruch:$Ruch -Zewnatrz)) } }
+        return
+    }
     $bt.BorderBrush = $(if ([int]$script:PanelChroma.sila -gt 0) { New-ChromaBrush 'ok' 1.4 -Ruch:$Ruch } else { ConvertTo-PanelBrush '#C9CDD4' })
     $bt.Template = [System.Windows.Markup.XamlReader]::Parse('<ControlTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" TargetType="Button"><Grid><Border Margin="-2" CornerRadius="6" Background="{TemplateBinding BorderBrush}" Opacity="0.45"><Border.Effect><BlurEffect Radius="9" RenderingBias="Performance"/></Border.Effect></Border><Border Margin="-1.5" CornerRadius="5.5" Background="{TemplateBinding BorderBrush}"/><Border x:Name="B" CornerRadius="4" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border></Grid><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Opacity" Value="0.92"/></Trigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="B" Property="Opacity" Value="0.8"/></Trigger></ControlTemplate.Triggers></ControlTemplate>')
 }
@@ -768,9 +940,11 @@ function Update-CodPanelCard($root, $M) {
     $root.FindName('StopkaTekst').Text = [string]$M.stopka
     $mz = $root.FindName('Mecze')   # v26: linia z najlepszym / najsłabszym meczem (panel końcowy)
     if ($mz) { if ($M.mecze) { $mz.Text = (Format-PanelTekst ([string]$M.mecze)); $mz.Visibility = 'Visible' } else { $mz.Visibility = 'Collapsed' } }
-    $kp = $root.FindName('Kafle'); $kp.Children.Clear()
+    $kp = $root.FindName('Kafle')
     $nat = ([string]$root.Tag -eq 'natywny')
-    foreach ($k in @($M.kafle)) { if ($k) { [void]$kp.Children.Add($(if ($nat) { New-PanelKafelNat $k } else { New-PanelKafel $k })) } }
+    $pod = (@($M.kafle) | ForEach-Object { if ($_) { @($_.l, $_.v, $_.u, $_.st, $_.s, $_.prog, (@($_.spark) -join ','), $(if ($_.nap) { [string]$_.nap.b + [string]$_.nap.opis } else { '' })) -join '|' } }) -join '#'   # v27: te same dane – kafle zostają
+    $klikniety = [bool]@($kp.Children | Where-Object { $_.Opacity -lt 0.9 }).Count
+    if ($kp.Children.Count -eq 0 -or $klikniety -or [string]$kp.Uid -ne $pod) { $kp.Children.Clear(); $kp.Uid = $pod; foreach ($k in @($M.kafle)) { if ($k) { [void]$kp.Children.Add($(if ($nat) { New-PanelKafelNat $k } else { New-PanelKafel $k })) } } }
     $rada = $root.FindName('Rada')
     if (-not $script:PanelPorady) { $rada.Visibility = 'Collapsed' }   # v10: porady tylko w raporcie
     elseif ($M.rada -and $nat) {   # v9: pasek informacyjny jak InfoBar w Windows 11 (ikona stanu, tło w kolorze stanu)
@@ -803,7 +977,8 @@ function Update-CodPanelCard($root, $M) {
 function Show-CodPanel {
     param($Model, [double]$Seconds = 6, [switch]$CloseOnGameWindow, [switch]$CloseWhenGameForeground, [object]$AnchorRightPx = $null,
           [object[]]$Przyciski, [scriptblock]$Odswiez, [string]$RenderTo)
-    $root = New-CodPanelCard $Model $Przyciski
+    $bezR = $script:PanelBezRuchu; if ($RenderTo) { $script:PanelBezRuchu = $true }   # v27: podgląd PNG – obwódka stała
+    try { $root = New-CodPanelCard $Model $Przyciski } finally { $script:PanelBezRuchu = $bezR }
     try { Convert-TrDrzewo $root } catch {}   # v19: język
 
     $nat = ([string]$root.Tag -eq 'natywny')
@@ -831,7 +1006,7 @@ function Show-CodPanel {
         return
     }
 
-    $interaktywny = [bool]($Przyciski -and $Przyciski.Count)
+    $interaktywny = [bool]($Przyciski -and $Przyciski.Count); $plynne = $false; $ruchOkna = @{ w = $null; start = $false; skala = 1.0 }; $script:panelPo = $null
     $win = New-Object System.Windows.Window
     $przejrzysty = ($nat -and (Test-PanelPrzejrzysty))
     if ($przejrzysty) {
@@ -841,7 +1016,8 @@ function Show-CodPanel {
     } elseif ($nat -and (Initialize-PanelDwm)) {
         # v9: zwykłe okno bez ramki – tło rysuje system (akryl DWM), rogi i cień jak w menu Windows 11
         $win.WindowStyle = 'None'; $win.AllowsTransparency = $false; $win.ResizeMode = 'NoResize'; $win.Background = [System.Windows.Media.Brushes]::Transparent
-        $root.Opacity = 0
+        $plynne = [bool](Initialize-PanelChroma)   # v27: pojawia się i znika całe okno razem ze szkłem
+        if ($plynne) { $root.RenderTransform.X = 0 } else { $root.Opacity = 0 }
     } else {
         $nat = $false
         if ([string]$root.Tag -eq 'natywny') { $root.FindName('Tlo').Background = ConvertTo-PanelBrush '#202020' 245; $root.Margin = '26' }
@@ -858,6 +1034,7 @@ function Show-CodPanel {
         $ex = $ex -bor 0x08000000 -bor 0x00000080          # NOACTIVATE | TOOLWINDOW – nigdy nie zabiera fokusu
         if (-not $interaktywny -and -not $nat) { $ex = $ex -bor 0x00000020 }   # TRANSPARENT – powiadomienie przepuszcza mysz (styl warstwowy)
         [void][HudNative]::SetWindowLong($hwnd, -20, $ex)
+        if ($plynne) { try { $ruchOkna.w = New-Object CodGm.Wejscie($hwnd); $script:PanelOstRuch = $ruchOkna.w } catch { $ruchOkna.w = $null } }
         if ($nat -and -not $przejrzysty) {
             try {
                 ([System.Windows.Interop.HwndSource]::FromHwnd($hwnd)).CompositionTarget.BackgroundColor = [System.Windows.Media.Colors]::Transparent
@@ -876,8 +1053,10 @@ function Show-CodPanel {
         if ($script:panelZamykanie) { return }
         $script:panelZamykanie = $true
         foreach ($t in @($timer, $watch, $fgWatch, $odsw, $klik)) { if ($t) { $t.Stop() } }
+        $koniecP = { $poA = $script:panelPo; $script:panelPo = $null; try { $win.Close() } catch {}; if ($poA) { try { & $poA } catch {} } }   # v27: akcja przycisku po zniknięciu panelu – nie zacina animacji
+        if ($ruchOkna.w) { $win.IsHitTestVisible = $false; $ruchOkna.w.Animuj(0, [int](24 * $ruchOkna.skala), 170, [Action]$koniecP); return }
         $out = New-Object System.Windows.Media.Animation.DoubleAnimation(0.97, 0, [System.Windows.Duration][TimeSpan]::FromMilliseconds(260))
-        $out.add_Completed({ $win.Close() })
+        $out.add_Completed($koniecP)
         if ($nat) { $root.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $out) } else { $win.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $out) }
         $root.RenderTransform.BeginAnimation([System.Windows.Media.TranslateTransform]::XProperty, (New-Object System.Windows.Media.Animation.DoubleAnimation(0, 24, [System.Windows.Duration][TimeSpan]::FromMilliseconds(260))))
     }
@@ -896,12 +1075,14 @@ function Show-CodPanel {
             if ($lewo -ge ($wa.Left + 8) -and $lewo -lt $win.Left) { $win.Left = $lewo }
         }
         $ease = New-Object System.Windows.Media.Animation.CubicEase; $ease.EasingMode = 'EaseOut'
-        if ($nat) { $root.BeginAnimation([System.Windows.UIElement]::OpacityProperty, (New-Object System.Windows.Media.Animation.DoubleAnimation(0, 1, [System.Windows.Duration][TimeSpan]::FromMilliseconds(220)))) }
+        if ($ruchOkna.w) { try { $src2 = [System.Windows.PresentationSource]::FromVisual($win); if ($src2) { $ruchOkna.skala = $src2.CompositionTarget.TransformToDevice.M11 } } catch {} }
+        elseif ($nat) { $root.BeginAnimation([System.Windows.UIElement]::OpacityProperty, (New-Object System.Windows.Media.Animation.DoubleAnimation(0, 1, [System.Windows.Duration][TimeSpan]::FromMilliseconds(220)))) }
         else { $win.BeginAnimation([System.Windows.UIElement]::OpacityProperty, (New-Object System.Windows.Media.Animation.DoubleAnimation(0, 0.97, [System.Windows.Duration][TimeSpan]::FromMilliseconds(200)))) }
         $a2 = New-Object System.Windows.Media.Animation.DoubleAnimation($(if ($nat) { 24 } else { 34 }), 0, [System.Windows.Duration][TimeSpan]::FromMilliseconds(360)); $a2.EasingFunction = $ease
-        $root.RenderTransform.BeginAnimation([System.Windows.Media.TranslateTransform]::XProperty, $a2)
+        if (-not $ruchOkna.w) { $root.RenderTransform.BeginAnimation([System.Windows.Media.TranslateTransform]::XProperty, $a2) }
         $i = 0
         foreach ($ch in $root.FindName('Kafle').Children) {
+            if ($ruchOkna.w) { break }   # v27: całe okno wchodzi jednym ruchem, z gotową treścią
             $ch.Opacity = 0; $ch.RenderTransform = New-Object System.Windows.Media.TranslateTransform(0, 6)
             $o = New-Object System.Windows.Media.Animation.DoubleAnimation(0, 1, [System.Windows.Duration][TimeSpan]::FromMilliseconds(220)); $o.BeginTime = [TimeSpan]::FromMilliseconds(160 + $i * 70)
             $ch.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $o)
@@ -910,9 +1091,10 @@ function Show-CodPanel {
             $i++
         }
         $bar = $root.FindName('Bar')
-        $bar.BeginAnimation([System.Windows.FrameworkElement]::WidthProperty, (New-Object System.Windows.Media.Animation.DoubleAnimation(0, $bar.Parent.ActualWidth, [System.Windows.Duration][TimeSpan]::FromSeconds([Math]::Max(1, $Seconds - 0.3)))))
+        $aBar = New-Object System.Windows.Media.Animation.DoubleAnimation(0, $bar.Parent.ActualWidth, [System.Windows.Duration][TimeSpan]::FromSeconds([Math]::Max(1, $Seconds - 0.3))); [System.Windows.Media.Animation.Timeline]::SetDesiredFrameRate($aBar, 60)
+        $bar.BeginAnimation([System.Windows.FrameworkElement]::WidthProperty, $aBar)
         $p = New-Object System.Windows.Media.Animation.DoubleAnimation(1, 0.35, [System.Windows.Duration][TimeSpan]::FromMilliseconds(700))
-        $p.AutoReverse = $true; $p.RepeatBehavior = [System.Windows.Media.Animation.RepeatBehavior]::Forever
+        [System.Windows.Media.Animation.Timeline]::SetDesiredFrameRate($p, 30); $p.AutoReverse = $true; $p.RepeatBehavior = [System.Windows.Media.Animation.RepeatBehavior]::Forever
         $root.FindName('Dot').BeginAnimation([System.Windows.UIElement]::OpacityProperty, $p)
     })
 
@@ -942,7 +1124,7 @@ function Show-CodPanel {
                     $tq.add_Tick({ param($t0, $e0) $t0.Stop(); try { $b0 = $t0.Tag; $b0.Content = (Tr ([string]$b0.DataContext.t)); $b0.DataContext.czas = $null } catch {} }); $tq.Start()
                     return
                 }
-                $akcja = $s.Tag; & $fadeOut; if ($akcja) { try { & $akcja } catch {} } })
+                if ($script:panelZamykanie) { return }; $script:panelPo = $s.Tag; & $fadeOut })
         }
         $root.FindName('Zamknij').add_Click({ & $fadeOut })
         # v16: kliknięcie poza panelem zamyka go (jak wysuwane okna Windows) – tylko odczyt stanu przycisku myszy co 50 ms, bez haka myszy;
@@ -977,6 +1159,12 @@ function Show-CodPanel {
     }
 
     if ($nat -and -not $interaktywny) { $root.add_MouseLeftButtonUp({ & $fadeOut }) }   # v9: powiadomienie zamyka się kliknięciem (jak w Windows)
+    if ($plynne) {   # v27: ruch dopiero po narysowaniu treści (zapas: 500 ms), wysokość po odświeżeniu trzyma się dołu ekranu
+        $startR = { if ($ruchOkna.w -and -not $ruchOkna.start -and -not $script:panelZamykanie) { $ruchOkna.start = $true; $ruchOkna.w.Animuj(1, [int](24 * $ruchOkna.skala), 240, $null) } }
+        $win.add_ContentRendered($startR)
+        $tR = New-Object System.Windows.Threading.DispatcherTimer; $tR.Interval = [TimeSpan]::FromMilliseconds(500); $tR.add_Tick({ $tR.Stop(); & $startR }); $tR.Start()
+        $win.add_SizeChanged({ if ($ruchOkna.start -and -not $script:panelZamykanie) { $win.Top = [System.Windows.SystemParameters]::WorkArea.Bottom - $win.ActualHeight - 12 + $root.Margin.Bottom } })
+    }
     $win.Show(); $timer.Start()
     [System.Windows.Threading.Dispatcher]::PushFrame($frame)
     foreach ($t in @($timer, $watch, $fgWatch, $odsw, $klik)) { if ($t) { $t.Stop() } }
@@ -1163,11 +1351,15 @@ function New-CodPodgladOkno([string]$RenderTo) {
     $border = New-Object System.Windows.Controls.Border; $border.Width = 300; $border.Padding = '14,12,14,12'; $border.CornerRadius = 8
     $border.BorderBrush = ConvertTo-PanelBrush '#FFFFFF' 34; $border.BorderThickness = 1
     $border.Child = New-CodPodgladTresc $M
-    if ([int]$script:PanelChroma.sila -gt 0 -or @('warn', 'crit') -contains [string]$M.stan) { $border.BorderBrush = New-ChromaBrush $(if ($M.stan) { [string]$M.stan } else { 'ok' }); $border.BorderThickness = 1.4 }   # v26
+    $ramka = $border
+    if (Initialize-PanelChroma) {   # v27: ta sama obwódka co w panelach
+        $ramka = New-Object System.Windows.Controls.Grid; [void]$ramka.Children.Add($border); $border.BorderBrush = [System.Windows.Media.Brushes]::Transparent
+        [void](Set-PanelChroma $ramka $(if ($M.stan) { [string]$M.stan } else { 'ok' }) 8 -Ruch:(-not $RenderTo -and (Test-ChromaRuch)))
+    } elseif ([int]$script:PanelChroma.sila -gt 0 -or @('warn', 'crit') -contains [string]$M.stan) { $border.BorderBrush = New-ChromaBrush $(if ($M.stan) { [string]$M.stan } else { 'ok' }); $border.BorderThickness = 1.4 }   # v26
     if ($RenderTo) {   # podgląd do PNG (test): tło jak tapeta + rozmyte szkło
         $bg = New-Object System.Windows.Controls.Grid; $gr = New-Object System.Windows.Media.LinearGradientBrush; $gr.StartPoint = '0,0'; $gr.EndPoint = '1,1'
         foreach ($s in @(@('#0E3A44', 0), @('#2A0C14', 0.55), @('#6E0E1A', 1))) { $gr.GradientStops.Add((New-Object System.Windows.Media.GradientStop([System.Windows.Media.ColorConverter]::ConvertFromString($s[0]), $s[1]))) }
-        $bg.Background = $gr; $border.Margin = '24'; $border.Background = ConvertTo-PanelBrush '#18181A' ([Math]::Min(230, [int]$script:PanelTlo.alfa + 110)); [void]$bg.Children.Add($border)
+        $bg.Background = $gr; $ramka.Margin = '24'; $border.Background = ConvertTo-PanelBrush '#18181A' ([Math]::Min(230, [int]$script:PanelTlo.alfa + 110)); [void]$bg.Children.Add($ramka)
         $bg.Measure([System.Windows.Size]::new([double]::PositiveInfinity, [double]::PositiveInfinity)); $bg.Arrange([System.Windows.Rect]::new($bg.DesiredSize)); $bg.UpdateLayout()
         $rtb = New-Object System.Windows.Media.Imaging.RenderTargetBitmap([int]($bg.ActualWidth * 2), [int]($bg.ActualHeight * 2), 192, 192, [System.Windows.Media.PixelFormats]::Pbgra32); $rtb.Render($bg)
         $enc = New-Object System.Windows.Media.Imaging.PngBitmapEncoder; $enc.Frames.Add([System.Windows.Media.Imaging.BitmapFrame]::Create($rtb)); $fs = [IO.File]::Create($RenderTo); $enc.Save($fs); $fs.Close()
@@ -1179,7 +1371,7 @@ function New-CodPodgladOkno([string]$RenderTo) {
     $szklo = ($script:PanelStyl -eq 'natywny') -and (Initialize-PanelDwm)
     if ($szklo) { $win.AllowsTransparency = $false; $win.Background = [System.Windows.Media.Brushes]::Transparent }
     else { $win.AllowsTransparency = $true; $win.Background = [System.Windows.Media.Brushes]::Transparent; $border.Background = ConvertTo-PanelBrush '#1C1C1E' 240 }
-    $win.Content = $border
+    $win.Content = $ramka
     [void]$script:CodPodgladOkna.Add($win)   # v15
     $win.add_SourceInitialized({
         $hw = (New-Object System.Windows.Interop.WindowInteropHelper($win)).Handle
