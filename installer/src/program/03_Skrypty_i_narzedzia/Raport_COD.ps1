@@ -2,7 +2,7 @@
 # Uruchamiany z menu w zasobniku („Raport sesji”) i automatycznie po każdej sesji.
 # Wynik: 07_Call_of_Duty_MW4\Raport_sesji_COD.html. Autor: claude-opus-5-5, 6.11.2026 (v6), 7.11.2026 (v7: Doradca; v8: klatki, procesor w tle)
 
-param([switch]$Otworz, [string]$Kotwica)   # v26: -Kotwica 'm=<plik łącza>&nr=<mecz>' albo 's-tyg' – raport otwarty od razu w tym miejscu
+param([switch]$Otworz, [string]$Kotwica, [switch]$PrzeliczMecze, [string]$Znacznik)   # v26: -Kotwica 'm=<plik łącza>&nr=<mecz>' albo 's-tyg' – raport otwarty od razu w tym miejscu
 
 try { [System.Diagnostics.Process]::GetCurrentProcess().PriorityClass = 'BelowNormal' } catch {}
 $utf8 = New-Object System.Text.UTF8Encoding($false)
@@ -127,6 +127,9 @@ function Get-SeriaZCsv([string]$Path, [int]$Max = 1200) {
     return $o
 }
 
+# v42 (22.12.2026, 1.30.1): ekran ładowania krótszy niż 10 s (jedno okno z poborem mocy karty <42% zwykłego) też dzieli odcinki; oczekiwanie
+#      przed rajdem (generator działa, ale gra prawie nie używa procesora) to lobby, nie mecz – nie zawyża przycięć w walce ani 240 Hz.
+#      -PrzeliczMecze: historia_meczow.csv i przycięcia w historia_sesji.csv policzone od nowa z plików łącza (kopie w _kopie_zapasowe).
 # v41 (21.12.2026, 1.30.0): podział rajdów DMZ – odcinek dzielony także w środku, gdy ≥2 min bez generatora (menu między rajdami
 #      bez ekranu ładowania; wcześniej np. 90 min liczone jako jeden mecz); przycięcia w walce sesji = suma meczów z ≥1 min walki
 #      (jak w historii meczów, panelu i karcie sesji).
@@ -223,7 +226,7 @@ function Get-MeczeZCsv([string]$Path, $Limit, $Sl) {
         if ($null -ne $prevT -and $cz -lt $prevT) { $day = $day.AddDays(1) }; $prevT = $cz
         $w.Add([pscustomobject]@{ t = [double]([DateTimeOffset]($day + $cz)).ToUnixTimeMilliseconds(); ping = (ConvertTo-Liczba $k[2]); gt = (ConvertTo-Liczba $k[3]); gu = (ConvertTo-Liczba $k[6])
                                   fps = (ConvertTo-Liczba $k[12]); p50 = (ConvertTo-Liczba $k[14]); lat = (ConvertTo-Liczba $k[15]); real = (ConvertTo-Liczba $k[16])
-                                  gl = [string]$k[7]; cm = (ConvertTo-Liczba $k[9]); i = $w.Count; tlo = $(if ($k.Count -ge 18) { [string]$k[17] } else { '' })
+                                  gl = [string]$k[7]; cm = (ConvertTo-Liczba $k[9]); gw = (ConvertTo-Liczba $k[4]); cg = (ConvertTo-Liczba $k[11]); i = $w.Count; tlo = $(if ($k.Count -ge 18) { [string]$k[17] } else { '' })
                                   rz = $(if ($k.Count -ge 19) { [string]$k[18] } else { '' }); dpc = $(if ($k.Count -ge 20) { ConvertTo-Liczba $k[19] } else { $null }) })   # v21: limit karty (moc / temp), najbardziej obciążony rdzeń CPU; v33: indeks okna i skoki w tle
     }
     $n = $w.Count; if ($n -lt 24) { return $null }
@@ -236,12 +239,20 @@ function Get-MeczeZCsv([string]$Path, $Limit, $Sl) {
     if ($Sl) { $slSet = New-Object 'System.Collections.Generic.HashSet[long]'; for ($q = 0; $q -lt $Sl.t.Count; $q++) { if ($Sl.d[$q] -gt 0) { [void]$slSet.Add([long][Math]::Floor($Sl.t[$q] / 1000)) } } }
     $zly = New-Object bool[] $n
     for ($i = 0; $i -lt $n; $i++) { $x = $w[$i]; $zly[$i] = ($null -eq $x.fps -or $x.fps -le 0 -or ($null -ne $x.lat -and $x.lat -gt 80) -or ($null -ne $x.gu -and $x.gu -lt 20)) }
-    # granica = co najmniej 2 złe okna z rzędu
+    # v42: krótki ekran ładowania – pobór mocy karty wyraźnie poniżej zwykłego (mediana okien z klatkami); wystarczy jedno okno
+    $lad = New-Object bool[] $n
+    $gwS = @($w | Where-Object { $null -ne $_.gw -and $_.gw -gt 0 -and $null -ne $_.fps -and $_.fps -gt 0 } | ForEach-Object { [double]$_.gw } | Sort-Object)
+    if ($gwS.Count -ge 24) {
+        $gwP = 0.42 * $gwS[[int][Math]::Floor(($gwS.Count - 1) / 2)]
+        for ($i = 0; $i -lt $n; $i++) { if ($null -ne $w[$i].gw -and $w[$i].gw -lt $gwP) { $lad[$i] = $true; $zly[$i] = $true } }
+    }
+    # granica = co najmniej 2 złe okna z rzędu albo ekran ładowania (v42)
     $odc = New-Object System.Collections.Generic.List[object]; $st = -1; $i = 0
     while ($i -lt $n) {
         if (-not $zly[$i]) { if ($st -lt 0) { $st = $i }; $i++; continue }
         $j = $i; while ($j -lt $n -and $zly[$j]) { $j++ }
-        if (($j - $i) -ge 2 -or $j -ge $n) { if ($st -ge 0) { $odc.Add(@($st, ($i - 1))); $st = -1 } }
+        $jestLad = $false; for ($q = $i; $q -lt $j; $q++) { if ($lad[$q]) { $jestLad = $true } }
+        if (($j - $i) -ge 2 -or $jestLad -or $j -ge $n) { if ($st -ge 0) { $odc.Add(@($st, ($i - 1))); $st = -1 } }
         $i = $j
     }
     if ($st -ge 0) { $odc.Add(@($st, ($n - 1))) }
@@ -281,6 +292,19 @@ function Get-MeczeZCsv([string]$Path, $Limit, $Sl) {
         if ($pocz -le $b) { $odc3.Add(@($pocz, $b)) }
     }
     $odc = $odc3
+    # v42: oczekiwanie przed rajdem – generator działa, ale gra używa mało procesora (próg 14,5% przy 24 wątkach, przeliczony na liczbę wątków)
+    $progC = 14.5 * 24.0 / [Math]::Max(1, [Environment]::ProcessorCount); $medC = @{}; $udzF = @{}; $maksC = 0.0
+    foreach ($o in $odc) {
+        $cL = New-Object System.Collections.Generic.List[double]; $nF = 0; $nO = 0
+        for ($i = $o[0]; $i -le $o[1]; $i++) {
+            if ($zly[$i]) { continue }
+            $nO++; $x = $w[$i]
+            if ($null -ne $x.real -and $x.real -gt 0 -and $x.fps -ge 1.5 * $x.real) { $nF++; if ($null -ne $x.cg) { $cL.Add([double]$x.cg) } }
+        }
+        if ($nO -lt 24 -or $cL.Count -lt 12) { continue }
+        $cL.Sort(); $mC = $cL[[int][Math]::Floor(($cL.Count - 1) / 2)]
+        $medC["$($o[0])"] = $mC; $udzF["$($o[0])"] = $nF / [double]$nO; if ($mC -gt $maksC) { $maksC = $mC }
+    }
     $wyn = New-Object System.Collections.ArrayList; $nr = 0
     foreach ($o in $odc) {
         $a = $o[0]; $b = $o[1]; $ol = New-Object System.Collections.Generic.List[object]; for ($i = $a; $i -le $b; $i++) { if (-not $zly[$i]) { $ol.Add($w[$i]) } }
@@ -288,6 +312,10 @@ function Get-MeczeZCsv([string]$Path, $Limit, $Sl) {
         $okna = $ol.ToArray()
         $fg = @($okna | Where-Object { $null -ne $_.real -and $_.real -gt 0 -and $_.fps -ge 1.5 * $_.real })
         $typ = if ($fg.Count -ge 0.5 * $okna.Count) { 'mecz' } else { 'lobby' }
+        $kC = "$a"; if ($typ -eq 'mecz' -and $medC.ContainsKey($kC)) {   # v42: wyraźnie poniżej progu albo poniżej progu i wyraźnie poniżej gry w tej sesji
+            $mC = $medC[$kC]
+            if ($mC -lt 0.85 * $progC -or ($mC -lt $progC -and $maksC -ge 1.2 * $mC) -or ($mC -lt 1.1 * $progC -and $udzF[$kC] -lt 0.7 -and $maksC -ge 1.2 * $mC)) { $typ = 'lobby' }
+        }
         # v26.1: „240 Hz” liczone jak w Klatki_COD (v15): poza okna, w których generator nie działa (ekran < 1,8 × prawdziwe) – zgodne z wynikiem sesji
         $cel = @($okna | Where-Object { -not ($null -ne $_.real -and $_.real -gt 0 -and $null -ne $_.fps -and $_.fps -lt 1.8 * $_.real) })
         if ($typ -eq 'mecz') { $nr++ }
@@ -1402,6 +1430,68 @@ function trWezel(n) {
 </body>
 </html>
 '@
+
+# v42: historia meczów i przycięcia sesji policzone od nowa z zapisanych plików łącza (po zmianie podziału na mecze)
+function Update-HistoriaPrzeliczona([string]$Znacznik) {
+    $hm = Join-Path $PSScriptRoot 'historia_meczow.csv'; if (-not (Test-Path $hm)) { return 'brak historii meczów' }
+    if (@(Get-Process -Name $codProcNames -ErrorAction SilentlyContinue).Count) { return 'gra działa' }
+    $ag = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'Graj_COD.ps1'), [ref]$null, [ref]$null)
+    foreach ($nf in 'Get-RodzajMeczu', 'Add-MeczeHistoria') {
+        $fn = $ag.Find({ param($a) $a -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $a.Name -eq $nf }, $true)
+        if (-not $fn) { return "brak $nf" }; . ([scriptblock]::Create($fn.Extent.Text))
+    }
+    $hmBylo = (Get-Item $hm).LastWriteTimeUtc; $hsBylo = $(if (Test-Path $histSesjiPath) { (Get-Item $histSesjiPath).LastWriteTimeUtc } else { $null })
+    $lin = @([IO.File]::ReadAllLines($hm, [Text.Encoding]::UTF8) | Where-Object { $_ }); if ($lin.Count -lt 2) { return 'pusta historia' }
+    $meczeHistCols = @($lin[0].TrimStart([char]0xFEFF) -split ';'); $meczeHistPath = Join-Path $env:TEMP ('cod_mecze_' + $PID + '.csv')
+    if (Test-Path $meczeHistPath) { Remove-Item $meczeHistPath -Force }
+    $limS = @{}; foreach ($r in (Read-HistoriaSesji)) { if ($r.plik_lacza) { $limS[[string]$r.plik_lacza] = (ConvertTo-Liczba $r.fps_limit) } }
+    $kol = New-Object System.Collections.Generic.List[string]; $stare = @{}
+    foreach ($l in ($lin | Select-Object -Skip 1)) { $pl = $l.Split(';')[0]; if (-not $stare.ContainsKey($pl)) { $stare[$pl] = New-Object System.Collections.Generic.List[string]; $kol.Add($pl) }; $stare[$pl].Add($l) }
+    $sumy = @{}; $nowe = New-Object System.Collections.Generic.List[string]; $nowe.Add(($meczeHistCols -join ';')); $nPl = 0
+    foreach ($pl in @(@($limS.Keys) | Where-Object { -not $stare.ContainsKey($_) })) { $stare[$pl] = $null; $kol.Add($pl) }   # sesje bez meczów w historii – tylko sumy sesji
+    foreach ($pl in $kol) {
+        $lp = Join-Path $netLogDir $pl; $mm = $null; if (-not $pl) { continue }
+        if (Test-Path $lp) { try { $mm = @(Get-MeczeZCsv $lp $(if ($limS[$pl]) { $limS[$pl] } else { 237 }) $null | Where-Object { $_ -and $_.typ -eq 'mecz' -and $null -ne $_.lim }) } catch { $mm = $null } }
+        if ($null -eq $mm) { if ($stare[$pl]) { foreach ($l in $stare[$pl]) { $nowe.Add($l) } }; continue }   # bez pliku łącza – wiersze jak były
+        $nPl++; if ($mm.Count -and $stare[$pl]) {
+            if (Test-Path $meczeHistPath) { Remove-Item $meczeHistPath -Force }
+            Add-MeczeHistoria $lp $mm
+            foreach ($l in @([IO.File]::ReadAllLines($meczeHistPath, [Text.Encoding]::UTF8) | Select-Object -Skip 1)) { if ($l) { $nowe.Add($l) } }
+        }
+        $su = @{ p = 0; s = 0.0; pw = 0; sw = 0.0 }
+        foreach ($m in $mm) { $su.p += [int]$m.p50g; $su.s += [double]$m.sekG; if ($null -ne $m.p50w -and [double]$m.sekW -ge 60) { $su.pw += [int]$m.p50w; $su.sw += [double]$m.sekW } }
+        $sumy[$pl] = $su
+    }
+    if (Test-Path $meczeHistPath) { Remove-Item $meczeHistPath -Force }
+    $hsNowe = $null; $nS = 0
+    if ($hsBylo) {   # tylko wiersze, które miały już przycięcia w meczach / w walce
+        $hl = @([IO.File]::ReadAllLines($histSesjiPath, [Text.Encoding]::UTF8)); $hk = @($hl[0].TrimStart([char]0xFEFF) -split ';')
+        $iP = [array]::IndexOf($hk, 'plik_lacza'); $iM = [array]::IndexOf($hk, 'przyc50_mecze'); $iMm = [array]::IndexOf($hk, 'mecze_min'); $iW = [array]::IndexOf($hk, 'przyc50_walka'); $iWm = [array]::IndexOf($hk, 'walka_min')
+        if ($iP -ge 0 -and $iM -ge 0 -and $iMm -ge 0 -and $iW -ge 0 -and $iWm -ge 0) {
+            for ($q = 1; $q -lt $hl.Count; $q++) {
+                $c = $hl[$q].Split(';'); if ($c.Count -ne $hk.Count -or -not $sumy.ContainsKey($c[$iP])) { continue }
+                $su = $sumy[$c[$iP]]; $przed = $hl[$q]
+                if ($c[$iM] -ne '') { $c[$iM] = [string]$su.p; $c[$iMm] = [string][int][Math]::Round($su.s / 60.0) }
+                if ($c[$iW] -ne '') { if ($su.sw -ge 60) { $c[$iW] = [string]$su.pw; $c[$iWm] = [string][int][Math]::Round($su.sw / 60.0) } else { $c[$iW] = ''; $c[$iWm] = '' } }
+                $hl[$q] = $c -join ';'; if ($hl[$q] -ne $przed) { $nS++ }
+            }
+            $hsNowe = $hl
+        }
+    }
+    # bezpiecznie: gra nie wystartowała, a pliki nie zmieniły się w trakcie
+    if (@(Get-Process -Name $codProcNames -ErrorAction SilentlyContinue).Count) { return 'gra działa' }
+    if ((Get-Item $hm).LastWriteTimeUtc -ne $hmBylo -or ($hsBylo -and (Get-Item $histSesjiPath).LastWriteTimeUtc -ne $hsBylo)) { return 'historia zmieniona w trakcie' }
+    $kd = Join-Path $PSScriptRoot '_kopie_zapasowe'; if (-not (Test-Path $kd)) { New-Item -ItemType Directory -Force -Path $kd | Out-Null }
+    $zn = (Get-Date).ToString('yyyyMMdd_HHmmss') + '_przeliczenie'; $bom = New-Object System.Text.UTF8Encoding($true)
+    Copy-Item $hm (Join-Path $kd ('historia_meczow.csv.backup_' + $zn)) -Force; if ($hsNowe) { Copy-Item $histSesjiPath (Join-Path $kd ('historia_sesji.csv.backup_' + $zn)) -Force }
+    [IO.File]::WriteAllLines($hm, $nowe.ToArray(), $bom); if ($hsNowe) { [IO.File]::WriteAllLines($histSesjiPath, [string[]]$hsNowe, $bom) }
+    if ($Znacznik) { try { [IO.File]::WriteAllText($Znacznik, (Get-Date).ToString('s'), $utf8) } catch {} }
+    return ('mecze ' + ($lin.Count - 1) + ' → ' + ($nowe.Count - 1) + ' · plików ' + $nPl + '/' + $kol.Count + ' · sesje poprawione ' + $nS)
+}
+if ($PrzeliczMecze) {
+    $wp = $(try { Update-HistoriaPrzeliczona $Znacznik } catch { 'Błąd: ' + $_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber })
+    Log ('Historia meczów przeliczona od nowa: ' + $wp); $wp; exit
+}
 
 try {
     # Sesje z historii + sesja w toku (raport otwarty z menu w trakcie gry)

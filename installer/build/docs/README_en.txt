@@ -1,9 +1,12 @@
-﻿COD Godmode v1.30.0 (21.12.2026)
+﻿COD Godmode v1.30.1 (22.12.2026)
 Game mode, overlay and performance tracker for Call of Duty (Call of Duty HQ – Modern Warfare / Warzone: Steam, Battle.net or the Xbox app / PC Game Pass)
 Author: Marcin · scripts: claude-opus-5-5 · github.com/kuchar511-commits/cod-godmode
 
 WHAT IT DOES
-• New in 1.30.0: more accurate DMZ raid splitting (menus between raids without a loading screen now split matches – before,
+• New in 1.30.1: raids are counted more accurately – a short loading screen now splits matches, and waiting before a raid is no
+  longer a match (it inflated stutters in combat); the match history is recalculated once in the background after the update.
+  The graphics profile moved from the readiness panel to Settings.
+• Changes in 1.30.0: more accurate DMZ raid splitting (menus between raids without a loading screen now split matches – before,
   several raids could count as one match), one number for stutters in combat in the panel, report, session card and widget,
   a one-click graphics profile in the readiness panel ("Latency" – DLSS Ultra Performance, "Balanced" – DLSS Maximum
   Performance), notifications from quiet hours shown in the morning instead of skipped, the streak of matches without

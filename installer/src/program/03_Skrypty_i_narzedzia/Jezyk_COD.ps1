@@ -3690,6 +3690,34 @@ $script:TrDaneEN = @'
 [
 "nieznany profil",
 "unknown profile"
+],
+[
+"Profil grafiki",
+"Graphics profile"
+],
+[
+"Ten profil jest już ustawiony",
+"This profile is already set"
+],
+[
+"Zapisane i ustawione w grze",
+"Saved and applied to the game"
+],
+[
+"Zapisane – gra dostanie profil przy następnym Graj",
+"Saved – the game gets the profile at the next Play"
+],
+[
+"Brak trybu DLSS we wzorcu – najpierw zapisz ustawienia gry jako wzorzec",
+"No DLSS mode in the template – save the game settings as the template first"
+],
+[
+"Trwa test A/B – najpierw go zakończ",
+"An A/B test is running – finish it first"
+],
+[
+"Opóźnienie: DLSS Ultra Performance – niższe opóźnienie i więcej prawdziwych klatek. Balans: DLSS Maximum Performance – ładniejszy obraz, opóźnienie ok. 2 ms wyższe. Działa od razu, bez Zapisz. Generator klatek, Reflex i reszta ustawień bez zmian.",
+"Latency: DLSS Ultra Performance – lower latency and more real frames. Balanced: DLSS Maximum Performance – nicer image, latency about 2 ms higher. Applies at once, without Save. Frame generation, Reflex and the other settings stay the same."
 ]
 ],
 "wz": [

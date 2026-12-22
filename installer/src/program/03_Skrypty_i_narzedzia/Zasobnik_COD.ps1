@@ -13,6 +13,8 @@
 #      panelu i powiadomień przez krótki zegar akcji) – mniej CPU w spoczynku; gra wykrywana z migawki systemu (Initialize-Migawka,
 #      bez otwierania procesów), Get-Process tylko gdy gra jest; tryb diagnostyczny (Save-BledyCiche co 5 min); porządek w kopiach
 #      zapasowych raz na uruchomienie (5 najnowszych wersji, starsze do archiwum ZIP); tryby testowe piszą do %TEMP%.
+# v34 (22.12.2026, 1.30.1): profil grafiki („Opóźnienie” / „Balans”) w Ustawieniach → Ustawienia gry zamiast w panelu gotowości; po
+#      aktualizacji jednorazowe przeliczenie historii meczów w tle (Raport_COD.ps1 -PrzeliczMecze, tylko przy zamkniętej grze).
 # v33 (21.12.2026, 1.30.0): profil grafiki w panelu gotowości (przycisk „Opóźnienie” / „Balans” – tryb DLSS, gra ustawiana od razu
 #      przy zamkniętej grze), powiadomienia z ciszy nocnej odkładane i pokazywane po jej końcu (do 18 h), widżet: seria meczów bez
 #      przycięć w walce w stopce (★ = rekord).
@@ -1137,17 +1139,6 @@ function Get-UwagiZNaprawa {
         $w += $r
     }
     if ($script:got -and $script:got.kps) { foreach ($x in @($script:got.kps.info)) { if ([string]$x -like 'Discord w starej wersji*') { $w += @{ t = [string]$x; st = 'info' } } } }   # v32: informacja – bez zmiany stanu gotowości
-    try {   # v33: profil grafiki jednym kliknięciem (tryb DLSS) – przy zamkniętej grze i bez testu A/B
-        if ($script:statOk -and -not $script:graDziala -and -not (Get-TestAB)) {
-            $pg = Get-ProfilGrafiki
-            if ($pg) {
-                $inny = $(if ($pg.id -eq 'opoznienie') { 'balans' } else { 'opoznienie' }); $pi = @($script:ProfileGrafiki | Where-Object { $_.id -eq $inny })[0]
-                $w += @{ t = ('Profil grafiki: ' + $(if ($pg.id) { $pg.nazwa } else { 'własny' }) + ' (DLSS ' + $pg.dlss + ')'); st = 'info'; b = [string]$pi.nazwa; prof = $inny
-                         opis = ('Przełącza na profil ' + $pi.nazwa + ': ' + $pi.opis + '. Generator klatek, Reflex i reszta ustawień bez zmian.')
-                         a = { param($u) $r = Set-ProfilGrafiki ([string]$u.prof); if ($r -eq [string]$u.b) { $r = $(if (@(Get-ProcesyGry).Count) { 'przy starcie gry' } else { [string](Invoke-NaprawWzorzec) }); $script:naprawSpr = Get-Date }; $r } }
-            }
-        }
-    } catch {}
     $kon = if ($script:got) { $script:got.kontrola } else { $null }
     if ($kon -and -not $kon.brakWzorca -and @($kon.roznice).Count -and -not $script:graDziala) {   # ustawienia gry różne od wzorca – Graj i tak poprawi
         $nr = @($kon.roznice).Count
@@ -1672,6 +1663,12 @@ function New-UstawieniaUI {
         </StackPanel>
         <StackPanel x:Name="Str_Wzorzec" Visibility="Collapsed">
           <TextBlock Text="Ustawienia gry" Style="{StaticResource Tytul}"/>
+          <TextBlock Text="Profil grafiki" Style="{StaticResource Grupa}"/>
+          <Border Style="{StaticResource Wiersz}"><StackPanel><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+            <TextBlock Style="{StaticResource Ik}" Text="&#xE7F4;"/>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock x:Name="ProfStan" Style="{StaticResource WTytul}"/><TextBlock Style="{StaticResource WOpis}" Text="Opóźnienie: DLSS Ultra Performance – niższe opóźnienie i więcej prawdziwych klatek. Balans: DLSS Maximum Performance – ładniejszy obraz, opóźnienie ok. 2 ms wyższe. Działa od razu, bez Zapisz. Generator klatek, Reflex i reszta ustawień bez zmian."/>
+              <TextBlock x:Name="ProfWynik" Style="{StaticResource WOpis}" Margin="0,6,0,0" Foreground="#FF6CCB5F" Visibility="Collapsed"/></StackPanel></Grid>
+            <StackPanel Orientation="Horizontal" Margin="42,12,0,0"><Button x:Name="ProfOpoznienie" Style="{StaticResource Btn}" Content="Opóźnienie" Margin="0,0,8,0"/><Button x:Name="ProfBalans" Style="{StaticResource Btn}" Content="Balans"/></StackPanel></StackPanel></Border>
           <TextBlock Text="Wzorzec" Style="{StaticResource Grupa}"/>
           <Border Style="{StaticResource Wiersz}"><StackPanel><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
             <TextBlock Style="{StaticResource Ik}" Text="&#xE81C;"/>
@@ -2009,6 +2006,16 @@ function Initialize-UstawieniaV5($ui) {
         Update-UstSystem $script:uiUst
     })
 
+    # v34: profil grafiki – zmienia wzorzec i przy zamkniętej grze od razu ustawia grę
+    $script:profWynik = $null; $script:profStan = $null
+    $ui.FindName('ProfOpoznienie').Tag = 'opoznienie'; $ui.FindName('ProfBalans').Tag = 'balans'
+    foreach ($n in 'ProfOpoznienie', 'ProfBalans') {
+        $ui.FindName($n).add_Click({ param($s, $e)
+            try { $script:profWynik = Invoke-ProfilGrafiki ([string]$s.Tag) } catch { LogZ ('Profil grafiki: ' + $_.Exception.Message) }
+            $script:profStan = $null; Update-UstProfil $script:uiUst
+        })
+    }
+    Update-UstProfil $ui
     foreach ($n in 'WzZapisz', 'WzPrzywroc') {
         $ui.FindName($n).Tag = @{ t = [string]$ui.FindName($n).Content; czas = $null }
         $ui.FindName($n).add_Click({ param($s, $e)
@@ -2333,6 +2340,27 @@ function Receive-PomocnikWyniki {
         if ([string]$w.akcja -eq 'usun') { $script:sysInfo = $null }
     }
 }
+function Invoke-ProfilGrafiki([string]$Id) {   # v34: wynik do pokazania pod profilem
+    $p0 = Get-ProfilGrafiki; if ($p0 -and $p0.id -eq $Id) { return 'Ten profil jest już ustawiony' }
+    $r = Set-ProfilGrafiki $Id; $p1 = Get-ProfilGrafiki
+    if (-not $p1 -or $p1.id -ne $Id) { return $r.Substring(0, 1).ToUpper() + $r.Substring(1) }
+    $script:wzListaOdswiez = $true
+    if (@(Get-ProcesyGry).Count) { return 'Zapisane – gra dostanie profil przy następnym Graj' }
+    $k = [string](Invoke-NaprawWzorzec)
+    return $(if ($k -eq 'poprawiam…') { 'Zapisane i ustawione w grze' } else { 'Zapisane – gra dostanie profil przy następnym Graj' })
+}
+function Update-UstProfil($ui) {   # v34: czytane ponownie tylko po zmianie wzorca
+    if (-not $ui -or -not $script:statOk) { return }
+    try {
+        $kl = ''; $wzP = Join-Path $PSScriptRoot 'COD_wzorzec.json'; if (Test-Path $wzP) { $kl = [string][IO.File]::GetLastWriteTimeUtc($wzP).Ticks }
+        $kl += '|' + [bool](Get-TestAB) + '|' + $script:profWynik
+        if ($script:profStan -eq $kl) { return }; $script:profStan = $kl
+        $pg = Get-ProfilGrafiki
+        $ui.FindName('ProfStan').Text = (Tr $(if ($pg) { 'Profil grafiki: ' + $(if ($pg.id) { $pg.nazwa } else { 'własny' }) + ' (DLSS ' + $pg.dlss + ')' } else { 'Brak trybu DLSS we wzorcu – najpierw zapisz ustawienia gry jako wzorzec' }))
+        foreach ($n in 'ProfOpoznienie', 'ProfBalans') { $b = $ui.FindName($n); $nz = $(if ([string]$b.Tag -eq 'balans') { 'Balans' } else { 'Opóźnienie' }); $b.Content = $(if ($pg -and $pg.id -eq [string]$b.Tag) { '✓ ' } else { '' }) + (Tr $nz); $b.IsEnabled = [bool]$pg }
+        $pw = $ui.FindName('ProfWynik'); if ($script:profWynik) { $pw.Text = (Tr ([string]$script:profWynik)); $pw.Visibility = 'Visible' } else { $pw.Visibility = 'Collapsed' }
+    } catch { LogZ ('Profil grafiki (Ustawienia): ' + $_.Exception.Message) }
+}
 function Update-UstWzorzec($ui) {   # v20.2: stan wzorca w oknie Ustawień (co 0,7 s przy otwartym oknie)
     if (-not $ui) { return }
     if ($script:wzListaOdswiez -and -not $script:naprawProc) { $script:wzListaOdswiez = $false; try { New-WzorzecLista $ui } catch { LogZ ('Ustawienia gry (lista): ' + $_.Exception.Message) } }   # v21
@@ -2383,7 +2411,7 @@ function Show-Ustawienia {
         })
         $script:wzWynik = $null
         $script:tWzUi = New-Object System.Windows.Threading.DispatcherTimer; $script:tWzUi.Interval = [TimeSpan]::FromMilliseconds(700)   # v20.2: stan wzorca na żywo
-        $script:tWzUi.add_Tick({ try { if ($script:naprawProc -or $script:naprawSpr) { Receive-Naprawa }; [void](Receive-Sprawdzenie); Update-UstWzorzec $script:uiUst; Update-UstSystem $script:uiUst } catch {} }); $script:tWzUi.Start()
+        $script:tWzUi.add_Tick({ try { if ($script:naprawProc -or $script:naprawSpr) { Receive-Naprawa }; [void](Receive-Sprawdzenie); Update-UstWzorzec $script:uiUst; Update-UstProfil $script:uiUst; Update-UstSystem $script:uiUst } catch {} }); $script:tWzUi.Start()
         [void]$win.ShowDialog()
         try { if ($script:tWzUi) { $script:tWzUi.Stop(); $script:tWzUi = $null } } catch {}
         try { if ($script:tAktUi) { $script:tAktUi.Stop(); $script:tAktUi = $null } } catch {}   # v9: sprawdzenie dokończy zegar główny
@@ -2737,6 +2765,16 @@ function Invoke-TickGlowny {
     if (-not $script:bg -and -not $script:sesja -and -not $script:graDziala -and ($teraz - $script:startZ).TotalSeconds -ge 45 -and ($teraz - $script:ostSpr).TotalMinutes -ge $(if (Test-UwagiPrzejsciowe) { 2 } else { 20 })) { Start-Sprawdzenie }   # v21: uwagi przejściowe – co 2 min
     if ($script:aktAuto -and -not $script:akt.bg -and -not $script:bg -and -not $script:sesja -and -not $script:graDziala -and ($teraz - $script:startZ).TotalSeconds -ge 120 -and ($teraz - $script:akt.ost).TotalHours -ge 24) { [void](Start-AktZadanie 'sprawdz') }   # v9: przy starcie (po 2 min) i co 24 h
     if ($script:akt.nowa -and -not $script:akt.bg -and ($teraz - $script:tTydz).TotalSeconds -lt 2) { Show-AktPowiadomienie }   # v9: przypomnienie raz na dobę (co 5 min sprawdzane razem z tygodniem)
+    if (-not $script:przeliczZrobione -and -not $script:sesja -and -not $script:graDziala -and ($teraz - $script:startZ).TotalSeconds -ge 90) {   # v34: raz po zmianie podziału na mecze
+        $script:przeliczZrobione = $true; $znP = Join-Path $godmodeLocal 'mecze_v42.txt'
+        if (-not (Test-Path $znP) -and (Test-Path (Join-Path $PSScriptRoot 'historia_meczow.csv'))) {
+            try {
+                $cmdP = "& '" + (Join-Path $PSScriptRoot 'Raport_COD.ps1').Replace("'", "''") + "' -PrzeliczMecze -Znacznik '" + $znP.Replace("'", "''") + "'"
+                [void](Start-Process conhost.exe -ArgumentList @('--headless', 'powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', ('"' + $cmdP + '"')) -WindowStyle Hidden -PassThru)
+                LogZ 'Historia meczów: przeliczam w tle (nowy podział na rajdy) – wynik w Graj_COD.log'
+            } catch { LogZ ('Historia meczów (przeliczenie): ' + $_.Exception.Message) }
+        }
+    }
     if ($script:statOk -and ($teraz - $script:tDiag).TotalMinutes -ge 5) { $script:tDiag = $teraz; try { Save-BledyCiche 'ikona przy zegarze' } catch {} }   # v4
 }
 function Write-BladZegara($E) {   # ten sam błąd zapisany raz (zegar wywołuje się co sekundę)
