@@ -13,6 +13,7 @@
 #      panelu i powiadomień przez krótki zegar akcji) – mniej CPU w spoczynku; gra wykrywana z migawki systemu (Initialize-Migawka,
 #      bez otwierania procesów), Get-Process tylko gdy gra jest; tryb diagnostyczny (Save-BledyCiche co 5 min); porządek w kopiach
 #      zapasowych raz na uruchomienie (5 najnowszych wersji, starsze do archiwum ZIP); tryby testowe piszą do %TEMP%.
+# v37 (22.12.2026, 1.31.2): okno Ustawień pokazuje się dopiero po narysowaniu treści
 # v36 (22.12.2026, 1.31.1): okno Ustawień pojawia się i znika płynnie; chroma przygotowana przy starcie
 # v35 (22.12.2026, 1.31.0): platyna i chroma (Ustawienia → Ogólne: siła i ruch), krótsze opisy, przełączniki bez napisu, kafel
 #      gotowości z problemem klikalny (ta sama naprawa co przycisk przy uwadze).
@@ -2421,11 +2422,10 @@ function Show-Ustawienia {
         $win.add_KeyDown({ param($s, $e) if ($e.Key -eq 'Escape') { $sz = $ui.FindName('Szukaj'); if ($sz.Text) { $sz.Text = '' } else { $win.Close() }; $e.Handled = $true } })
         $wi = $null; try { $wi = Get-PanelIkona 64 } catch {}   # v3: złoty pocisk
         if ($wi) { $win.Icon = $wi } elseif (Test-Path $ikonaApp) { try { $win.Icon = [System.Windows.Media.Imaging.BitmapFrame]::Create((New-Object Uri $ikonaApp)) } catch {} }
-        $ruchU = @{ w = $null; start = $false; koniec = $false }   # v36: okno pojawia się i znika płynnie, razem ze szkłem
-        $startU = { if ($ruchU.w -and -not $ruchU.start) { $ruchU.start = $true; $ruchU.w.Animuj(1, 0, 200, $null) } }
+        $ruchU = @{ w = $null; start = $false }   # v37: okno widać dopiero, gdy jest w całości narysowane
+        $startU = { if ($ruchU.w -and -not $ruchU.start) { $ruchU.start = $true; $ruchU.w.Animuj(1, 0, 1, $null) } }
         $win.add_ContentRendered($startU)
         $tU = New-Object System.Windows.Threading.DispatcherTimer; $tU.Interval = [TimeSpan]::FromMilliseconds(700); $tU.add_Tick({ $tU.Stop(); & $startU }); $tU.Start()
-        $win.add_Closing({ param($s, $e) if ($ruchU.w -and $ruchU.start -and -not $ruchU.koniec) { $e.Cancel = $true; if (-not $ruchU.zam) { $ruchU.zam = $true; $ruchU.w.Animuj(0, 0, 150, [Action]{ $ruchU.koniec = $true; try { $win.Close() } catch {} }) } } })
         $win.add_SourceInitialized({
             $hw = (New-Object System.Windows.Interop.WindowInteropHelper($win)).Handle
             try { if (Initialize-PanelChroma) { $ruchU.w = New-Object CodGm.Wejscie($hw) } } catch { $ruchU.w = $null }

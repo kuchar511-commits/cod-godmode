@@ -1,9 +1,9 @@
-﻿COD Godmode v1.31.1 (22.12.2026)
+﻿COD Godmode v1.31.2 (22.12.2026)
 Game mode, overlay and performance tracker for Call of Duty (Call of Duty HQ – Modern Warfare / Warzone: Steam, Battle.net or the Xbox app / PC Game Pass)
 Author: Marcin · scripts: claude-opus-5-5 · github.com/kuchar511-commits/cod-godmode
 
 WHAT IT DOES
-• New in 1.31.1: panels and Settings open and close smoothly, chroma colors run around the edge.
+• New in 1.31.2: panels slide in from the screen edge like the Windows calendar, no flash, chroma colors run around the edge.
 • New in 1.31.0: a new look – platinum with a subtle chroma edge that shows the state (ready / warning / error), the tray icon used
   in the whole app, chroma strength and movement in Settings → General, a readiness tile with a problem leads to its fix, shorter
   settings descriptions, a session card with match bars, a clearer report (larger text, fewer numbers at once, one scale per chart).

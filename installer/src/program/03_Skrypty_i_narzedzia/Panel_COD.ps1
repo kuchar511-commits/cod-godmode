@@ -12,6 +12,7 @@
 #      czas na 240 Hz, kształt = lekki / ciężki, najlepszy ▲ i najsłabszy ▼, klik → raport na tym meczu); przyciski z potwierdzeniem
 #      (.potw) i opisem (.opis), dwa rzędy przy długich etykietach. Podgląd po najechaniu znika od razu po zjechaniu z ikony.
 #      Kliknięcie poza panelem (Gotowość, na żywo, koniec) zamyka go.
+# v28 (22.12.2026, 1.31.2): panel wjeżdża zza prawej krawędzi i wyjeżdża w całości jak kalendarz Windows, wolniej i łagodniej (420 / 320 ms)
 # v27 (22.12.2026, 1.31.1): barwy biegną wokół ramki (osobny wątek, bez rozmycia co klatkę), okno pojawia się i znika w całości w rytmie
 #      odświeżania ekranu, kafle przebudowywane tylko po zmianie danych, akcja przycisku po zniknięciu panelu
 # v26 (22.12.2026, 1.31.0): platyna zamiast złota, obwódka chroma pokazująca stan i chroma na „Graj” (siła i ruch z Ustawień), ikona
@@ -293,37 +294,42 @@ public class Pierscien : FrameworkElement {
         Rysuj(dc, Mapa(Barwy), RenderSize, Rog, Alfa, Zewnatrz, new RotateTransform(210, RenderSize.Width / 2, RenderSize.Height / 2));
     }
 }
-// Pojawianie się i znikanie całego okna (razem ze szkłem): osobny wątek w rytmie odświeżania ekranu (DwmFlush), treść nie jest przerysowywana
+// Wjazd i zjazd całego okna (razem ze szkłem) jak wysuwane panele Windows 11: osobny wątek w rytmie odświeżania ekranu (DwmFlush),
+// treść nie jest przerysowywana; do startu okno jest ukryte przez DWM. Przenikania nie ma – WPF zdejmuje styl warstwowy z takich okien.
 public class Wejscie {
-    [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
-    [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr h, int i, int v);
-    [DllImport("user32.dll")] static extern bool SetLayeredWindowAttributes(IntPtr h, uint k, byte a, uint f);
     [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr p, int x, int y, int cx, int cy, uint f);
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out R r);
     [DllImport("user32.dll")] static extern bool IsWindow(IntPtr h);
     [DllImport("dwmapi.dll")] static extern int DwmFlush();
+    [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int a, ref int v, int s);
+    void Ukryj(bool u) { int v = u ? 1 : 0; DwmSetWindowAttribute(h, 13, ref v, 4); }   // DWMWA_CLOAK: okno rysuje się, ale nie widać go na ekranie
     [StructLayout(LayoutKind.Sequential)] struct R { public int L, T, P, D; }
-    readonly IntPtr h; double a; int przes, baza, nr; readonly object b = new object();
+    readonly IntPtr h; volatile int nr; bool widac; int przes, baza; readonly object b = new object();
     public double[] Klatki = new double[0]; public volatile bool Trwa;
-    public Wejscie(IntPtr okno) { h = okno; SetWindowLong(h, -20, GetWindowLong(h, -20) | 0x00080000); SetLayeredWindowAttributes(h, 0, 0, 2); }
-    void Ustaw(double na, int np) {
-        a = na; SetLayeredWindowAttributes(h, 0, (byte)Math.Round(255 * Math.Max(0, Math.Min(1, na))), 2);
-        if (np != przes) { R r; if (GetWindowRect(h, out r)) SetWindowPos(h, IntPtr.Zero, baza + np, r.T, 0, 0, 0x0001 | 0x0004 | 0x0010 | 0x0200 | 0x4000); przes = np; }
+    public Wejscie(IntPtr okno) { h = okno; Ukryj(true); }
+    void Przesun(int np) {   // poza blokadą: okno odpowiada z własnego wątku
+        if (np == przes) return;
+        R r; if (GetWindowRect(h, out r)) SetWindowPos(h, IntPtr.Zero, baza + np, r.T, 0, 0, 0x0001 | 0x0004 | 0x0010 | 0x0200 | 0x0400); przes = np;
     }
-    // cel = 1 pojawia się, 0 znika; droga w pikselach (w prawo); po = wykonane w wątku okna
+    // łagodne krzywe: wejście wyhamowuje, wyjście przyspiesza (wolniej niż kalendarz Windows – decyzja Marcina, mniejszy krok na klatkę)
+    static double Krzywa(double x, bool otw) { return otw ? 1 - Math.Pow(1 - x, 3) : x * x * x; }
+    // cel = 1 pojawia się, 0 znika; droga w pikselach (w prawo); po = w wątku okna
     public void Animuj(double cel, int droga, double ms, Action po) {
         Dispatcher okno = Dispatcher.CurrentDispatcher; int moj; R r0; GetWindowRect(h, out r0);
         lock (b) { moj = ++nr; if (!Trwa) baza = r0.L - przes; Trwa = true; }
         Thread t = new Thread(delegate() {
-            List<double> kl = new List<double>(400); double a0, ost = 0; int p0, p1 = cel > 0 ? 0 : droga;
-            lock (b) { if (moj != nr) return; a0 = a; if (cel > 0 && a <= 0) Ustaw(0, droga); p0 = przes; }
-            DwmFlush(); Stopwatch sw = Stopwatch.StartNew();
+            List<double> kl = new List<double>(400); bool otw = cel > 0; double ost = 0; int p1 = otw ? 0 : droga;
+            if (otw && !widac) { Przesun(droga); DwmFlush(); DwmFlush(); widac = true; Ukryj(false); }
+            int p0 = przes; DwmFlush(); Stopwatch sw = Stopwatch.StartNew();
             while (true) {
                 double t1 = sw.Elapsed.TotalMilliseconds, x = Math.Min(1, t1 / ms); if (ost > 0) kl.Add(t1 - ost); ost = t1;
-                double ru = cel > 0 ? 1 - Math.Pow(1 - x, 4) : x * x, al = cel > 0 ? 1 - Math.Pow(1 - Math.Min(1, x * 1.4), 2) : x * (2 - x);
-                lock (b) { if (moj != nr || !IsWindow(h)) return; Ustaw(a0 + (cel - a0) * al, (int)Math.Round(p0 + (p1 - p0) * ru)); if (x >= 1) { Trwa = false; break; } }
+                if (moj != nr || !IsWindow(h)) return;
+                Przesun((int)Math.Round(p0 + (p1 - p0) * Krzywa(x, otw)));
+                if (x >= 1) break;
                 if (DwmFlush() != 0) Thread.Sleep(4);
             }
+            if (!otw) { widac = false; Ukryj(true); }
+            lock (b) { if (moj == nr) Trwa = false; }
             Klatki = kl.ToArray();
             if (po != null) okno.BeginInvoke(po);
         });
@@ -332,6 +338,7 @@ public class Wejscie {
 }
 }
 '@
+$script:PanelCzas = @{ wejscie = 420; wyjscie = 320 }   # v28: czas wjazdu i zjazdu panelu (ms)
 function Initialize-PanelChroma {
     if ('CodGm.Pierscien' -as [type]) { return $true }
     if ($script:chromaBrak) { return $false }
@@ -1006,7 +1013,7 @@ function Show-CodPanel {
         return
     }
 
-    $interaktywny = [bool]($Przyciski -and $Przyciski.Count); $plynne = $false; $ruchOkna = @{ w = $null; start = $false; skala = 1.0 }; $script:panelPo = $null
+    $interaktywny = [bool]($Przyciski -and $Przyciski.Count); $plynne = $false; $ruchOkna = @{ w = $null; start = $false; droga = 0 }; $script:panelPo = $null
     $win = New-Object System.Windows.Window
     $przejrzysty = ($nat -and (Test-PanelPrzejrzysty))
     if ($przejrzysty) {
@@ -1054,11 +1061,21 @@ function Show-CodPanel {
         $script:panelZamykanie = $true
         foreach ($t in @($timer, $watch, $fgWatch, $odsw, $klik)) { if ($t) { $t.Stop() } }
         $koniecP = { $poA = $script:panelPo; $script:panelPo = $null; try { $win.Close() } catch {}; if ($poA) { try { & $poA } catch {} } }   # v27: akcja przycisku po zniknięciu panelu – nie zacina animacji
-        if ($ruchOkna.w) { $win.IsHitTestVisible = $false; $ruchOkna.w.Animuj(0, [int](24 * $ruchOkna.skala), 170, [Action]$koniecP); return }
+        if ($ruchOkna.w) { $win.IsHitTestVisible = $false; & $drogaR; $ruchOkna.w.Animuj(0, $ruchOkna.droga, $script:PanelCzas.wyjscie, [Action]$koniecP); return }
         $out = New-Object System.Windows.Media.Animation.DoubleAnimation(0.97, 0, [System.Windows.Duration][TimeSpan]::FromMilliseconds(260))
         $out.add_Completed($koniecP)
         if ($nat) { $root.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $out) } else { $win.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $out) }
         $root.RenderTransform.BeginAnimation([System.Windows.Media.TranslateTransform]::XProperty, (New-Object System.Windows.Media.Animation.DoubleAnimation(0, 24, [System.Windows.Duration][TimeSpan]::FromMilliseconds(260))))
+    }
+    $drogaR = {   # v28: droga do prawej krawędzi ekranu (piksele); drugi ekran po prawej – tylko krótkie przesunięcie
+        $ruchOkna.droga = 24
+        try {
+            $hO = (New-Object System.Windows.Interop.WindowInteropHelper($win)).Handle; $eO = [System.Windows.Forms.Screen]::FromHandle($hO).Bounds
+            if (-not @([System.Windows.Forms.Screen]::AllScreens | Where-Object { $_.Bounds.Left -ge $eO.Right }).Count) {
+                $skO = [System.Windows.PresentationSource]::FromVisual($win).CompositionTarget.TransformToDevice.M11
+                $ruchOkna.droga = [Math]::Max(24, [int]($eO.Right - $win.Left * $skO))
+            }
+        } catch {}
     }
     $script:CodPanelZamknij = $fadeOut   # v14: drugie kliknięcie ikony przy zegarze zamyka panel (Close-CodPanel)
     try { Hide-CodPodglad } catch {}
@@ -1075,14 +1092,13 @@ function Show-CodPanel {
             if ($lewo -ge ($wa.Left + 8) -and $lewo -lt $win.Left) { $win.Left = $lewo }
         }
         $ease = New-Object System.Windows.Media.Animation.CubicEase; $ease.EasingMode = 'EaseOut'
-        if ($ruchOkna.w) { try { $src2 = [System.Windows.PresentationSource]::FromVisual($win); if ($src2) { $ruchOkna.skala = $src2.CompositionTarget.TransformToDevice.M11 } } catch {} }
-        elseif ($nat) { $root.BeginAnimation([System.Windows.UIElement]::OpacityProperty, (New-Object System.Windows.Media.Animation.DoubleAnimation(0, 1, [System.Windows.Duration][TimeSpan]::FromMilliseconds(220)))) }
-        else { $win.BeginAnimation([System.Windows.UIElement]::OpacityProperty, (New-Object System.Windows.Media.Animation.DoubleAnimation(0, 0.97, [System.Windows.Duration][TimeSpan]::FromMilliseconds(200)))) }
+        if ($nat -and -not $plynne) { $root.BeginAnimation([System.Windows.UIElement]::OpacityProperty, (New-Object System.Windows.Media.Animation.DoubleAnimation(0, 1, [System.Windows.Duration][TimeSpan]::FromMilliseconds(220)))) }
+        elseif (-not $nat) { $win.BeginAnimation([System.Windows.UIElement]::OpacityProperty, (New-Object System.Windows.Media.Animation.DoubleAnimation(0, 0.97, [System.Windows.Duration][TimeSpan]::FromMilliseconds(200)))) }
         $a2 = New-Object System.Windows.Media.Animation.DoubleAnimation($(if ($nat) { 24 } else { 34 }), 0, [System.Windows.Duration][TimeSpan]::FromMilliseconds(360)); $a2.EasingFunction = $ease
-        if (-not $ruchOkna.w) { $root.RenderTransform.BeginAnimation([System.Windows.Media.TranslateTransform]::XProperty, $a2) }
+        if (-not $plynne) { $root.RenderTransform.BeginAnimation([System.Windows.Media.TranslateTransform]::XProperty, $a2) }
         $i = 0
         foreach ($ch in $root.FindName('Kafle').Children) {
-            if ($ruchOkna.w) { break }   # v27: całe okno wchodzi jednym ruchem, z gotową treścią
+            if ($plynne) { break }   # v27: całe okno wchodzi jednym ruchem, z gotową treścią
             $ch.Opacity = 0; $ch.RenderTransform = New-Object System.Windows.Media.TranslateTransform(0, 6)
             $o = New-Object System.Windows.Media.Animation.DoubleAnimation(0, 1, [System.Windows.Duration][TimeSpan]::FromMilliseconds(220)); $o.BeginTime = [TimeSpan]::FromMilliseconds(160 + $i * 70)
             $ch.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $o)
@@ -1160,7 +1176,7 @@ function Show-CodPanel {
 
     if ($nat -and -not $interaktywny) { $root.add_MouseLeftButtonUp({ & $fadeOut }) }   # v9: powiadomienie zamyka się kliknięciem (jak w Windows)
     if ($plynne) {   # v27: ruch dopiero po narysowaniu treści (zapas: 500 ms), wysokość po odświeżeniu trzyma się dołu ekranu
-        $startR = { if ($ruchOkna.w -and -not $ruchOkna.start -and -not $script:panelZamykanie) { $ruchOkna.start = $true; $ruchOkna.w.Animuj(1, [int](24 * $ruchOkna.skala), 240, $null) } }
+        $startR = { if ($ruchOkna.w -and -not $ruchOkna.start -and -not $script:panelZamykanie) { $ruchOkna.start = $true; & $drogaR; $ruchOkna.w.Animuj(1, $ruchOkna.droga, $script:PanelCzas.wejscie, $null) } }
         $win.add_ContentRendered($startR)
         $tR = New-Object System.Windows.Threading.DispatcherTimer; $tR.Interval = [TimeSpan]::FromMilliseconds(500); $tR.add_Tick({ $tR.Stop(); & $startR }); $tR.Start()
         $win.add_SizeChanged({ if ($ruchOkna.start -and -not $script:panelZamykanie) { $win.Top = [System.Windows.SystemParameters]::WorkArea.Bottom - $win.ActualHeight - 12 + $root.Margin.Bottom } })
