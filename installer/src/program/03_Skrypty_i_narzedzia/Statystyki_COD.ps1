@@ -15,6 +15,7 @@
 # v25 (29.11.2026, 1.10.0): Get-RaportSkok – raport otwarty od razu na meczu / sekcji (plik przejściowy z przekierowaniem,
 #      bo Windows gubi #kotwicę przy otwieraniu pliku); Start-Raport -Kotwica. 1.10.1: VRAM w statystykach GPU (vMax, vTot, v95Pct),
 #      „brak zdarzeń w dzienniku” jako szum diagnostyki.
+# v52 (22.12.2026, 1.31.0): karta sesji w platynie z obwódką chroma i słupkami rajdów, ustawienia chromaSila / chromaRuch.
 # v51 (21.12.2026, 1.30.0): profile grafiki (Get-/Set-ProfilGrafiki: „Opóźnienie” – DLSS Ultra Performance, „Balans” – DLSS Maximum
 #      Performance; wzorzec z kopią w _kopie_zapasowe), bez podpowiedzi o Discordzie Phoenix (tylko dla kont Nitro).
 # v50 (20.12.2026, 1.29.2): trend karty rozróżnia przyczynę – temperatura wyższa niż zwykle (warn, rada: chłodzenie) albo sam limit mocy
@@ -1653,6 +1654,8 @@ $script:UstawieniaDomyslne = [ordered]@{
     kopieIle       = 5                      # kopie zapasowe: tyle najnowszych na plik
     startNatychmiast = $false               # start ikony przy zegarze z Harmonogramu zadań (od razu po zalogowaniu)
     panelPrzezr    = 75                     # v26 (1.11.0): przezroczystość tła paneli 0–90% (szkło: rozmyta tapeta, ton = (100 − %) × 1,6)
+    chromaSila     = 60                     # v52 (1.31.0): siła chromy na krawędziach paneli 0–100% (0 = wyłączona)
+    chromaRuch     = $true                  # v52: powolny ruch chromy przy otwartym panelu (nigdy w trakcie gry)
     podgladSekcje  = [ordered]@{ gpu = $true; cpu = $true; siec = $true; system = $true }   # v26: co pokazuje podgląd po najechaniu (Dodatki)
     jezyk          = 'auto'                 # v30 (1.16.0): auto | pl | en (auto: wybór z instalatora, bez niego język Windows)
     platforma      = 'auto'                 # v31 (1.17.0): auto | steam | battlenet | xbox (auto: jedyna wykryta albo ostatnio aktualizowana)
@@ -3180,7 +3183,7 @@ function Get-DiscordStary {
     $gb = ([string][Math]::Round($ws / 1GB, 1)).Replace('.', ',')
     [pscustomobject]@{ n = $pp.Count; gb = $gb; tekst = "Discord w starej wersji ($($pp.Count) procesów, $gb GB RAM) – nowa wersja Phoenix jest lżejsza: Ustawienia Discorda → Phoenix (wczesny dostęp)" }
 }
-# Karta sesji – obraz PNG 1200×630 (×1,5) w stylu widżetu: czarne tło, pomarańczowy akcent, czcionki widżetu (Anurati / Quicksand, gdy są)
+# Karta sesji – obraz PNG 1200×630 (×1,5) w stylu paneli: ciemne tło, platyna, obwódka chroma; znak słowny COD GODMODE
 $script:kartyDir = Join-Path ([Environment]::GetFolderPath('MyPictures')) 'COD Godmode'
 function Get-DaneKartySesji([string]$Plik = '') {
     $hs = @(Read-HistoriaSesji | Where-Object { (ConvertTo-Liczba $_.minuty) -ge 5 })
@@ -3203,37 +3206,32 @@ function New-KartaSesji([string]$Plik = '', [string]$Wyj = '', $Dane = $null) {
     Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
     $kol = { param([string]$x, [int]$a = 255) $x = $x.TrimStart('#'); [System.Windows.Media.Color]::FromArgb([byte]$a, [Convert]::ToByte($x.Substring(0, 2), 16), [Convert]::ToByte($x.Substring(2, 2), 16), [Convert]::ToByte($x.Substring(4, 2), 16)) }
     $pd = { param([string]$x, [int]$a = 255) $b = New-Object System.Windows.Media.SolidColorBrush((& $kol $x $a)); $b.Freeze(); $b }
-    $barwy = @{ ok = '2EE66B'; warn = 'FFC400'; crit = 'FF4D4D'; off = '9D9D9D'; ak = 'FA7E00'; temp = 'FF7A45' }
-    $famT = New-Object System.Windows.Media.FontFamily('Segoe UI Variable Display'); $famX = New-Object System.Windows.Media.FontFamily('Segoe UI Variable Text'); $famV = $famT; $anu = $false
-    try {   # czcionki widżetu (kopiowane przez program do skórki Rainmetera)
-        $sk = $null; $ini = Join-Path $env:APPDATA 'Rainmeter\Rainmeter.ini'
-        if ([IO.File]::Exists($ini)) { foreach ($l in [IO.File]::ReadAllLines($ini)) { if ($l -match '^SkinPath=(.+)$') { $sk = $matches[1].Trim() } } }
-        if (-not $sk) { $sk = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Rainmeter\Skins' }
-        $fo = Join-Path $sk 'COD Godmode\@Resources\Fonts'
-        if (Test-Path $fo) {
-            $bu = New-Object Uri(($fo.TrimEnd('\') + '\'))
-            foreach ($f in @(Get-ChildItem $fo -File -ErrorAction SilentlyContinue)) {
-                if ($f.BaseName -match '^Anurati') { $famT = New-Object System.Windows.Media.FontFamily($bu, './#Anurati'); $anu = $true }
-                elseif ($f.BaseName -match '^Quicksand') { $famX = New-Object System.Windows.Media.FontFamily($bu, './#Quicksand') }
-            }
-        }
-    } catch {}
+    $barwy = @{ ok = '2EE66B'; warn = 'FFC400'; crit = 'FF4D4D'; off = '9D9D9D'; ak = 'D9DCE1'; temp = 'D9DCE1' }
+    $famT = New-Object System.Windows.Media.FontFamily('Segoe UI Variable Display'); $famX = New-Object System.Windows.Media.FontFamily('Segoe UI Variable Text'); $famV = $famT
     $W = 1200; $H = 630; $L = 64; $R = 1136
     $cv = New-Object System.Windows.Controls.Canvas; $cv.Width = $W; $cv.Height = $H; $cv.ClipToBounds = $true
-    $bg = New-Object System.Windows.Media.LinearGradientBrush((& $kol '0A0B0D'), (& $kol '17120C'), 35.0); $cv.Background = $bg
+    $bg = New-Object System.Windows.Media.LinearGradientBrush((& $kol '15161B'), (& $kol '0B0C10'), 60.0); $cv.Background = $bg
     $glow = New-Object System.Windows.Shapes.Rectangle; $glow.Width = $W; $glow.Height = $H
     $rg2 = New-Object System.Windows.Media.RadialGradientBrush; $rg2.Center = '0.95,0.02'; $rg2.GradientOrigin = '0.95,0.02'; $rg2.RadiusX = 0.62; $rg2.RadiusY = 1.0
-    $rg2.GradientStops.Add((New-Object System.Windows.Media.GradientStop((& $kol $barwy.ak 62), 0.0))); $rg2.GradientStops.Add((New-Object System.Windows.Media.GradientStop((& $kol $barwy.ak 0), 1.0))); $glow.Fill = $rg2; [void]$cv.Children.Add($glow)
+    $rg2.GradientStops.Add((New-Object System.Windows.Media.GradientStop((& $kol 'A5A0FF' 22), 0.0))); $rg2.GradientStops.Add((New-Object System.Windows.Media.GradientStop((& $kol 'A5A0FF' 0), 1.0))); $glow.Fill = $rg2; [void]$cv.Children.Add($glow)
     $dodaj = { param($el, [double]$x, [double]$y) [System.Windows.Controls.Canvas]::SetLeft($el, $x); [System.Windows.Controls.Canvas]::SetTop($el, $y); [void]$cv.Children.Add($el) }
     $tekst = { param([string]$t, $fam, [double]$sz, [string]$c, [int]$a = 255, [string]$wg = 'Normal') $tb = New-Object System.Windows.Controls.TextBlock; $tb.Text = $t; $tb.FontFamily = $fam; $tb.FontSize = $sz; $tb.Foreground = (& $pd $c $a); $tb.FontWeight = $wg; $tb }
     $szer = { param($el) $el.Measure((New-Object System.Windows.Size([double]::PositiveInfinity, [double]::PositiveInfinity))); $el.DesiredSize.Width }
     $f1 = { param($v) if ($null -eq $v) { '—' } else { ([string][Math]::Round([double]$v, 1)).Replace('.', ',') } }
-    # nagłówek: akcent, ikona, tytuł, podtytuł
-    $ab = New-Object System.Windows.Shapes.Rectangle; $ab.Width = 4; $ab.Height = 64; $ab.Fill = (& $pd $barwy.ak); & $dodaj $ab ($L - 22) 54
-    $ikP = Join-Path $PSScriptRoot 'ikony\godmode_64.png'
+    # v52: obwódka chroma (poświata + linia)
+    $chB = New-Object System.Windows.Media.LinearGradientBrush; $chB.StartPoint = '0,1'; $chB.EndPoint = '1,0'; $iC = 0
+    foreach ($cC in '7FD8FF', 'A5A0FF', 'F0A0DC', 'FFC79A', 'D9F2A0', '8FE8CF') { $chB.GradientStops.Add((New-Object System.Windows.Media.GradientStop((& $kol $cC 170), ($iC / 5.0)))); $iC++ }
+    foreach ($wC in @(@(22, 0.22, 26), @(3, 1.0, 0))) {
+        $rC = New-Object System.Windows.Controls.Border; $rC.Width = $W; $rC.Height = $H; $rC.BorderBrush = $chB; $rC.BorderThickness = $wC[0]; $rC.Opacity = $wC[1]
+        if ($wC[2]) { $eC = New-Object System.Windows.Media.Effects.BlurEffect; $eC.Radius = $wC[2]; $rC.Effect = $eC }
+        & $dodaj $rC 0 0
+    }
+    # nagłówek: ikona, tytuł, podtytuł
+    $ikP = Join-Path $PSScriptRoot 'ikony\godmode_256.png'
     if (Test-Path $ikP) { try { $bi = New-Object System.Windows.Media.Imaging.BitmapImage; $bi.BeginInit(); $bi.CacheOption = 'OnLoad'; $bi.UriSource = New-Object Uri($ikP); $bi.EndInit(); $bi.Freeze(); $im = New-Object System.Windows.Controls.Image; $im.Source = $bi; $im.Width = 64; $im.Height = 64; & $dodaj $im $L 54 } catch {} }
-    $tyt = $(if ($anu) { 'COD GODMODE' } else { (('COD GODMODE').ToCharArray() -join [string][char]0x2009) })
-    $tb = & $tekst $tyt $famT 34 'FFFFFF' 255 $(if ($anu) { 'Normal' } else { 'SemiBold' }); & $dodaj $tb ($L + 84) 52
+    # v52: znak słowny (własny rysunek z linii, bez czcionki)
+    $zn = New-Object System.Windows.Shapes.Path; $zn.Data = [System.Windows.Media.Geometry]::Parse('M67,10.5 A36,36 0 1 0 67,61.5 M130,0 A36,36 0 1 1 129.9,0 Z M193,0 H213 A36,36 0 0 1 213,72 H193 M372.4,10.5 A36,36 0 1 0 383,36 H353 M446,0 A36,36 0 1 1 445.9,0 Z M509,0 H529 A36,36 0 0 1 529,72 H509 M592,72 V0 L626,42 L660,0 V72 M723,0 A36,36 0 1 1 722.9,0 Z M786,0 H806 A36,36 0 0 1 806,72 H786 M869,0 H915 M869,36 H915 M869,72 H915'); $zn.Stroke = (& $pd 'F2F3F5'); $zn.StrokeThickness = 11; $zn.StrokeStartLineCap = 'Round'; $zn.StrokeEndLineCap = 'Round'; $zn.StrokeLineJoin = 'Round'
+    $zn.LayoutTransform = New-Object System.Windows.Media.ScaleTransform(0.4, 0.4); & $dodaj $zn ($L + 84) 57
     $czas = $(if ($D.min -ge 60) { [string][int][Math]::Floor($D.min / 60) + ' h ' + ([int]($D.min % 60)).ToString('00') + ' min' } else { [string][int]$D.min + ' min' })
     $pod = (@($(if ($D.gra) { $D.gra.ToUpper() }), $D.t0.ToString('dd.MM.yyyy'), ($D.t0.ToString('HH:mm') + $(if ($D.koniec) { '–' + $D.koniec } else { '' })), $czas) | Where-Object { $_ }) -join '  ·  '
     $tb = & $tekst $pod $famX 19 'FFFFFF' 165; & $dodaj $tb ($L + 86) 98
@@ -3247,10 +3245,10 @@ function New-KartaSesji([string]$Plik = '', [string]$Wyj = '', $Dane = $null) {
     # kafle
     $st = { param($v, [double]$ok, [double]$warn, [switch]$Mniej) if ($null -eq $v) { 'off' } elseif ($Mniej) { if ($v -lt $ok) { 'ok' } elseif ($v -lt $warn) { 'warn' } else { 'crit' } } else { if ($v -ge $ok) { 'ok' } elseif ($v -ge $warn) { 'warn' } else { 'crit' } } }
     $kafle = @(
-        @{ l = ('CZAS NA ' + ([string]$D.cel).ToUpper()); v = $(if ($null -ne $D.lim) { [string][int][Math]::Round($D.lim) } else { '—' }); u = '%'; c = $barwy[(& $st $D.lim 70 40)]; s = $(if ($null -ne $D.real) { 'prawdziwe klatki ' + [int][Math]::Round($D.real) + '/s' } else { 'limit klatek w meczach' }) },
-        @{ l = 'OPÓŹNIENIE PC'; v = (& $f1 $D.lat); u = 'ms'; c = $barwy.ak; s = 'średnio w meczach' },
-        @{ l = 'PRZYCIĘCIA W WALCE'; v = $(if ($null -ne $D.pw) { & $f1 $D.pw } else { '—' }); u = '/h'; c = $barwy[(& $st $D.pw 3 12 -Mniej)]; s = $(if ($null -ne $D.pwN -and $D.wMin) { [string][int]$D.pwN + ' w ' + [int][Math]::Round($D.wMin) + ' min walki' } else { 'brak minut walki' }) },
-        @{ l = 'KARTA GRAFICZNA'; v = $(if ($null -ne $D.gT) { [string][int][Math]::Round($D.gT) } else { '—' }); u = '°C'; c = $barwy.temp; s = (@($(if ($null -ne $D.gTMax) { 'maks. ' + [int]$D.gTMax + ' °C' }), $(if ($null -ne $D.limMoc) { 'limit ' + [int]$D.limMoc + '%' })) | Where-Object { $_ }) -join ' · ' }
+        @{ l = ('Czas na ' + [string]$D.cel); v = $(if ($null -ne $D.lim) { [string][int][Math]::Round($D.lim) } else { '—' }); u = '%'; c = $barwy[(& $st $D.lim 70 40)]; s = $(if ($null -ne $D.real) { 'prawdziwe klatki ' + [int][Math]::Round($D.real) + '/s' } else { 'limit klatek w meczach' }) },
+        @{ l = 'Opóźnienie PC'; v = (& $f1 $D.lat); u = 'ms'; c = $barwy.ak; s = 'średnio w meczach' },
+        @{ l = 'Przycięcia w walce'; v = $(if ($null -ne $D.pw) { & $f1 $D.pw } else { '—' }); u = '/h'; c = $barwy[(& $st $D.pw 3 12 -Mniej)]; s = $(if ($null -ne $D.pwN -and $D.wMin) { [string][int]$D.pwN + ' w ' + [int][Math]::Round($D.wMin) + ' min walki' } else { 'brak minut walki' }) },
+        @{ l = 'Karta graficzna'; v = $(if ($null -ne $D.gT) { [string][int][Math]::Round($D.gT) } else { '—' }); u = '°C'; c = $barwy.temp; s = (@($(if ($null -ne $D.gTMax) { 'maks. ' + [int]$D.gTMax + ' °C' }), $(if ($null -ne $D.limMoc) { 'limit ' + [int]$D.limMoc + '%' })) | Where-Object { $_ }) -join ' · ' }
     )
     $kw = ($R - $L - 3 * 24) / 4
     for ($i = 0; $i -lt 4; $i++) {
@@ -3263,19 +3261,19 @@ function New-KartaSesji([string]$Plik = '', [string]$Wyj = '', $Dane = $null) {
         $r2 = New-Object System.Windows.Documents.Run(' ' + $k.u); $r2.FontSize = 24; $r2.Foreground = (& $pd 'FFFFFF' 165); $tv.Inlines.Add($r2); & $dodaj $tv ($x + 21) 226
         $tb = & $tekst $k.s $famX 15.5 'FFFFFF' 145; $tb.Width = $kw - 44; $tb.TextTrimming = 'CharacterEllipsis'; & $dodaj $tb ($x + 24) 334
     }
-    # mecze: czas na limicie klatek (kolor), okrągły lekki, kwadratowy ciężki
+    # v52: rajdy jako słupki (wysokość = czas na limicie klatek)
     $mm = @($D.mecze | Sort-Object t | Select-Object -Last 9)
-    $tb = & $tekst ('MECZE  ·  CZAS NA ' + ([string]$D.cel).ToUpper()) $famX 15 'FFFFFF' 150 'SemiBold'; & $dodaj $tb $L 414
+    $tb = & $tekst ('Czas na ' + [string]$D.cel + ' w meczach') $famX 15 'FFFFFF' 150 'SemiBold'; & $dodaj $tb $L 414
     if ($mm.Count) {
         for ($i = 0; $i -lt $mm.Count; $i++) {
-            $m = $mm[$i]; $x = $L + $i * 62; $sm = & $st $m.lim 70 40
-            $bd = New-Object System.Windows.Controls.Border; $bd.Width = 54; $bd.Height = 36; $bd.CornerRadius = $(if ($m.r -eq 'ciezki') { 6 } else { 18 }); $bd.Background = (& $pd $barwy[$sm] 220)
-            $tv = & $tekst $(if ($null -ne $m.lim) { [string][int][Math]::Round($m.lim) } else { '—' }) $famV 17 '000000' 230 'SemiBold'; $tv.HorizontalAlignment = 'Center'; $tv.VerticalAlignment = 'Center'; $bd.Child = $tv; & $dodaj $bd $x 444
-            $tg = & $tekst $m.t.ToString('HH:mm') $famX 13 'FFFFFF' 130; $tg.Width = 54; $tg.TextAlignment = 'Center'; & $dodaj $tg $x 486
+            $m = $mm[$i]; $x = $L + $i * 60; $lM = $(if ($null -ne $m.lim) { [Math]::Max(0.0, [Math]::Min(100.0, [double]$m.lim)) } else { 0.0 }); $hM = [Math]::Max(3.0, 56.0 * $lM / 100.0)
+            $bd = New-Object System.Windows.Controls.Border; $bd.Width = 24; $bd.Height = $hM; $bd.CornerRadius = '3,3,0,0'; $bd.Background = (& $pd 'C9CDD4'); & $dodaj $bd ($x + 15) (494 - $hM)
+            $tv = & $tekst $(if ($null -ne $m.lim) { [string][int][Math]::Round($m.lim) + '%' } else { '—' }) $famV 15 'FFFFFF' 235 'SemiBold'; $tv.Width = 54; $tv.TextAlignment = 'Center'; & $dodaj $tv $x 498
+            $tg = & $tekst $m.t.ToString('HH:mm') $famX 13 'FFFFFF' 140; $tg.Width = 54; $tg.TextAlignment = 'Center'; & $dodaj $tg $x 519
         }
     } else { $tb = & $tekst 'mecze ≥5 min pojawią się tutaj po sesji z meczami' $famX 16 'FFFFFF' 120; & $dodaj $tb $L 450 }
     # rekordy i serie
-    $xr = 660; $tb = & $tekst 'REKORDY I SERIE' $famX 15 'FFFFFF' 150 'SemiBold'; & $dodaj $tb $xr 414
+    $xr = 660; $tb = & $tekst 'Rekordy i serie' $famX 15 'FFFFFF' 150 'SemiBold'; & $dodaj $tb $xr 414
     $lin = @(); if ($rk) { $lin = @($rk.lista | Select-Object -First 3) }
     if (-not $lin.Count -and $rk) {
         if ($rk.najLim) { $lin += ('rekord ' + $D.cel + ': ' + [int][Math]::Round([double]$rk.najLim.lim) + '% (' + $rk.najLim.t.ToString('dd.MM') + ')') }

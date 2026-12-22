@@ -127,6 +127,9 @@ function Get-SeriaZCsv([string]$Path, [int]$Max = 1200) {
     return $o
 }
 
+# v43 (22.12.2026, 1.31.0): platynowy akcent z delikatną chromą, większy tekst; sesja: 4 główne liczby i 6 pomiarów, reszta pod
+#      „Pokaż wszystkie pomiary”; ping i 240 Hz na osobnych wykresach (jedna skala na wykres), opisy progów nad przebiegami, zmiany wersji
+#      jako znaczniki z dymkiem; tabele skrócone do 10 wierszy.
 # v42 (22.12.2026, 1.30.1): ekran ładowania krótszy niż 10 s (jedno okno z poborem mocy karty <42% zwykłego) też dzieli odcinki; oczekiwanie
 #      przed rajdem (generator działa, ale gra prawie nie używa procesora) to lobby, nie mecz – nie zawyża przycięć w walce ani 240 Hz.
 #      -PrzeliczMecze: historia_meczow.csv i przycięcia w historia_sesji.csv policzone od nowa z plików łącza (kopie w _kopie_zapasowe).
@@ -391,7 +394,7 @@ $szablon = @'
 <link rel="icon" type="image/png" href="__IKONA__">
 <style>
 :root{--bg:#0A0B0D;--panel:#111317;--panel2:#14171B;--line:#23272E;--grid:#1B1F25;--text:#ECEEF1;--dim:#8A9099;--dim2:#5B616A;
---acc:#E3B341;--ok:#2EE66B;--warn:#FFC400;--crit:#FF3B30;--ping:#FFC400;--ant:#7E8691;--temp:#FF7A45;--pow:#4FC3F7;--low:#4FC3F7;--gpuu:#4FC3F7;--cpum:#B39DFF;--cput:#7E8691;--fps:#2EE66B;--lat:#FF6FB5;--real:#E6E6E6;--fpsl:#4FC3F7;--sl:#FF8A3D}
+--acc:#D9DCE1;--ok:#2EE66B;--warn:#FFC400;--crit:#FF3B30;--ping:#FFC400;--ant:#7E8691;--temp:#FF7A45;--pow:#4FC3F7;--low:#4FC3F7;--gpuu:#4FC3F7;--cpum:#B39DFF;--cput:#7E8691;--fps:#2EE66B;--lat:#FF6FB5;--real:#E6E6E6;--fpsl:#4FC3F7;--sl:#FF8A3D}
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 "Segoe UI",system-ui,sans-serif}
 body{background-image:repeating-linear-gradient(0deg,rgba(255,255,255,.016) 0 1px,transparent 1px 3px)}
@@ -405,7 +408,7 @@ h1 span{color:var(--acc)}
 nav.tabs{position:sticky;top:0;z-index:20;display:flex;gap:4px;overflow-x:auto;margin:0 -24px 18px;padding:10px 24px;background:rgba(10,11,13,.86);backdrop-filter:blur(10px);border-bottom:1px solid var(--line);scrollbar-width:none}
 nav.tabs a{flex:none;color:var(--dim);text-decoration:none;font:600 12px Bahnschrift,"Segoe UI",sans-serif;letter-spacing:.13em;text-transform:uppercase;padding:7px 12px;border-radius:4px}
 nav.tabs a:hover{color:var(--text);background:rgba(255,255,255,.05)}
-nav.tabs a.on{color:var(--acc);background:rgba(227,179,65,.1)}
+nav.tabs a.on{color:var(--acc);background:rgba(217,220,225,.1)}
 section{scroll-margin-top:64px}
 .ctl{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .btn{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:4px;padding:6px 10px;font:600 12px Bahnschrift,"Segoe UI",sans-serif;letter-spacing:.05em;cursor:pointer}
@@ -414,12 +417,12 @@ section{scroll-margin-top:64px}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:4px;overflow:hidden}
 .seg button{background:var(--panel2);color:var(--dim);border:0;border-right:1px solid var(--line);padding:6px 11px;font:600 12px Bahnschrift,"Segoe UI",sans-serif;cursor:pointer}
 .seg button:last-child{border-right:0}
-.seg button.on{background:rgba(227,179,65,.14);color:var(--acc)}
+.seg button.on{background:rgba(217,220,225,.14);color:var(--acc)}
 th.s{cursor:pointer;user-select:none}
 th.s:hover{color:var(--text)}
 th.s.asc::after{content:" ▲";color:var(--acc)}th.s.desc::after{content:" ▼";color:var(--acc)}
-tr.klik{cursor:pointer}tr.klik:hover td{background:rgba(227,179,65,.06)}
-tr.akt td{background:rgba(227,179,65,.09)}
+tr.klik{cursor:pointer}tr.klik:hover td{background:rgba(217,220,225,.06)}
+tr.akt td{background:rgba(217,220,225,.09)}
 .csv{margin-left:8px}
 .hm{display:grid;grid-template-columns:44px repeat(24,minmax(0,1fr));gap:3px;margin-top:12px;font:11px Bahnschrift,"Segoe UI",sans-serif}
 .hm .hd{color:var(--dim2);text-align:center}
@@ -432,7 +435,7 @@ tr.akt td{background:rgba(227,179,65,.09)}
 .tag.now{border-color:rgba(79,195,247,.6);color:var(--low)}
 .wk{display:inline-block;min-width:16px;font-size:11px;margin-left:5px}
 .sub{color:var(--dim);font:600 12.5px Bahnschrift,"Segoe UI",sans-serif;letter-spacing:.16em;margin-top:8px}
-.chip{display:inline-flex;align-items:center;gap:9px;border:1px solid rgba(227,179,65,.5);background:rgba(227,179,65,.07);color:var(--acc);padding:7px 13px;font:700 12px Bahnschrift,"Segoe UI",sans-serif;letter-spacing:.13em;border-radius:4px}
+.chip{display:inline-flex;align-items:center;gap:9px;border:1px solid rgba(217,220,225,.5);background:rgba(217,220,225,.07);color:var(--acc);padding:7px 13px;font:700 12px Bahnschrift,"Segoe UI",sans-serif;letter-spacing:.13em;border-radius:4px}
 .chip i{width:8px;height:8px;border-radius:50%;background:var(--acc);animation:pulse 1.3s ease-in-out infinite alternate}
 @keyframes pulse{from{opacity:1}to{opacity:.3}}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:12px;margin-bottom:20px}
@@ -483,9 +486,9 @@ th{color:var(--dim);font:600 10.5px Bahnschrift,"Segoe UI",sans-serif;letter-spa
 td{padding:7px 10px;border-bottom:1px solid var(--grid);text-align:right;font-family:Bahnschrift,"Segoe UI",sans-serif;white-space:nowrap}
 th.l,td.l{text-align:left}
 tbody tr:hover td{background:rgba(255,255,255,.025)}
-tr.ref td{background:rgba(227,179,65,.06)}
+tr.ref td{background:rgba(217,220,225,.06)}
 .o{color:var(--ok)}.w{color:var(--warn)}.c{color:var(--crit)}.d{color:var(--dim)}
-.tag{display:inline-block;border:1px solid rgba(227,179,65,.55);color:var(--acc);font:700 9.5px Bahnschrift,"Segoe UI",sans-serif;letter-spacing:.12em;padding:1px 6px;border-radius:3px;margin-left:7px;vertical-align:1px}
+.tag{display:inline-block;border:1px solid rgba(217,220,225,.55);color:var(--acc);font:700 9.5px Bahnschrift,"Segoe UI",sans-serif;letter-spacing:.12em;padding:1px 6px;border-radius:3px;margin-left:7px;vertical-align:1px}
 .tag.live{border-color:rgba(46,230,107,.6);color:var(--ok)}
 footer{color:var(--dim2);font-size:12px;text-align:center;margin-top:22px;letter-spacing:.03em}
 @media (max-width:640px){.wrap{padding:16px 12px 28px}nav.tabs{margin:0 -12px 14px;padding:8px 12px}h1{font-size:22px}.sub{font-size:11px;letter-spacing:.1em}
@@ -561,18 +564,43 @@ tbody tr:hover td{background:rgba(255,255,255,.04)}
 .rek{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:12px}
 .rek .r{background:rgba(255,255,255,.035);border:1px solid var(--edge2);border-radius:10px;padding:10px 14px;font-size:12.5px;color:var(--dim)}
 .rek .r b{display:block;color:var(--text);font:600 19px var(--ffd);margin:2px 0 1px}
-.rek .r.nowy{border-color:rgba(250,126,0,.55);background:rgba(250,126,0,.08)}
-.rek .r.nowy b::after{content:" ★ nowy";color:#FA7E00;font:600 12px var(--ff);margin-left:4px}
+.rek .r.nowy{border-color:rgba(217,220,225,.5);background:rgba(217,220,225,.07)}
+.rek .r.nowy b::after{content:" ★ nowy";color:var(--acc);font:600 12px var(--ff);margin-left:4px}
 @media (max-width:920px){.tw{grid-template-columns:1fr 1fr}.rek{grid-template-columns:1fr}.tw .v{font-size:34px}}
 /* v40 (1.29.1): ekrany ultra wide – raport na szerokość okna, od 2200 px sekcje pod sesją w dwóch kolumnach */
 @media (min-width:1800px){.wrap{max-width:min(3400px,calc(100vw - 48px))}}
 @media (min-width:2200px){.kol{column-count:2;column-gap:18px}.kol>section{break-inside:avoid;-webkit-column-break-inside:avoid;page-break-inside:avoid}.tw .v{font-size:50px}}
+/* v43 (1.31.0): platyna + delikatna chroma, większy tekst, skrócone tabele */
+:root{--chroma:conic-gradient(from 210deg,#7fd8ff,#a5a0ff,#f0a0dc,#ffc79a,#d9f2a0,#8fe8cf,#7fd8ff)}
+html,body{font-size:15px}
+body{background:radial-gradient(1100px 720px at 6% -8%,rgba(60,66,78,.35),transparent 62%),radial-gradient(1000px 760px at 102% 2%,rgba(60,58,72,.28),transparent 60%),#0B0C10;background-attachment:fixed}
+#s-wyniki{position:relative;border-color:transparent;background:linear-gradient(#15161b,#15161b) padding-box,linear-gradient(rgba(11,12,16,.5),rgba(11,12,16,.5)) border-box,var(--chroma) border-box;box-shadow:0 0 34px rgba(165,160,255,.07),0 0 60px rgba(127,216,255,.05)}
+.sub,.note,.kpi .s,.tw .d,.rek .r,.leg{font-size:14px!important}
+nav.tabs a,.kpi .l,.tw .l,.ct,.wnio,.rada,.empty{font-size:14.5px!important}
+.btn,.seg button,select,.chip{font-size:14px!important}
+table{font-size:14.5px}th{font-size:13.5px!important}.tag{font-size:12px!important}
+.yl,.xl{font-size:12.5px!important;fill:#8b9098}.rl{font-size:12.5px!important;paint-order:stroke;stroke:#0E0F13;stroke-width:4px;stroke-linejoin:round}
+.tip,.tip .tt{font-size:13.5px!important}.tw .xd{font-size:12.5px}.hm{font-size:12.5px}td .d{font-size:12.5px!important}
+.rada b{font-size:13.5px!important}footer{font-size:13px}
+.tw .v,.kpi .v{letter-spacing:-.01em}
+h1{display:flex;align-items:center;gap:20px;flex-wrap:wrap}h1 .znak{height:27px;width:auto;display:block}h1 .rs{color:var(--dim);font:500 19px var(--ff)}
+@media (max-width:640px){h1 .znak{height:19px}h1 .rs{font-size:15px}}
+.sg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px;margin:2px 0 16px}
+.sg .l{color:var(--dim);font-size:14.5px}.sg .v{font:600 42px/1.1 var(--ffd);font-variant-numeric:tabular-nums;margin-top:4px}.sg .v small{font:500 16px var(--ff);color:var(--dim);margin-left:6px}
+.sg .v.w{color:var(--warn)}.sg .s{color:var(--dim);font-size:14px;margin-top:2px}
+.pom{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 36px;margin-bottom:10px}
+.pom .p{display:flex;justify-content:space-between;gap:16px;border-top:1px solid var(--edge2);padding:9px 0;font-size:14.5px;color:var(--dim)}
+.pom .p b{color:var(--text);font-weight:500;text-align:right;font-variant-numeric:tabular-nums}.pom .p b.w{color:var(--warn)}
+.wiecej{margin:10px 0 14px}
+#tWer td:nth-child(3){white-space:normal;min-width:260px}
+table.krotka tbody tr:nth-child(n+11){display:none}
+@media (max-width:920px){.sg{grid-template-columns:1fr 1fr}.pom{grid-template-columns:1fr}.sg .v{font-size:32px}}
 </style>
 </head>
 <body>
 <div class="wrap">
   <header>
-    <div class="hl"><img class="logo" src="__IKONA__" alt=""><div><h1>COD GODMODE <span>·</span> RAPORT SESJI</h1><div class="sub" id="podpisRap">CALL OF DUTY</div></div></div>
+    <div class="hl"><img class="logo" src="__IKONA__" alt=""><div><h1><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -5.5 920.5 83.0" class="znak" role="img" aria-label="COD GODMODE"><path d="M67,10.5 A36,36 0 1 0 67,61.5 M130,0 A36,36 0 1 1 129.9,0 Z M193,0 H213 A36,36 0 0 1 213,72 H193 M372.4,10.5 A36,36 0 1 0 383,36 H353 M446,0 A36,36 0 1 1 445.9,0 Z M509,0 H529 A36,36 0 0 1 529,72 H509 M592,72 V0 L626,42 L660,0 V72 M723,0 A36,36 0 1 1 722.9,0 Z M786,0 H806 A36,36 0 0 1 806,72 H786 M869,0 H915 M869,36 H915 M869,72 H915" fill="none" stroke="#EDEFF2" stroke-width="11.0" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="rs">RAPORT SESJI</span></h1><div class="sub" id="podpisRap">CALL OF DUTY</div></div></div>
     <div class="chip"><i></i><span id="gen"></span></div>
   </header>
   <nav class="tabs" id="nav"><a href="#s-wyniki" class="on">Wyniki</a><a href="#s-sesja">Sesja</a><a href="#s-dni">Dni</a><a href="#s-tyg">Tygodnie</a><a href="#s-godz">Godziny</a><a href="#s-wer">Wersje</a><a href="#s-bench">Benchmarki</a></nav>
@@ -585,15 +613,17 @@ tbody tr:hover td{background:rgba(255,255,255,.04)}
 
   <section id="s-sesja">
     <div class="sh"><h2>SESJA</h2><div class="ctl"><button class="btn" id="prev" title="Starsza sesja">‹ starsza</button><select id="sel" aria-label="Wybór sesji"></select><button class="btn" id="next" title="Nowsza sesja">nowsza ›</button></div></div>
-    <div class="stats" id="sst"></div>
+    <div class="sg" id="sgl"></div>
+    <div class="pom" id="sst"></div>
+    <button class="btn wiecej" id="wiecejPom">Pokaż wszystkie pomiary</button>
     <div class="rada" id="rada" hidden></div>
     <div class="chart"><div class="ct"><span>ŁĄCZE · PING (MS)</span><span class="lg"><span><i style="background:var(--ping)"></i>INTERNET</span><span class="slOnly"><i style="background:var(--ant)"></i>ANTENA STARLINK</span><span><i class="b" style="background:rgba(255,59,48,.55)"></i>PRZERWA</span><span class="slOnly"><i class="b" style="background:var(--sl);height:4px"></i>UTRATA PAKIETÓW STARLINK (PASEK U DOŁU)</span></span></div><div class="cv" id="cPing"></div></div>
     <div class="g2">
       <div class="chart"><div class="ct"><span>GPU · TEMPERATURA (°C)</span><span class="lg"><span><i style="background:var(--temp)"></i>TEMPERATURA</span></span></div><div class="cv" id="cTemp"></div></div>
       <div class="chart"><div class="ct"><span>GPU · MOC (W)</span><span class="lg"><span><i style="background:var(--pow)"></i>POBÓR</span><span><i class="b" style="background:rgba(255,196,0,.85);height:4px"></i>LIMIT MOCY (PASEK U DOŁU)</span></span></div><div class="cv" id="cPow"></div></div>
     </div>
-    <div class="chart" style="margin-top:14px"><div class="ct"><span>WĄSKIE GARDŁO · OBCIĄŻENIE GPU vs CPU (%)</span><span class="lg"><span><i style="background:var(--gpuu)"></i>GPU</span><span><i style="background:var(--cpum)"></i>CPU · NAJBARDZIEJ OBCIĄŻONY RDZEŃ</span><span><i style="background:var(--cput)"></i>CPU · CAŁOŚĆ</span></span></div><div class="cv" id="cLoad"></div></div>
-    <div class="chart" style="margin-top:14px"><div class="ct"><span>KLATKI W MECZU · FPS WYŚWIETLANE (CO 5 S)</span><span class="lg"><span><i style="background:var(--fps)"></i>ŚREDNIO</span><span><i style="background:var(--fpsl)"></i>1% LOW</span><span><i class="b" style="background:rgba(255,59,48,.85)"></i>PRZYCIĘCIE ≥50 MS</span><span><i class="b" style="background:rgba(46,230,107,.45)"></i>WALKA</span><span><i class="b" style="background:rgba(255,196,0,.5)"></i>MAPA, MENU</span></span></div><div class="cv" id="cFps"></div></div>
+    <div class="chart" style="margin-top:14px"><div class="ct"><span>WĄSKIE GARDŁO · OBCIĄŻENIE GPU I CPU (%)</span><span class="lg"><span><i style="background:var(--gpuu)"></i>GPU</span><span><i style="background:var(--cpum)"></i>CPU · NAJBARDZIEJ OBCIĄŻONY RDZEŃ</span><span><i style="background:var(--cput)"></i>CPU · CAŁOŚĆ</span></span></div><div class="cv" id="cLoad"></div></div>
+    <div class="chart" style="margin-top:14px"><div class="ct"><span>KLATKI W MECZU · FPS WYŚWIETLANE (CO 5 S)</span><span class="lg"><span><i style="background:var(--fps)"></i>ŚREDNIO</span><span><i style="background:var(--fpsl)"></i>1% LOW</span><span><i style="background:var(--real)"></i>PRAWDZIWE</span><span><i class="b" style="background:rgba(255,59,48,.85)"></i>PRZYCIĘCIE ≥50 MS</span><span><i class="b" style="background:rgba(46,230,107,.45)"></i>WALKA</span><span><i class="b" style="background:rgba(255,196,0,.5)"></i>MAPA, MENU</span></span></div><div class="cv" id="cFps"></div></div>
     <div class="chart" style="margin-top:14px"><div class="ct"><span>OPÓŹNIENIE PC · OD STEROWANIA DO OBRAZU (MS, CO 5 S)</span><span class="lg"><span><i style="background:var(--lat)"></i>ŚREDNIO W OKNIE 5 S</span></span></div><div class="cv" id="cLat"></div></div>
     <div class="ct" style="margin:18px 4px 0"><span>MECZE W SESJI · PODZIAŁ PO EKRANACH ŁADOWANIA</span><span><span class="note" id="nMecze"></span><button class="btn csv" data-t="tMecze" data-n="mecze_sesji">CSV</button></span></div>
     <div class="scroll" style="margin-top:6px"><table id="tMecze"></table></div>
@@ -602,13 +632,15 @@ tbody tr:hover td{background:rgba(255,255,255,.04)}
   <div class="kol">   <!-- v40: ultra wide – dwie kolumny -->
   <section id="s-dni">
     <div class="sh"><h2 id="h30">OSTATNIE 30 DNI</h2><div class="ctl"><span class="note" id="n30"></span><div class="seg" id="zakres"><button data-d="7">7 DNI</button><button data-d="30" class="on">30 DNI</button><button data-d="90">90 DNI</button></div><button class="btn csv" data-t="tSes" data-n="sesje">CSV</button></div></div>
-    <div class="chart"><div class="ct"><span>CZAS GRY DZIENNIE (H)</span><span class="lg"><span><i class="b" style="background:var(--acc)"></i>GODZINY</span><span><i style="background:var(--low)"></i>PING ŚREDNI (MS)</span></span></div><div class="cv" id="cDays"></div></div>
-    <div class="scroll"><table id="tSes"></table></div>
+    <div class="chart"><div class="ct"><span>CZAS GRY DZIENNIE (H)</span><span class="lg"><span><i class="b" style="background:var(--acc)"></i>GODZINY</span><span><i class="b" style="background:var(--sl);border-radius:50%"></i>ZMIANA WERSJI</span></span></div><div class="cv" id="cDays"></div></div>
+    <div class="chart" style="margin-top:14px"><div class="ct"><span>PING ŚREDNI (MS)</span></div><div class="cv" id="cDaysP"></div></div>
+    <div class="scroll"><table id="tSes" class="krotka"></table></div><button class="btn wiecej" data-w="tSes">Pokaż więcej</button>
   </section>
 
   <section id="s-tyg">
     <div class="sh"><h2>TYGODNIE</h2><div class="ctl"><span class="note" id="nTyg"></span><button class="btn csv" data-t="tTyg" data-n="tygodnie">CSV</button></div></div>
-    <div class="chart"><div class="ct"><span>CZAS GRY W TYGODNIU (H) · 240 HZ W MECZACH (%)</span><span class="lg"><span><i class="b" style="background:var(--acc)"></i>GODZINY</span><span><i style="background:var(--ok)"></i>LEKKIE · 240 HZ</span><span><i style="background:var(--low)"></i>CIĘŻKIE · 240 HZ</span></span></div><div class="cv" id="cTyg"></div></div>
+    <div class="chart"><div class="ct"><span>CZAS GRY W TYGODNIU (H)</span><span class="lg"><span><i class="b" style="background:var(--acc)"></i>GODZINY</span></span></div><div class="cv" id="cTyg"></div></div>
+    <div class="chart" style="margin:14px 0"><div class="ct"><span>CZAS NA 240 HZ W MECZACH (%)</span><span class="lg"><span><i style="background:var(--ok)"></i>LEKKIE</span><span><i style="background:var(--low)"></i>CIĘŻKIE</span></span></div><div class="cv" id="cTygP"></div></div>
     <div class="scroll"><table id="tTyg"></table></div>
     <div class="chart" style="margin-top:18px"><div class="ct"><span id="tTermT">TERMIKA KARTY · TEMPERATURA PRZY TEJ SAMEJ MOCY</span><span class="lg"><span><i style="background:var(--temp)"></i>SESJA (°C)</span></span></div><div class="cv" id="cTerm"></div><div class="note" id="nTerm" style="margin:8px 4px 0"></div></div>
     <div class="ct" style="margin:22px 4px 0"><span>TAGI SESJI · PORÓWNANIE</span><span class="note" id="nTagi"></span></div>
@@ -624,7 +656,7 @@ tbody tr:hover td{background:rgba(255,255,255,.04)}
 
   <section id="s-wer">
     <div class="sh"><h2>ZMIANY WERSJI</h2><div class="ctl"><span class="note" id="nWer"></span><button class="btn csv" data-t="tWer" data-n="zmiany_wersji">CSV</button></div></div>
-    <div class="scroll"><table id="tWer"></table></div>
+    <div class="scroll"><table id="tWer" class="krotka"></table></div><button class="btn wiecej" data-w="tWer">Pokaż więcej</button>
     <div id="s-stab" class="ct" style="margin:22px 4px 0;scroll-margin-top:80px"><span>STABILNOŚĆ GRY · AWARIE NA WERSJĘ STEROWNIKA</span><span class="note" id="nStab"></span></div>
     <div class="scroll" style="margin-top:6px"><table id="tStab"></table></div>
     <div id="s-ab" class="ct" style="margin:22px 4px 0;scroll-margin-top:80px"><span>PORÓWNANIE STEROWNIKÓW (A/B) · MECZE LEKKIE I CIĘŻKIE</span><span class="note" id="nAB"></span></div>
@@ -746,7 +778,7 @@ const CELN = (D && D.celN >= 30) ? D.celN : 240;   // v29: cel klatek z limitu g
     { l: 'Sesje · 7 dni', v: nf(s7.length), s: dur(min7) + ' gry' },
     { l: 'Ping internet · 7 dni', v: nf(p7), u: 'ms', s: a7 != null ? 'antena Starlink ' + nf(a7) + ' ms' : 'ostatnie 7 dni', vc: p7 != null && p7 > 45 ? 'var(--warn)' : null },
     { l: 'Przerwy łącza · 30 dni', v: nf(prz30), s: 'łącznie ' + nf(sum(s30, s => s.przerwyS)) + ' s · skoki >150 ms: ' + nf(sum(s30, s => s.skoki)), kc: prz30 ? 'var(--warn)' : 'var(--ok)', vc: prz30 ? 'var(--warn)' : 'var(--ok)' },
-    { l: 'GPU · ostatnia sesja', v: lastG ? nf(lastG.gT) : '—', u: lastG ? '°C' : '', s: lastG ? ['maks. ' + nf(lastG.gTMax) + ' °C', lastG.gW != null ? nf(lastG.gW) + ' W' : null, lastG.limMoc != null ? 'limit ' + nf(lastG.limMoc) + '%' : null].filter(x => x).join(' · ') : 'zapis danych GPU od 6.11.2026', kc: 'var(--temp)' },
+    /* v43: karta z ostatniej sesji jest w Tablicy wyników */ false && { l: 'GPU · ostatnia sesja', v: lastG ? nf(lastG.gT) : '—', u: lastG ? '°C' : '', s: lastG ? ['maks. ' + nf(lastG.gTMax) + ' °C', lastG.gW != null ? nf(lastG.gW) + ' W' : null, lastG.limMoc != null ? 'limit ' + nf(lastG.limMoc) + '%' : null].filter(x => x).join(' · ') : 'zapis danych GPU od 6.11.2026', kc: 'var(--temp)' },
     { l: 'Ostatni benchmark', v: lb ? (lb.fg ? nf(lb.fg) + ' / ' + nf(lb.fps) : nf(lb.fps)) : '—', u: lb ? 'fps' : '', s: lb ? '1% low ' + nf(lb.low1) + (lb.dL != null && !lb.wzorzec ? ' · ' + sgn(lb.dL) + (lb.poprz ? ' vs poprzedni (ten sam render)' : ' vs wzorzec') : (lb.wzorzec ? ' · wzorzec' : '')) : 'brak', kc: 'var(--low)', vc: lb && lb.dL != null && lb.dL < -2 ? 'var(--warn)' : null },
     { l: 'Czas gry · 30 dni', v: nf(min30 / 60, 1), u: 'h', s: s30.length + ' ' + plural(s30.length, 'sesja', 'sesje', 'sesji') }
   ];
@@ -800,7 +832,7 @@ const CELN = (D && D.celN >= 30) ? D.celN : 240;   // v29: cel klatek z limitu g
     } else { $('tw').innerHTML = '<div class="empty">Tablica wyników pojawi się po pierwszej sesji ≥10 min</div>'; $('nWyn').textContent = ''; }
   } catch (e) { $('tw').innerHTML = '<div class="empty">Tablica wyników: ' + esc(e.message) + '</div>'; }
 
-  $('kpis').innerHTML = kp.map(k => `<div class="kpi" style="${k.kc ? '--kc:' + k.kc + ';' : ''}${k.vc ? '--vc:' + k.vc : ''}"><div class="l">${esc(k.l)}</div><div class="v">${esc(k.v)}${k.u ? '<small>' + esc(k.u) + '</small>' : ''}</div><div class="s" title="${esc(k.s)}">${esc(k.s)}</div></div>`).join('');
+  $('kpis').innerHTML = kp.filter(k => k).map(k => `<div class="kpi" style="${k.kc ? '--kc:' + k.kc + ';' : ''}${k.vc ? '--vc:' + k.vc : ''}"><div class="l">${esc(k.l)}</div><div class="v">${esc(k.v)}${k.u ? '<small>' + esc(k.u) + '</small>' : ''}</div><div class="s" title="${esc(k.s)}">${esc(k.s)}</div></div>`).join('');
 
   // ---------- wykres liniowy (SVG, szerokość = rzeczywista szerokość kontenera) ----------
   const step = (r, n) => { const raw = r / n, p = Math.pow(10, Math.floor(Math.log10(raw))), m = raw / p; return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 2.5 ? 2.5 : m <= 5 ? 5 : 10) * p; };
@@ -822,8 +854,10 @@ const CELN = (D && D.celN >= 30) ? D.celN : 240;   // v29: cel klatek z limitu g
     for (let v = y0; v <= y1 + 1e-9; v += st) g += `<line class="gl" x1="${L}" x2="${W - R}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}"/><text class="yl" x="${L - 8}" y="${(Y(v) + 4).toFixed(1)}">${nf(v, Number.isInteger(st) ? 0 : 1)}</text>`;
     (o.bands || []).forEach(b => { const sp = b[3] === 'strip'; g += `<rect x="${X(b[0]).toFixed(1)}" y="${sp ? T + ih - 7 : T}" width="${Math.max(2, X(b[1]) - X(b[0])).toFixed(1)}" height="${sp ? 7 : ih}" fill="${b[2]}"/>`; });
     (o.xt ? o.xt(x0, x1, iw) : []).forEach(t => { const xx = X(t.x); if (xx < L - 1 || xx > W - R + 1) return; g += `<line class="gl" x1="${xx.toFixed(1)}" x2="${xx.toFixed(1)}" y1="${T}" y2="${T + ih}" stroke-dasharray="2 4"/><text class="xl" x="${xx.toFixed(1)}" y="${H - 8}">${esc(t.l)}</text>`; });
-    (o.refs || []).forEach(r => { g += `<line x1="${L}" x2="${W - R}" y1="${Y(r.y).toFixed(1)}" y2="${Y(r.y).toFixed(1)}" stroke="${r.c}" stroke-width="1" stroke-dasharray="6 4" opacity=".85"/><text class="rl" x="${W - R - 4}" y="${(Y(r.y) - 6).toFixed(1)}" fill="${r.c}">${esc(r.l)}</text>`; });
-    (o.marks || []).forEach((m, k) => { const xx = X(m.x); if (xx < L - 1 || xx > W - R + 1) return; g += `<line x1="${xx.toFixed(1)}" x2="${xx.toFixed(1)}" y1="${T}" y2="${T + ih}" stroke="var(--sl)" stroke-width="1.2" stroke-dasharray="3 3" opacity=".9"/><text class="xl" x="${(xx + 4).toFixed(1)}" y="${T + 10 + (k % 3) * 11}" style="text-anchor:start;fill:var(--sl)">${esc(m.l)}</text>`; });   // v21: zmiany wersji
+    let gRef = '', yPop = null;   // v43: opisy progów nad przebiegami, bez nachodzenia na siebie
+    (o.refs || []).slice().sort((a, b) => b.y - a.y).forEach(r => { let ty = Y(r.y) - 6; if (ty < T + 10) ty = Y(r.y) + 15; if (yPop != null && ty < yPop + 16) ty = Math.max(yPop + 16, Y(r.y) + 15); yPop = ty;
+      g += `<line x1="${L}" x2="${W - R}" y1="${Y(r.y).toFixed(1)}" y2="${Y(r.y).toFixed(1)}" stroke="${r.c}" stroke-width="1" stroke-dasharray="6 4" opacity=".85"/>`; gRef += `<text class="rl" x="${W - R - 4}" y="${ty.toFixed(1)}" fill="${r.c.replace(/,\s*\.\d+\)/, ',1)')}">${esc(r.l)}</text>`; });
+    (o.marks || []).forEach((m, k) => { const xx = X(m.x); if (xx < L - 1 || xx > W - R + 1) return; g += `<line x1="${xx.toFixed(1)}" x2="${xx.toFixed(1)}" y1="${T}" y2="${T + ih}" stroke="var(--sl)" stroke-width="1.2" stroke-dasharray="3 3" opacity=".35"/><circle cx="${xx.toFixed(1)}" cy="${T + 3}" r="4" fill="var(--sl)"><title>${esc(m.l)}</title></circle>`; });   // v21: zmiany wersji
     let defs = '';
     o.series.forEach(s => {
       const segs = []; let cur = [];
@@ -837,7 +871,7 @@ const CELN = (D && D.celN >= 30) ? D.celN : 240;   // v29: cel klatek z limitu g
       segs.forEach(sg => { let d = ''; sg.forEach((p, i) => d += (i ? 'L' : 'M') + X(p[0]).toFixed(1) + ' ' + Y(p[1]).toFixed(1)); g += `<path d="${d}" fill="none" stroke="${s.c}" stroke-width="${s.w || 1.6}" stroke-linejoin="round" stroke-linecap="round"${s.dash ? ' stroke-dasharray="' + s.dash + '"' : ''}/>`; });
       if (s.dots) s.pts.forEach((p, i) => { if (p[1] != null) { const hi = o.hl && o.hl(i); g += `<circle cx="${X(p[0]).toFixed(1)}" cy="${Y(p[1]).toFixed(1)}" r="${hi ? 6 : 3.6}" fill="${hi ? 'var(--ok)' : s.c}" stroke="#14171B" stroke-width="2"/>`; } });
     });
-    el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img"><defs>${defs}</defs>${g}<line class="hx" y1="${T}" y2="${T + ih}" style="display:none"/><rect class="ov" x="${L}" y="${T}" width="${iw}" height="${ih}" fill="transparent"/></svg><div class="tip"></div>`;
+    el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img"><defs>${defs}</defs>${g}${gRef}<line class="hx" y1="${T}" y2="${T + ih}" style="display:none"/><rect class="ov" x="${L}" y="${T}" width="${iw}" height="${ih}" fill="transparent"/></svg><div class="tip"></div>`;
     const svg = el.querySelector('svg'), tip = el.querySelector('.tip'), hx = svg.querySelector('.hx'), ov = svg.querySelector('.ov');
     const dots = o.series.map(s => { const c = document.createElementNS(NS, 'circle'); c.setAttribute('r', 4); c.setAttribute('fill', s.c); c.setAttribute('stroke', '#0A0B0D'); c.setAttribute('stroke-width', 2); c.style.display = 'none'; c.style.pointerEvents = 'none'; svg.appendChild(c); return c; });
     ov.addEventListener('mousemove', e => {
@@ -935,6 +969,9 @@ const CELN = (D && D.celN >= 30) ? D.celN : 240;   // v29: cel klatek z limitu g
     const top = r.sort((a, b) => b.w - a.w).slice(0, 2);
     return { s: top[0].s, t: top.map((x, i) => i ? x.t.charAt(0).toUpperCase() + x.t.slice(1) : x.t).join(' ') };
   }
+  let pomWszystkie = false;   // v43
+  $('wiecejPom').addEventListener('click', () => { pomWszystkie = !pomWszystkie; renderSesja(); sortable($('tMecze')); });
+  document.querySelectorAll('button[data-w]').forEach(b => b.addEventListener('click', () => { const kr = $(b.dataset.w).classList.toggle('krotka'); b.textContent = kr ? 'Pokaż więcej' : 'Pokaż mniej'; }));
   function renderSesja() {
     const s = list[+sel.value || 0];
     if (!s) { ['cPing', 'cTemp', 'cPow', 'cLoad', 'cFps', 'cLat'].forEach(id => $(id).innerHTML = '<div class="empty">Brak danych</div>'); $('sst').innerHTML = ''; $('rada').hidden = true; return; }
@@ -961,7 +998,18 @@ const CELN = (D && D.celN >= 30) ? D.celN : 240;   // v29: cel klatek z limitu g
     if (s.cHot != null) chips.push(['RDZEŃ ≥90%', s.cHot + '% czasu', s.cHot >= 30 ? 'w' : '']);
     if (s.limTemp) chips.push(['LIMIT TEMP.', s.limTemp + '% czasu', 'w']);
     if (s.wynik && s.wynik !== 'ok') chips.push(['WYNIK', s.wynik, s.wynik === 'przerwana' ? 'w' : '']);
-    $('sst').innerHTML = chips.map(c => `<span class="st">${c[0]}<b class="${c[2] || ''}">${esc(c[1])}</b></span>`).join('');
+    // v43: 4 główne liczby, 6 pomiarów, reszta po kliknięciu (ostrzeżenia, których nie ma wyżej, zawsze widoczne)
+    const pmG = przycMecze(s), wh = pmG && pmG.wh != null ? pmG : null, CELT = (D && D.cel) || '240 Hz';
+    $('sgl').innerHTML = [
+      ['Przycięcia w walce', wh ? nf(wh.wn) : '—', '', wh ? 'w ' + dur(wh.wmin) + ' walki' : 'brak pomiaru', wh && wh.wh >= 12],
+      [s.fLim && s.fLim < CELN - 10 ? 'Czas na limicie klatek' : 'Czas na ' + CELT, s.fLimP != null ? nf(s.fLimP) : '—', '%', s.fReal != null ? 'prawdziwe klatki ' + nf(s.fReal) + '/s' : '', s.fLimP != null && s.fLimP < 40],
+      ['Opóźnienie PC', s.lat != null ? nf(s.lat, 1) : '—', 'ms', s.lat99 != null ? 'najgorszy 1% ' + nf(s.lat99, 1) + ' ms' : '', false],
+      ['Karta graficzna', s.gT != null ? nf(s.gT) : '—', '°C', s.gTMax != null ? 'maks. ' + nf(s.gTMax) + ' °C' : '', s.gTMax >= 90]
+    ].map(k => `<div><div class="l">${esc(k[0])}</div><div class="v${k[4] ? ' w' : ''}">${esc(k[1])}${k[2] ? '<small>' + k[2] + '</small>' : ''}</div><div class="s">${esc(k[3])}</div></div>`).join('');
+    const glowne = ['CZAS', 'PING ŚR.', 'PING MAKS.', 'KLATKI', 'MOC', 'OBCIĄŻENIE GPU'], ukryte = chips.filter(c => glowne.indexOf(c[0]) < 0);
+    const widok = pomWszystkie ? chips : glowne.map(g => chips.find(c => c[0] === g)).filter(c => c).concat(ukryte.filter(c => c[2] === 'w' && ['PRZERWY', 'STARLINK', 'LIMIT TEMP.', 'WYNIK'].indexOf(c[0]) >= 0));
+    $('sst').innerHTML = widok.map(c => `<div class="p"><span>${c[0]}</span><b class="${c[2] === 'w' ? 'w' : ''}">${esc(c[1])}</b></div>`).join('');
+    $('wiecejPom').textContent = pomWszystkie ? 'Pokaż mniej' : 'Pokaż wszystkie pomiary';
     const dr = (s.gT != null || s.ping != null) ? doradca(s) : null, rEl = $('rada');
     if (dr) { rEl.className = 'rada ' + dr.s; rEl.innerHTML = `<b>DORADCA</b><span>${esc(dr.t.charAt(0).toUpperCase() + dr.t.slice(1))}</span>`; rEl.hidden = false; } else rEl.hidden = true;
     const tip = x => hhmm(x);
@@ -1015,26 +1063,20 @@ const CELN = (D && D.celN >= 30) ? D.celN : 240;   // v29: cel klatek z limitu g
     const sZ = ses.filter(s => inLast(s, zakresDni)), minZ = sum(sZ, s => s.min), przZ = sum(sZ, s => s.przerwy);   // v25: zakres 7 / 30 / 90 dni
     $('h30').textContent = 'OSTATNIE ' + zakresDni + ' DNI';
     $('n30').textContent = sZ.length + ' ' + plural(sZ.length, 'sesja', 'sesje', 'sesji') + ' · ' + nf(minZ / 60, 1) + ' h gry · przerwy łącza: ' + przZ;
-    const el = $('cDays'), W = Math.max(300, el.clientWidth), H = 190, L = 46, R = 46, T = 12, B = 26, iw = W - L - R, ih = H - T - B;
+    const el = $('cDays'), W = Math.max(300, el.clientWidth), H = 190, L = 46, R = 14, T = 12, B = 26, iw = W - L - R, ih = H - T - B;
     const hMax = Math.max(1, ...days.map(x => x.h)), hs = step(hMax, 4), hTop = Math.ceil(hMax * 1.08 / hs) * hs;
-    const pings = days.filter(x => x.pm).map(x => x.pw / x.pm), pTop = Math.max(60, Math.ceil(Math.max(0, ...pings) / 20) * 20);
-    const bw = iw / days.length, Y = v => T + ih - v / hTop * ih, YP = v => T + ih - v / pTop * ih;
+    const bw = iw / days.length, Y = v => T + ih - v / hTop * ih;
     let g = '';
     for (let v = 0; v <= hTop + 1e-9; v += hs) g += `<line class="gl" x1="${L}" x2="${W - R}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}"/><text class="yl" x="${L - 8}" y="${(Y(v) + 4).toFixed(1)}">${nf(v, Number.isInteger(hs) ? 0 : 1)}</text>`;
-    for (let v = 0; v <= pTop; v += pTop / 4) g += `<text class="yl" style="text-anchor:start" x="${W - R + 8}" y="${(YP(v) + 4).toFixed(1)}">${nf(v)}</text>`;
-    let pd2 = '', on = false;
     days.forEach((x, i) => {
       const cx = L + i * bw, h = x.h;
       if (h > 0) g += `<rect x="${(cx + bw * 0.18).toFixed(1)}" y="${Y(h).toFixed(1)}" width="${(bw * 0.64).toFixed(1)}" height="${(T + ih - Y(h)).toFixed(1)}" rx="2" fill="var(--acc)" opacity="${i === days.length - 1 ? 1 : .82}"/>`;
-      if (i % Math.ceil(days.length / Math.max(4, Math.floor(iw / 70))) === 0 || i === days.length - 1) g += `<text class="xl" x="${(cx + bw / 2).toFixed(1)}" y="${H - 8}">${pad(x.d.getDate())}.${pad(x.d.getMonth() + 1)}</text>`;
-      if (x.pm) { const pv = x.pw / x.pm; pd2 += (on ? 'L' : 'M') + (cx + bw / 2).toFixed(1) + ' ' + YP(pv).toFixed(1); on = true; g += `<circle cx="${(cx + bw / 2).toFixed(1)}" cy="${YP(pv).toFixed(1)}" r="3" fill="var(--low)" stroke="#14171B" stroke-width="1.5"/>`; } else on = false;
+      if (i % Math.ceil(days.length / Math.max(4, Math.floor(iw / 70))) === 0) g += `<text class="xl" x="${(cx + bw / 2).toFixed(1)}" y="${H - 8}">${pad(x.d.getDate())}.${pad(x.d.getMonth() + 1)}</text>`;
     });
-    g += `<path d="${pd2}" fill="none" stroke="var(--low)" stroke-width="1.5" opacity=".9"/>`;
     const zmD = {};   // v21: zmiany wersji w tych 30 dniach – znacznik na dniu zmiany
     wersje.forEach(v => { const d = new Date(v.od), key = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); if (idx[key]) (zmD[key] = zmD[key] || []).push(v); });
     days.forEach((x, i) => { const zz = zmD[x.key]; if (!zz) return; const cx = L + i * bw + bw / 2;
-      g += `<line x1="${cx.toFixed(1)}" x2="${cx.toFixed(1)}" y1="${T}" y2="${T + ih}" stroke="var(--sl)" stroke-width="1.2" stroke-dasharray="3 3" opacity=".9"/>`;
-      zz.forEach((v, k) => { g += `<text class="xl" x="${(cx + 4).toFixed(1)}" y="${T + 10 + k * 11}" style="text-anchor:start;fill:var(--sl)">${esc(SKK[v.sk] || v.sk)}</text>`; }); });
+      g += `<circle cx="${cx.toFixed(1)}" cy="${T + 3}" r="4" fill="var(--sl)"/>`; });   // v43: opis zmiany w dymku
     el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${g}<rect class="ov" x="${L}" y="${T}" width="${iw}" height="${ih}" fill="transparent"/></svg><div class="tip"></div>`;
     const svg = el.querySelector('svg'), tip = el.querySelector('.tip');
     svg.querySelector('.ov').addEventListener('mousemove', e => {
@@ -1043,6 +1085,8 @@ const CELN = (D && D.celN >= 30) ? D.celN : 240;   // v29: cel klatek z limitu g
       tip.style.display = 'block'; const px = L + i * bw + bw / 2, tw = tip.offsetWidth; let left = px + 12; if (left + tw > W - 4) left = px - tw - 12; tip.style.left = Math.max(4, left) + 'px'; tip.style.top = (T + 4) + 'px';
     });
     svg.querySelector('.ov').addEventListener('mouseleave', () => tip.style.display = 'none');
+    chart($('cDaysP'), { h: 130, yMin: 0, yMax: 40, yTicks: 2, pad: 432e5, xt: (x0, x1, iw2) => { const kr = Math.ceil(days.length / Math.max(4, Math.floor(iw2 / 70))); return days.filter((x, i) => i % kr === 0).map(x => ({ x: x.d.getTime(), l: pad(x.d.getDate()) + '.' + pad(x.d.getMonth() + 1) })); },   // v43: osobna skala
+      tipX: x => { const d = new Date(x); return pad(d.getDate()) + '.' + pad(d.getMonth() + 1); }, series: [{ n: 'Ping śr.', c: 'var(--low)', pts: days.map(x => [x.d.getTime(), x.pm ? x.pw / x.pm : null]), dots: true, u: 'ms' }] });
 
     const rows = ses.slice().reverse().filter(s => inLast(s, zakresDni)).slice(0, 150);   // v25: wiersze z wybranego zakresu
     const tagS = new Map();   // v21: pierwsza sesja po zmianie wersji
@@ -1089,20 +1133,18 @@ const CELN = (D && D.celN >= 30) ? D.celN : 240;   // v29: cel klatek z limitu g
     const gr = pok.filter(w => w.n);
     $('nTyg').textContent = gr.length ? 'tygodnie od poniedziałku · ' + nf(sum(gr, w => w.h), 1) + ' h gry w ' + gr.length + ' ' + plural(gr.length, 'tygodniu', 'tygodniach', 'tygodniach') + ' · zmiana względem poprzedniego tygodnia' : '';
     // wykres: słupki godzin + linie 240 Hz
-    const el = $('cTyg'), W = Math.max(300, el.clientWidth), H = 190, L = 46, R = 46, T = 12, B = 26, iw = W - L - R, ih = H - T - B;
+    const el = $('cTyg'), W = Math.max(300, el.clientWidth), H = 190, L = 46, R = 14, T = 12, B = 26, iw = W - L - R, ih = H - T - B;
     if (!gr.length) { el.innerHTML = '<div class="empty">Brak sesji w ostatnich 8 tygodniach</div>'; }
     else {
       const hMax = Math.max(1, ...pok.map(w => w.h)), hs = step(hMax, 4), hTop = Math.ceil(hMax * 1.08 / hs) * hs, bw = iw / pok.length;
-      const Y = v => T + ih - v / hTop * ih, YP = v => T + ih - v / 100 * ih;
+      const Y = v => T + ih - v / hTop * ih;
       let g = '';
       for (let v = 0; v <= hTop + 1e-9; v += hs) g += `<line class="gl" x1="${L}" x2="${W - R}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}"/><text class="yl" x="${L - 8}" y="${(Y(v) + 4).toFixed(1)}">${nf(v, Number.isInteger(hs) ? 0 : 1)}</text>`;
-      for (let v = 0; v <= 100; v += 25) g += `<text class="yl" style="text-anchor:start" x="${W - R + 8}" y="${(YP(v) + 4).toFixed(1)}">${v}%</text>`;
       pok.forEach((w, i) => { const cx = L + i * bw;
         if (w.h > 0) g += `<rect x="${(cx + bw * 0.22).toFixed(1)}" y="${Y(w.h).toFixed(1)}" width="${(bw * 0.56).toFixed(1)}" height="${(T + ih - Y(w.h)).toFixed(1)}" rx="2" fill="var(--acc)" opacity="${i === pok.length - 1 ? 1 : .8}"/>`;
         g += `<text class="xl" x="${(cx + bw / 2).toFixed(1)}" y="${H - 8}">${dm(w.od)}</text>`; });
-      [['lekkie', 'var(--ok)'], ['ciezkie', 'var(--low)']].forEach(([k, c]) => { let d = '', on = false;
-        pok.forEach((w, i) => { const cx = L + i * bw + bw / 2; if (w[k] != null) { d += (on ? 'L' : 'M') + cx.toFixed(1) + ' ' + YP(w[k]).toFixed(1); on = true; g += `<circle cx="${cx.toFixed(1)}" cy="${YP(w[k]).toFixed(1)}" r="3" fill="${c}" stroke="#14171B" stroke-width="1.5"/>`; } else on = false; });
-        g += `<path d="${d}" fill="none" stroke="${c}" stroke-width="1.6" opacity=".95"/>`; });
+      chart($('cTygP'), { h: 160, yMin: 0, yMax: 100, yCap: 100, pad: 3024e5, xt: () => pok.map(w => ({ x: w.od, l: dm(w.od) })), tipX: (x, i) => zakres(pok[i]),   // v43: osobna skala
+        series: [{ n: 'Lekkie', c: 'var(--ok)', pts: pok.map(w => [w.od, w.lekkie]), dots: true, u: '%' }, { n: 'Ciężkie', c: 'var(--low)', pts: pok.map(w => [w.od, w.ciezkie]), dots: true, u: '%' }] });
       el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${g}<rect class="ov" x="${L}" y="${T}" width="${iw}" height="${ih}" fill="transparent"/></svg><div class="tip"></div>`;
       const svg = el.querySelector('svg'), tip = el.querySelector('.tip');
       svg.querySelector('.ov').addEventListener('mousemove', e => {
@@ -1210,13 +1252,13 @@ const CELN = (D && D.celN >= 30) ? D.celN : 240;   // v29: cel klatek z limitu g
     for (let d = 0; d < 7; d++) {
       html += `<div class="dz">${DNI[d]}</div>`;
       for (let h = 0; h < 24; h++) { const c = g[d][h]; let bg = '', wart = '';
-        if (miara === 'czas' && c.min > 0) { bg = `rgba(227,179,65,${(0.14 + 0.86 * c.min / maxMin).toFixed(2)})`; wart = dur(c.min) + ' gry'; }
+        if (miara === 'czas' && c.min > 0) { bg = `rgba(217,220,225,${(0.14 + 0.86 * c.min / maxMin).toFixed(2)})`; wart = dur(c.min) + ' gry'; }
         if (miara === 'ping' && c.pm >= 10) { const p = c.pw / c.pm; bg = skala(p, 22, 60, true); wart = 'ping ' + nf(p) + ' ms · ' + dur(c.pm); }
         if (miara === 'lim' && c.lm >= 5) { const l = c.lw / c.lm; bg = skala(l, 30, 95, false); wart = '240 Hz ' + nf(l) + '% · ' + c.n + ' ' + plural(c.n, 'mecz', 'mecze', 'meczów'); }
         html += `<div class="c" style="${bg ? 'background:' + bg : ''}" title="${DNI_P[d]} ${pad(h)}:00–${pad((h + 1) % 24)}:00${wart ? ' · ' + wart : ' · brak danych'}"></div>`; }
     }
     el.innerHTML = html;
-    const leg = { czas: ['mniej', 'rgba(227,179,65,.14)', 'rgba(227,179,65,1)', 'więcej gry'], ping: ['60+ ms', 'rgb(255,59,48)', 'rgb(46,230,107)', '22 ms'], lim: ['30%', 'rgb(255,59,48)', 'rgb(46,230,107)', '95% czasu na 240 Hz'] }[miara];
+    const leg = { czas: ['mniej', 'rgba(217,220,225,.14)', 'rgba(217,220,225,1)', 'więcej gry'], ping: ['60+ ms', 'rgb(255,59,48)', 'rgb(46,230,107)', '22 ms'], lim: ['30%', 'rgb(255,59,48)', 'rgb(46,230,107)', '95% czasu na 240 Hz'] }[miara];
     $('hmLeg').innerHTML = `<span>${leg[0]}</span><i style="background:linear-gradient(90deg,${leg[1]},${miara === 'czas' ? '' : 'rgb(255,196,0),'}${leg[2]})"></i><span>${leg[3]}</span>`;
     // wnioski: godziny (wszystkie dni razem) z wystarczającą ilością danych
     const poH = []; for (let h = 0; h < 24; h++) { let min = 0, pw = 0, pm = 0, lw = 0, lm = 0; for (let d = 0; d < 7; d++) { const c = g[d][h]; min += c.min; pw += c.pw; pm += c.pm; lw += c.lw; lm += c.lm; } poH.push({ h, min, p: pm >= 30 ? pw / pm : null, l: lm >= 20 ? lw / lm : null }); }
@@ -1395,7 +1437,7 @@ const TR = (() => {
 const CELE = D && D.cel && D.cel !== '240 Hz' ? D.cel : null;
 const przeloz = s => { let v = TR ? TR(s) : s; if (CELE && v) v = v.replace(/240 HZ/g, CELE.toUpperCase()).replace(/240 Hz/g, CELE); return v; };
 // v31: napisy WIELKIMI LITERAMI (nagłówki, etykiety, legendy, tabele) wyświetlane zwykłymi – skróty i jednostki zostają
-const TYT = 'h1,h2,.sub,nav.tabs a,.kpi .l,.ct>span:first-child,.ct span[id],.lg>span,.st,.seg button,th,.rada>b,.chip,.tag,text.rl';
+const TYT = 'h1,h1 .rs,h2,.sub,nav.tabs a,.kpi .l,.ct>span:first-child,.ct span[id],.lg>span,.st,.pom .p>span,.seg button,th,.rada>b,.chip,.tag,text.rl';
 const AKR = new Set(['GPU', 'CPU', 'FPS', 'PC', 'CSV', 'DLSS', 'FG', 'NVIDIA', 'AMD', 'RAM', 'VRAM', 'SSD', 'HDR', 'MP', 'WZ', 'MW4', 'A/B', 'COD', 'OK', 'USB', 'IP', 'UDP', 'TCP', 'RTX', 'FSR', 'CNN', 'THX', 'BR', 'DMZ', 'P', 'AC', 'UTC', 'ID', 'II', 'III']);
 const ZAM = { HZ: 'Hz', MHZ: 'MHz', GHZ: 'GHz', MS: 'ms', GB: 'GB', MB: 'MB', KB: 'KB', STARLINK: 'Starlink', WARZONE: 'Warzone', GODMODE: 'Godmode', INTEL: 'Intel', WINDOWS: 'Windows', STEAM: 'Steam',
   XBOX: 'Xbox', LEGION: 'Legion', REFLEX: 'Reflex', TRANSFORMER: 'Transformer', BENCHMARK: 'benchmark', DISCORD: 'Discord', ONEDRIVE: 'OneDrive', 'BATTLE.NET': 'Battle.net', WELCH: 'Welch', DOS: 'DOS' };

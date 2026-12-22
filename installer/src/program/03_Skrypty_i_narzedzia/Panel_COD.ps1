@@ -12,6 +12,8 @@
 #      czas na 240 Hz, kształt = lekki / ciężki, najlepszy ▲ i najsłabszy ▼, klik → raport na tym meczu); przyciski z potwierdzeniem
 #      (.potw) i opisem (.opis), dwa rzędy przy długich etykietach. Podgląd po najechaniu znika od razu po zjechaniu z ikony.
 #      Kliknięcie poza panelem (Gotowość, na żywo, koniec) zamyka go.
+# v26 (22.12.2026, 1.31.0): platyna zamiast złota, obwódka chroma pokazująca stan i chroma na „Graj” (siła i ruch z Ustawień), ikona
+#      z paska zegara w panelach, kafel z problemem: krawędź w kolorze stanu i kliknięcie = naprawa; w podglądzie kolor tylko przy uwadze.
 # v25 (19.12.2026, 1.29.0): mini wykres ostatnich sesji pod tekstem po prawej (model .sesjeWykres: wysokość = czas na limicie klatek,
 #      kolor = przycięcia w walce, ostatnia sesja jaśniej; podpowiedź po najechaniu).
 # v24 (09.12.2026, 1.23.0): Hide-CodPodglad bez cichego błędu, gdy typ podglądu nie był jeszcze wczytany.
@@ -37,7 +39,7 @@
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Xaml
 
 $script:PanelKolory = @{ ok = '#2EE66B'; off = '#9AA0A6'; warn = '#FFC400'; crit = '#FF3B30'; info = '#4FC3F7' }
-$script:PanelAkcent = '#FFC400'
+$script:PanelAkcent = '#D9DCE1'
 
 # v11: twarde spacje tam, gdzie zawijanie rozdziela liczbę od jednostki albo strzałkę trendu od wyniku
 function Format-PanelTekst([string]$t) {
@@ -161,11 +163,19 @@ function Get-PanelAkcentSystemu {
     return @{ jasny3 = '#99EBFF'; jasny2 = '#60CDFF'; jasny1 = '#4CC2FF'; baza = '#0078D4' }   # domyślny niebieski Windows 11
 }
 $script:PanelAkcentSys = Get-PanelAkcentSystemu
-# v12: akcent COD Godmode – złoto jak ikona pocisku (zamiast koloru akcentu Windows); $false = akcent Windows jak w v9–v11
+# v12: własny akcent COD Godmode (v26: platyna) zamiast koloru akcentu Windows; $false = akcent Windows jak w v9–v11
 $script:PanelAkcentZloty = $true
-if ($script:PanelAkcentZloty) { $script:PanelAkcentSys = @{ jasny3 = '#F5DFA0'; jasny2 = '#E3B341'; jasny1 = '#C9971C'; baza = '#8A6412' } }
+if ($script:PanelAkcentZloty) { $script:PanelAkcentSys = @{ jasny3 = '#F4F5F7'; jasny2 = '#D9DCE1'; jasny1 = '#B4B9C1'; baza = '#6E737C' } }
 # v12: ikona w nagłówku – złoty pocisk COD Godmode (ikony\godmode_64.png); zapas: ikona gry
-function Get-PanelIkona([int]$Rozmiar = 32) {
+function Get-PanelIkona([int]$Rozmiar = 32, [string]$Stan = '') {
+    if ($Stan) {   # v26: ta sama ikona co przy zegarze, kropka = stan
+        try {
+            $pi = Join-Path $PSScriptRoot ('ikony\godmode_' + $(switch ($Stan) { 'warn' { 'uwaga' } 'crit' { 'brak' } 'gra' { 'sesja' } default { 'spoczynek' } }) + '.ico')
+            if (Test-Path $pi) {
+                $fs = [IO.File]::OpenRead($pi); try { $de = New-Object System.Windows.Media.Imaging.IconBitmapDecoder($fs, 'PreservePixelFormat', 'OnLoad'); $fr = @($de.Frames | Where-Object { $_.PixelWidth -ge $Rozmiar } | Sort-Object PixelWidth)[0]; if ($fr) { $fr.Freeze(); return $fr } } finally { $fs.Dispose() }
+            }
+        } catch {}
+    }
     try {
         $p = Join-Path $PSScriptRoot 'ikony\godmode_64.png'
         if (Test-Path $p) {
@@ -177,6 +187,67 @@ function Get-PanelIkona([int]$Rozmiar = 32) {
 }
 # Kolory stanów z motywu ciemnego Windows 11 (InfoBar / ikony stanu)
 $script:PanelNatKolory = @{ ok = '#6CCB5F'; warn = '#FCE100'; crit = '#FF99A4'; off = '#9D9D9D'; info = '#60CDFF' }   # v12: informacja niebieska (złoto = akcent marki)
+# =====================================================================================================
+# v26 (1.31.0): platyna i delikatna chroma – obwódka paneli pokazuje stan (gotowe: chroma, uwaga: bursztyn, błąd: czerwień)
+# =====================================================================================================
+$script:PanelChroma = @{ sila = 60; ruch = $true }
+try { if (Get-Command Get-UstawieniaTrybu -ErrorAction SilentlyContinue) { $uCh = Get-UstawieniaTrybu; if ($null -ne $uCh.chromaSila) { $script:PanelChroma.sila = [int]$uCh.chromaSila }; if ($null -ne $uCh.chromaRuch) { $script:PanelChroma.ruch = [bool]$uCh.chromaRuch } } } catch {}
+function Test-ChromaRuch {   # ruch tylko przy otwartym panelu i bez gry – żadnego obciążenia karty w meczu
+    if (-not $script:PanelChroma.ruch -or [int]$script:PanelChroma.sila -le 0) { return $false }
+    try { if (Get-Process -Name $(if ($codProcNames) { $codProcNames } else { @('cod', 'sp26-cod') }) -ErrorAction SilentlyContinue) { return $false } } catch {}
+    return $true
+}
+function New-ChromaBrush([string]$Stan = 'ok', [double]$Mnoznik = 1.0, [switch]$Ruch) {
+    $barwy = switch ($Stan) {
+        'warn' { @('#FFC400', '#FFDD75', '#E09A00', '#FFC400') }
+        'crit' { @('#FF5A52', '#FF9A94', '#D8342C', '#FF5A52') }
+        'off'  { @('#8E949D', '#D9DCE1', '#6E737C', '#8E949D') }
+        default { @('#7FD8FF', '#A5A0FF', '#F0A0DC', '#FFC79A', '#D9F2A0', '#8FE8CF') }
+    }
+    $al = [byte][Math]::Max(0, [Math]::Min(255, 255.0 * [int]$script:PanelChroma.sila / 100.0 * $Mnoznik))
+    if (@('warn', 'crit') -contains $Stan -and $al -lt 90 -and $Mnoznik -ge 0.8) { $al = [byte]90 }   # stan widoczny także przy wyłączonej chromie
+    $gb = New-Object System.Windows.Media.LinearGradientBrush; $gb.StartPoint = '0,0'; $gb.EndPoint = '1,1'
+    for ($i = 0; $i -lt $barwy.Count; $i++) {
+        $c = [System.Windows.Media.ColorConverter]::ConvertFromString($barwy[$i]); $c.A = $al
+        $gb.GradientStops.Add((New-Object System.Windows.Media.GradientStop($c, ($i / [double]($barwy.Count - 1)))))
+    }
+    $ob = New-Object System.Windows.Media.RotateTransform(0, 0.5, 0.5); $gb.RelativeTransform = $ob
+    if ($Ruch) {   # jeden obrót na 20 s, 12 klatek/s
+        $an = New-Object System.Windows.Media.Animation.DoubleAnimation(0, 360, [System.Windows.Duration][TimeSpan]::FromSeconds(20)); $an.RepeatBehavior = [System.Windows.Media.Animation.RepeatBehavior]::Forever
+        [System.Windows.Media.Animation.Timeline]::SetDesiredFrameRate($an, 12)
+        $ob.BeginAnimation([System.Windows.Media.RotateTransform]::AngleProperty, $an)
+    }
+    return $gb
+}
+# Obwódka + słaba poświata do wewnątrz, na wierzchu siatki okna; $Siatka = Grid; zwraca dodany element
+function Set-PanelChroma($Siatka, [string]$Stan = 'ok', [double]$Rog = 8, [switch]$Ruch) {
+    foreach ($e in @($Siatka.Children | Where-Object { [string]$_.Tag -eq 'chroma' })) { $Siatka.Children.Remove($e) }
+    if ([int]$script:PanelChroma.sila -le 0 -and @('warn', 'crit') -notcontains $Stan) { return $null }
+    $w = New-Object System.Windows.Controls.Grid; $w.Tag = 'chroma'; $w.IsHitTestVisible = $false; $w.ClipToBounds = $true
+    $pos = New-Object System.Windows.Controls.Border; $pos.CornerRadius = $Rog; $pos.BorderThickness = 9; $pos.Margin = '-5'; $pos.Opacity = 0.32
+    $bl = New-Object System.Windows.Media.Effects.BlurEffect; $bl.Radius = 16; $bl.RenderingBias = 'Performance'; $pos.Effect = $bl
+    $lin = New-Object System.Windows.Controls.Border; $lin.CornerRadius = $Rog; $lin.BorderThickness = 1.4
+    $pos.BorderBrush = New-ChromaBrush $Stan 0.8 -Ruch:$Ruch; $lin.BorderBrush = New-ChromaBrush $Stan 1.0 -Ruch:$Ruch
+    [void]$w.Children.Add($pos); [void]$w.Children.Add($lin)
+    if ($Siatka.RowDefinitions.Count -gt 1) { [System.Windows.Controls.Grid]::SetRowSpan($w, $Siatka.RowDefinitions.Count) }
+    if ($Siatka.ColumnDefinitions.Count -gt 1) { [System.Windows.Controls.Grid]::SetColumnSpan($w, $Siatka.ColumnDefinitions.Count) }
+    $w.Uid = [string]$Rog; $w.add_SizeChanged({ param($s, $e) try { $rg = [double]$s.Uid; $s.Clip = New-Object System.Windows.Media.RectangleGeometry((New-Object System.Windows.Rect(0, 0, $s.ActualWidth, $s.ActualHeight)), $rg, $rg) } catch {} })   # poświata nie wychodzi poza zaokrąglone rogi
+    [System.Windows.Controls.Panel]::SetZIndex($w, 50); [void]$Siatka.Children.Add($w)
+    return $w
+}
+# Znak słowny COD GODMODE (własny rysunek z linii – bez czcionki)
+$script:ZnakSciezka = 'M67,10.5 A36,36 0 1 0 67,61.5 M130,0 A36,36 0 1 1 129.9,0 Z M193,0 H213 A36,36 0 0 1 213,72 H193 M372.4,10.5 A36,36 0 1 0 383,36 H353 M446,0 A36,36 0 1 1 445.9,0 Z M509,0 H529 A36,36 0 0 1 529,72 H509 M592,72 V0 L626,42 L660,0 V72 M723,0 A36,36 0 1 1 722.9,0 Z M786,0 H806 A36,36 0 0 1 806,72 H786 M869,0 H915 M869,36 H915 M869,72 H915'
+function New-PanelZnak([double]$Wys = 11) {
+    return [System.Windows.Markup.XamlReader]::Parse(('<Viewbox xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Height="{0}" Stretch="Uniform" HorizontalAlignment="Left" VerticalAlignment="Center"><Canvas Width="920.5" Height="72"><Path Data="{1}" Stroke="#FFEDEFF2" StrokeThickness="11" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Canvas></Viewbox>' -f $Wys.ToString([Globalization.CultureInfo]::InvariantCulture), $script:ZnakSciezka))
+}
+# Główny przycisk: platyna z obwódką chroma i słabą poświatą (kolor obwódki = BorderBrush przycisku)
+function Set-PrzyciskChroma($bt, [switch]$Ruch) {
+    $pg = New-Object System.Windows.Media.LinearGradientBrush([System.Windows.Media.ColorConverter]::ConvertFromString('#F4F5F7'), [System.Windows.Media.ColorConverter]::ConvertFromString('#C9CDD4'), 90.0); $pg.Freeze()
+    $bt.Background = $pg; $bt.Foreground = ConvertTo-PanelBrush '#14161A'; $bt.FontWeight = 'SemiBold'
+    $bt.BorderBrush = $(if ([int]$script:PanelChroma.sila -gt 0) { New-ChromaBrush 'ok' 1.4 -Ruch:$Ruch } else { ConvertTo-PanelBrush '#C9CDD4' })
+    $bt.Template = [System.Windows.Markup.XamlReader]::Parse('<ControlTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" TargetType="Button"><Grid><Border Margin="-2" CornerRadius="6" Background="{TemplateBinding BorderBrush}" Opacity="0.45"><Border.Effect><BlurEffect Radius="9" RenderingBias="Performance"/></Border.Effect></Border><Border Margin="-1.5" CornerRadius="5.5" Background="{TemplateBinding BorderBrush}"/><Border x:Name="B" CornerRadius="4" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border></Grid><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Opacity" Value="0.92"/></Trigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="B" Property="Opacity" Value="0.8"/></Trigger></ControlTemplate.Triggers></ControlTemplate>')
+}
+
 $script:PanelNatIkony = @{ ok = [string][char]0xE930; info = [string][char]0xE946; warn = [string][char]0xE7BA; crit = [string][char]0xEA39; off = [string][char]0xE946 }
 $script:PanelFontDisplay = 'Segoe UI Variable Display, Segoe UI'
 $script:PanelFontText = 'Segoe UI Variable Text, Segoe UI'
@@ -256,6 +327,11 @@ function New-PanelKafelNat($k) {
     $b.CornerRadius = 6; $b.Margin = '4'; $b.Padding = '12,10,10,10'
     $b.Background = ConvertTo-PanelBrush '#FFFFFF' 10; $b.BorderBrush = ConvertTo-PanelBrush '#FFFFFF' 22; $b.BorderThickness = 1   # v17: lżejsze tło kafla, wyraźniejsza krawędź szkła
     if (Test-PanelPrzejrzysty) { $b.Background = $null; $b.BorderBrush = ConvertTo-PanelBrush '#FFFFFF' 30 }   # v10: sam obrys, bez wypełnienia
+    if (@('warn', 'crit') -contains $st) { $b.BorderBrush = ConvertTo-PanelBrush $kol 170 }   # v26: kafel z problemem
+    if ($k.nap -and $k.nap.a) {   # v26: kliknięcie = ta sama naprawa co przycisk przy uwadze
+        $b.Cursor = 'Hand'; $b.Tag = $k.nap; $b.ToolTip = $(if ($k.nap.opis) { [string]$k.nap.opis } else { [string]$k.nap.b })
+        $b.add_MouseLeftButtonUp({ param($s, $e) $x = $s.Tag; if (-not $x -or $s.Opacity -lt 0.9) { return }; $s.Tag = $null; $s.Opacity = 0.6; try { [void](& $x.a $x) } catch {}; $e.Handled = $true })
+    }
     $sp = New-Object System.Windows.Controls.StackPanel
     $r1 = New-Object System.Windows.Controls.StackPanel; $r1.Orientation = 'Horizontal'
     $dot = New-Object System.Windows.Shapes.Ellipse; $dot.Width = 6; $dot.Height = 6; $dot.Margin = '0,1,6,0'; $dot.VerticalAlignment = 'Center'
@@ -310,8 +386,8 @@ function New-CodPanelCardNat($M, [object[]]$Przyciski) {
     <StackPanel Margin="16,12,16,16">
       <Grid>
         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-        <Image x:Name="Icon" Width="16" Height="16" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality"/>
-        <TextBlock Grid.Column="1" Text="COD Godmode" Margin="8,0,8,0" FontFamily="$ft" FontSize="12" Foreground="#C5FFFFFF" VerticalAlignment="Center"/>
+        <Image x:Name="Icon" Width="20" Height="20" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality"/>
+        <Viewbox Height="10.5" Stretch="Uniform" HorizontalAlignment="Left" VerticalAlignment="Center" Grid.Column="1" Margin="10,0,8,0"><Canvas Width="920.5" Height="72"><Path Data="M67,10.5 A36,36 0 1 0 67,61.5 M130,0 A36,36 0 1 1 129.9,0 Z M193,0 H213 A36,36 0 0 1 213,72 H193 M372.4,10.5 A36,36 0 1 0 383,36 H353 M446,0 A36,36 0 1 1 445.9,0 Z M509,0 H529 A36,36 0 0 1 529,72 H509 M592,72 V0 L626,42 L660,0 V72 M723,0 A36,36 0 1 1 722.9,0 Z M786,0 H806 A36,36 0 0 1 806,72 H786 M869,0 H915 M869,36 H915 M869,72 H915" Stroke="#FFEDEFF2" StrokeThickness="11.0" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Canvas></Viewbox>
         <Border x:Name="Pill" Grid.Column="2" CornerRadius="10" Padding="8,2,9,3" VerticalAlignment="Center">
           <StackPanel Orientation="Horizontal">
             <Ellipse x:Name="Dot" Width="6" Height="6" VerticalAlignment="Center" Margin="0,1,6,0"/>
@@ -361,7 +437,7 @@ function New-CodPanelCardNat($M, [object[]]$Przyciski) {
 </Grid>
 "@
     $root = [System.Windows.Markup.XamlReader]::Parse($xaml)
-    $img = Get-PanelIkona 32
+    $img = Get-PanelIkona 40 $stan
     if ($img) { $root.FindName('Icon').Source = $img }
     $root.FindName('Pill').Background = ConvertTo-PanelBrush $c 38
     $root.FindName('Dot').Fill = ConvertTo-PanelBrush $c
@@ -380,7 +456,7 @@ function New-CodPanelCardNat($M, [object[]]$Przyciski) {
             elseif ($Przyciski.Count -ge 5) { $bt.FontSize = 11; $bt.Padding = '2,5' }   # v26: 5 przycisków (z „Zamknij grę”)
             elseif ($Przyciski.Count -ge 4) { $bt.FontSize = 12; $bt.Padding = '4,5' }   # 4 przyciski w jednym rzędzie – mniejszy odstęp
             if ($p.styl -eq 'glowny') {   # przycisk z akcentem (jak AccentButton w Windows 11, tryb ciemny: tekst czarny)
-                $bt.Background = ConvertTo-PanelBrush $script:PanelAkcentSys.jasny2; $bt.BorderBrush = ConvertTo-PanelBrush $script:PanelAkcentSys.jasny1; $bt.Foreground = ConvertTo-PanelBrush '#000000'
+                Set-PrzyciskChroma $bt -Ruch:(Test-ChromaRuch)   # v26
             } elseif ($p.styl -eq 'uwaga') { $bt.Foreground = ConvertTo-PanelBrush $script:PanelNatKolory.crit }
             [void]$pp.Children.Add($bt)
         }
@@ -391,7 +467,7 @@ function New-CodPanelCardNat($M, [object[]]$Przyciski) {
         $tlo.Background = ConvertTo-PanelBrush '#000000' 1   # niewidoczne, ale łapie mysz (bez dziur między kafelkami)
         $tlo.BorderBrush = ConvertTo-PanelBrush '#FFFFFF' 46; $tlo.BorderThickness = 1
         foreach ($bt in $root.FindName('Przyciski').Children) {
-            if ($bt.Background -is [System.Windows.Media.SolidColorBrush] -and $bt.Background.Color.A -ge 200) { continue }   # przycisk akcentu bez zmian
+            if (-not ($bt.Background -is [System.Windows.Media.SolidColorBrush]) -or $bt.Background.Color.A -ge 200) { continue }   # przycisk akcentu bez zmian
             $bt.Background = ConvertTo-PanelBrush '#FFFFFF' 1; $bt.BorderBrush = ConvertTo-PanelBrush '#FFFFFF' 46
             $bt.add_MouseEnter({ param($s, $e) $s.Background = ConvertTo-PanelBrush '#FFFFFF' 22 })   # podświetlenie jak przycisk Windows 11
             $bt.add_MouseLeave({ param($s, $e) $s.Background = ConvertTo-PanelBrush '#FFFFFF' 1 })
@@ -429,7 +505,7 @@ function New-CodPanelCard($M, [object[]]$Przyciski) {
     <Border.Effect><DropShadowEffect BlurRadius="30" ShadowDepth="8" Direction="270" Opacity="0.55" Color="#000000"/></Border.Effect>
     <Grid>
       <Rectangle Height="2" VerticalAlignment="Top" Margin="16,0,0,0">
-        <Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="$akcent" Offset="0"/><GradientStop Color="#FFFF8A00" Offset="0.4"/><GradientStop Color="#00FF8A00" Offset="0.85"/></LinearGradientBrush></Rectangle.Fill>
+        <Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="$akcent" Offset="0"/><GradientStop Color="#FFB4B9C1" Offset="0.4"/><GradientStop Color="#00B4B9C1" Offset="0.85"/></LinearGradientBrush></Rectangle.Fill>
       </Rectangle>
       <StackPanel Margin="16,16,16,14">
         <Grid>
@@ -667,6 +743,15 @@ function Update-PanelDodatki($root, $M) {
 
 # Wypełnienie / odświeżenie treści (panel interaktywny odświeża się co 2 s)
 function Update-CodPanelCard($root, $M) {
+    if ([string]$root.Tag -eq 'natywny') {   # v26: obwódka i ikona w kolorze stanu (przebudowa tylko po zmianie stanu)
+        $stC = $(if ($M.stan) { [string]$M.stan } else { 'ok' }); if ($stC -eq 'info') { $stC = 'ok' }
+        if (-not ($root.DataContext -is [hashtable]) -or $root.DataContext.chroma -ne $stC) {
+            $root.DataContext = @{ chroma = $stC }
+            try { [void](Set-PanelChroma $root $stC 8 -Ruch:(Test-ChromaRuch)) } catch {}
+            try { $iS = Get-PanelIkona 40 $stC; if ($iS) { $root.FindName('Icon').Source = $iS } } catch {}
+            $kC = $script:PanelNatKolory[$stC]; if ($kC) { $root.FindName('Pill').Background = ConvertTo-PanelBrush $kC 38; $root.FindName('Dot').Fill = ConvertTo-PanelBrush $kC; $root.FindName('PillTekst').Foreground = ConvertTo-PanelBrush $kC }
+        }
+    }
     $root.FindName('Tytul').Text = [string]$M.tytul
     $root.FindName('Podtytul').Text = [string]$M.podtytul
     $root.FindName('PillTekst').Text = [string]$M.stanTekst
@@ -1007,9 +1092,10 @@ function New-CodPodgladTresc($M) {
     # nagłówek: ikona, nazwa, plakietka stanu
     $h = New-Object System.Windows.Controls.Grid; $h.Margin = '0,0,0,8'
     foreach ($w in 'Auto', '*', 'Auto') { $cd = New-Object System.Windows.Controls.ColumnDefinition; $cd.Width = $w; [void]$h.ColumnDefinitions.Add($cd) }
-    $ik = New-Object System.Windows.Controls.Image; $ik.Width = 20; $ik.Height = 20; $ik.Margin = '0,0,8,0'; try { $ik.Source = Get-PanelIkona 32 } catch {}
+    $ik = New-Object System.Windows.Controls.Image; $ik.Width = 20; $ik.Height = 20; $ik.Margin = '0,0,8,0'; try { $ik.Source = Get-PanelIkona 40 $(if ($M.stan) { [string]$M.stan } else { 'ok' }) } catch {}
     [void]$h.Children.Add($ik)
     $tt = New-Object System.Windows.Controls.TextBlock; $tt.Text = [string]$M.tytul; $tt.FontFamily = $script:PanelFontDisplay; $tt.FontSize = 14; $tt.FontWeight = 'SemiBold'; $tt.Foreground = $bc.ConvertFrom('#F2F2F2'); $tt.VerticalAlignment = 'Center'
+    if ([string]$M.tytul -eq 'COD Godmode') { $tt = New-PanelZnak 11.5; $tt.Margin = '2,0,0,0' }   # v26: znak słowny
     [System.Windows.Controls.Grid]::SetColumn($tt, 1); [void]$h.Children.Add($tt)
     if ($M.stanTekst) {
         $pb = New-Object System.Windows.Controls.Border; $pb.CornerRadius = 9; $pb.Padding = '8,2,8,2'; $pb.VerticalAlignment = 'Center'
@@ -1029,7 +1115,8 @@ function New-CodPodgladTresc($M) {
             $l = New-Object System.Windows.Controls.TextBlock; $l.Text = [string]$r.l; $l.FontFamily = $script:PanelFontText; $l.FontSize = 12.5; $l.Foreground = $bc.ConvertFrom('#C8FFFFFF'); $l.VerticalAlignment = 'Center'
             [void]$g.Children.Add($l)
             $v = New-Object System.Windows.Controls.TextBlock; $v.FontFamily = $script:PanelFontText; $v.FontSize = 12.5; $v.HorizontalAlignment = 'Right'; $v.VerticalAlignment = 'Center'; $v.Margin = '6,0,10,0'
-            $r1 = New-Object System.Windows.Documents.Run([string]$r.v); $r1.FontWeight = 'SemiBold'; $r1.Foreground = $bc.ConvertFrom([string](& $kol $r.st)); [void]$v.Inlines.Add($r1)
+            $r1 = New-Object System.Windows.Documents.Run([string]$r.v); $r1.FontWeight = 'SemiBold'; $r1.Foreground = $bc.ConvertFrom([string](& $kol $(if ([string]$r.st -eq 'ok') { '' } else { $r.st })));   # v26: kolor tylko przy uwadze
+            [void]$v.Inlines.Add($r1)
             if ($r.u) { $r2 = New-Object System.Windows.Documents.Run(' ' + [string]$r.u); $r2.Foreground = $bc.ConvertFrom('#99FFFFFF'); $r2.FontSize = 11; [void]$v.Inlines.Add($r2) }
             $v.TextTrimming = 'CharacterEllipsis'; [System.Windows.Controls.Grid]::SetColumn($v, 1); [void]$g.Children.Add($v)
             if ($null -eq $r.p -or [double]$r.p -lt 0) { [System.Windows.Controls.Grid]::SetColumnSpan($v, 2); $v.Margin = '6,0,0,0' }   # v14: wiersz bez paska – wartość na całą szerokość
@@ -1076,6 +1163,7 @@ function New-CodPodgladOkno([string]$RenderTo) {
     $border = New-Object System.Windows.Controls.Border; $border.Width = 300; $border.Padding = '14,12,14,12'; $border.CornerRadius = 8
     $border.BorderBrush = ConvertTo-PanelBrush '#FFFFFF' 34; $border.BorderThickness = 1
     $border.Child = New-CodPodgladTresc $M
+    if ([int]$script:PanelChroma.sila -gt 0 -or @('warn', 'crit') -contains [string]$M.stan) { $border.BorderBrush = New-ChromaBrush $(if ($M.stan) { [string]$M.stan } else { 'ok' }); $border.BorderThickness = 1.4 }   # v26
     if ($RenderTo) {   # podgląd do PNG (test): tło jak tapeta + rozmyte szkło
         $bg = New-Object System.Windows.Controls.Grid; $gr = New-Object System.Windows.Media.LinearGradientBrush; $gr.StartPoint = '0,0'; $gr.EndPoint = '1,1'
         foreach ($s in @(@('#0E3A44', 0), @('#2A0C14', 0.55), @('#6E0E1A', 1))) { $gr.GradientStops.Add((New-Object System.Windows.Media.GradientStop([System.Windows.Media.ColorConverter]::ConvertFromString($s[0]), $s[1]))) }

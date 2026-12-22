@@ -20,8 +20,8 @@ Var GLOWNA   ; "1" = ta instalacja jest główną (wpis w Aplikacjach + skróty)
 !define APP      "COD Godmode"
 !define APPID    "COD_Godmode"
 !define OLDAPP   "COD_goodmode"
-!define VER      "1.30.1"
-!define VERFULL  "1.30.1.0"
+!define VER      "1.31.0"
+!define VERFULL  "1.31.0.0"
 !define SRC      "..\src\program\03_Skrypty_i_narzedzia"
 !define DANE     "..\src\dane"
 !define UNKEY    "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APPID}"
@@ -221,6 +221,7 @@ Section "$(S_Program)" SecProgram
   File "${SRC}\ikony\godmode_256.png"    ; v1.8: ikona powiadomień Windows i raportu
   File "${SRC}\ikony\godmode_64.png"
   File "${SRC}\ikony\godmode_32.png"
+  File "${SRC}\ikony\godmode_nazwa.png"   ; v1.31.0: znak slowny (widzet)
   SetOutPath "$INSTDIR\${SKR}\widzet"   ; v1.21.0: widżet na pulpit (Rainmeter) – skórka kopiowana do Rainmeter z menu ikony
   File "${SRC}\widzet\Status.ini"
   SetOutPath "$INSTDIR\${SKR}\Starlink"
@@ -280,7 +281,7 @@ Section "$(S_Skroty)" SecSkroty
   ${EndIf}
   SetShellVarContext current
   WriteRegStr HKCU "Software\${APPID}" "SkrotyDir" "$INSTDIR"   ; deinstalator usuwa skróty tylko tej instalacji
-  Call IkonaSkrotow   ; v1.8: ikona COD Godmode (złoty pocisk)
+  Call IkonaSkrotow   ; v1.8: ikona COD Godmode (pocisk)
   SetOutPath "$INSTDIR\${SKR}"          ; folder roboczy skrótów
   ${DisableX64FSRedirection}            ; skróty mają wskazywać 64-bitowy System32 (conhost --headless)
   CreateDirectory "$SMPROGRAMS\${APP}"
@@ -289,6 +290,7 @@ Section "$(S_Skroty)" SecSkroty
   CreateShortCut "$SMPROGRAMS\${APP}\${ZEGARLNK}" "$SYSDIR\conhost.exe" '--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\${SKR}\Zasobnik_COD.ps1"' "$R7" 0 SW_SHOWNORMAL "" "COD Godmode przy zegarze: gotowość do gry, Graj, ustawienia"
   CreateShortCut "$SMPROGRAMS\${APP}\$(L_Raport).lnk" "$SYSDIR\conhost.exe" '--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\${SKR}\Raport_COD.ps1" -Otworz' "$R7" 0 SW_SHOWNORMAL "" "Raport sesji w przeglądarce"
   CreateShortCut "$SMPROGRAMS\${APP}\$(L_Wzorzec).lnk" "$INSTDIR\${SKR}\Zapisz_wzorzec_COD.bat" "" "$R7" 0 SW_SHOWNORMAL "" "$(L_WzorzecOpis)"
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0x1000, p 0, p 0)'   ; v1.31.0: nowa ikona programu od razu w skrotach
   CreateShortCut "$SMPROGRAMS\${APP}\$(L_Folder).lnk" "$INSTDIR"
   CreateShortCut "$SMPROGRAMS\${APP}\$(L_Instrukcja).lnk" "$INSTDIR\README.txt"
   CreateShortCut "$SMPROGRAMS\${APP}\$(L_Odinstaluj).lnk" "$INSTDIR\Odinstaluj_${APPID}.exe" "" "$R7" 0
@@ -448,7 +450,7 @@ Function MigracjaStarej
   DeleteRegKey HKCU "Software\${OLDAPP}"
 FunctionEnd
 Function IkonaSkrotow
-  StrCpy $R7 "$INSTDIR\godmode.ico"   ; v1.8: zawsze ikona COD Godmode (złoty pocisk) – skróty, Aplikacje, autostart
+  StrCpy $R7 "$INSTDIR\godmode.ico"   ; v1.8: zawsze ikona COD Godmode (pocisk) – skróty, Aplikacje, autostart
 FunctionEnd
 Function UruchomZegar
   SetShellVarContext current

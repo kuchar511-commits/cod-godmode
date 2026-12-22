@@ -1,9 +1,12 @@
-﻿COD Godmode v1.30.1 (22.12.2026)
+﻿COD Godmode v1.31.0 (22.12.2026)
 Game mode, overlay and performance tracker for Call of Duty (Call of Duty HQ – Modern Warfare / Warzone: Steam, Battle.net or the Xbox app / PC Game Pass)
 Author: Marcin · scripts: claude-opus-5-5 · github.com/kuchar511-commits/cod-godmode
 
 WHAT IT DOES
-• New in 1.30.1: raids are counted more accurately – a short loading screen now splits matches, and waiting before a raid is no
+• New in 1.31.0: a new look – platinum with a subtle chroma edge that shows the state (ready / warning / error), the tray icon used
+  in the whole app, chroma strength and movement in Settings → General, a readiness tile with a problem leads to its fix, shorter
+  settings descriptions, a session card with match bars, a clearer report (larger text, fewer numbers at once, one scale per chart).
+• Changes in 1.30.1: raids are counted more accurately – a short loading screen now splits matches, and waiting before a raid is no
   longer a match (it inflated stutters in combat); the match history is recalculated once in the background after the update.
   The graphics profile moved from the readiness panel to Settings.
 • Changes in 1.30.0: more accurate DMZ raid splitting (menus between raids without a loading screen now split matches – before,

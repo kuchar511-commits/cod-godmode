@@ -1,9 +1,12 @@
-﻿COD Godmode v1.30.1 (22.12.2026)   (do wersji 1.6.7: COD_goodmode)
+﻿COD Godmode v1.31.0 (22.12.2026)   (do wersji 1.6.7: COD_goodmode)
 Nakładka i tracker trybu gry dla Call of Duty (Call of Duty HQ – MW4 / Warzone: Steam, Battle.net albo aplikacja Xbox / PC Game Pass)
 Autor: Marcin · skrypty: claude-opus-5-5
 
 CO ROBI
-• Nowe w 1.30.1: rajdy liczone dokładniej – krótki ekran ładowania dzieli mecze, a czekanie przed rajdem nie liczy się jako mecz
+• Nowe w 1.31.0: nowy wygląd – platyna z delikatną obwódką chroma, która pokazuje stan (gotowe / uwaga / błąd), ikona z paska
+  zegara w całym programie, siła i ruch chromy w Ustawienia → Ogólne, kafel gotowości z problemem prowadzi do naprawy, krótsze opisy
+  ustawień, karta sesji ze słupkami meczów, czytelniejszy raport (większy tekst, mniej liczb naraz, jedna skala na wykres).
+• Zmiany w 1.30.1: rajdy liczone dokładniej – krótki ekran ładowania dzieli mecze, a czekanie przed rajdem nie liczy się jako mecz
   (wcześniej zawyżało przycięcia w walce); historia meczów przeliczana raz w tle po aktualizacji. Profil grafiki przeniesiony
   z panelu gotowości do Ustawienia → Ustawienia gry.
 • Zmiany w 1.30.0: dokładniejszy podział rajdów DMZ (menu między rajdami bez ekranu ładowania dzieli mecze – wcześniej kilka
