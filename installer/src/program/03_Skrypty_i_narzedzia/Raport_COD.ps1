@@ -127,6 +127,8 @@ function Get-SeriaZCsv([string]$Path, [int]$Max = 1200) {
     return $o
 }
 
+# v46 (23.12.2026, 1.33.0): tabela „Awarie gry · co się powtarza”, słownictwo trybu (DMZ: rajd), rady tłumaczone zdanie po zdaniu,
+#      wykres po zwężeniu okna nie rozpycha strony.
 # v45 (23.12.2026, 1.32.0): zegar karty na początku i końcu rajdu (z1, z2), „Werdykty zmian”, rajd po restarcie gry = jeden w statystykach,
 #      benchmark po zmianie wersji porównywany tylko przy tym samym generatorze
 # v44 (22.12.2026, 1.31.3): benchmarki porównywane tylko przy tym samym generatorze klatek
@@ -560,6 +562,7 @@ tbody tr:hover td{background:rgba(255,255,255,.04)}
 .leg i{border-radius:4px}
 @media (max-width:640px){h1{font-size:21px!important}section{padding:14px 12px 16px;border-radius:12px}.kpi .v{font-size:24px!important}}
 /* v39 (1.29.0): tablica wyników – ostatnia sesja na tle 7 ostatnich, rekordy */
+.chart{min-width:0}.chart svg{max-width:100%}/* v46: po zwężeniu okna stary wykres nie rozpycha strony */
 .tw{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
 .tw .k{position:relative;background:rgba(0,0,0,.16);border:1px solid var(--edge2);border-radius:12px;padding:14px 16px 10px;overflow:hidden}
 .tw .k::before{content:"";position:absolute;left:16px;top:20px;width:7px;height:7px;border-radius:50%;background:var(--kc,var(--acc))}
@@ -670,6 +673,8 @@ table.krotka tbody tr:nth-child(n+11){display:none}
     <div class="sh"><h2>ZMIANY WERSJI</h2><div class="ctl"><span class="note" id="nWer"></span><button class="btn csv" data-t="tWer" data-n="zmiany_wersji">CSV</button></div></div>
     <div class="note" id="nWerd" style="margin:2px 0 8px"></div><div class="scroll"><table id="tWerd"></table></div><h3 class="wh">Wszystkie zmiany</h3>
     <div class="scroll"><table id="tWer" class="krotka"></table></div><button class="btn wiecej" data-w="tWer">Pokaż więcej</button>
+    <div id="s-aw" class="ct" style="margin:22px 4px 0;scroll-margin-top:80px"><span>AWARIE GRY · CO SIĘ POWTARZA</span><span class="note" id="nAw"></span></div>
+    <div class="scroll"><table id="tAw"></table></div>
     <div id="s-stab" class="ct" style="margin:22px 4px 0;scroll-margin-top:80px"><span>STABILNOŚĆ GRY · AWARIE NA WERSJĘ STEROWNIKA</span><span class="note" id="nStab"></span></div>
     <div class="scroll" style="margin-top:6px"><table id="tStab"></table></div>
     <div id="s-ab" class="ct" style="margin:22px 4px 0;scroll-margin-top:80px"><span>PORÓWNANIE STEROWNIKÓW (A/B) · MECZE LEKKIE I CIĘŻKIE</span><span class="note" id="nAB"></span></div>
@@ -685,7 +690,7 @@ table.krotka tbody tr:nth-child(n+11){display:none}
   </section>
 
   </div>
-  <footer>Raport generowany automatycznie przez COD Godmode po każdej sesji · dane: historia_sesji.csv, logi_lacza, historia_benchmarkow.csv, historia_starlink.csv, historia_meczow.csv, historia_wersji.csv · claude-opus-5-5</footer>
+  <footer>Raport generowany automatycznie przez COD Godmode po każdej sesji · dane: historia_sesji.csv, logi_lacza, historia_benchmarkow.csv, historia_starlink.csv, historia_meczow.csv, historia_wersji.csv · claude-opus-5-6</footer>
 </div>
 <script>
 const D = /*__DANE__*/null;
@@ -935,7 +940,7 @@ const CELN = (D && D.celN >= 30) ? D.celN : 240;   // v29: cel klatek z limitu g
     else if (s.gU != null && s.gU < 75 && (s.gFull || 0) < 5 && s.fLim && s.fLimP != null && s.fLimP < 50) r.push({ w: 55, s: 'info', t: `procesor ogranicza klatki: karta średnio ${s.gU}%, a gra tylko ${s.fLimP}% meczu przy limicie ${s.fLim} FPS${s.fReal != null ? ' (prawdziwe klatki ' + s.fReal + ')' : ''} – typowe dla pełnego lobby Warzone; grafika nic tu nie zmieni.` });   // v15
     else if (s.gU != null && s.gU < 75 && (s.gFull || 0) < 5 && !naLim) r.push({ w: 30, s: 'info', t: `karta ma zapas (średnio ${s.gU}%, na limicie ${s.gFull || 0}% czasu) – można podnieść jakość obrazu.` });
     { const mz = lista((D.mecze || {})[s.plik]).filter(m => m.typ === 'mecz' && m.z1 != null && m.z2 != null && m.zt >= 85 && m.z1 - m.z2 >= 80).sort((a, b) => (b.z1 - b.z2) - (a.z1 - a.z2))[0];   // v45
-      if (mz) r.push({ w: 90, s: 'warn', t: `w rajdzie ${hhmm(mz.od)} zegar karty spadł z ${nf(mz.z1)} do ${nf(mz.z2)} MHz przy ${nf(mz.zt)} °C${mz.zl2 - mz.zl1 >= 1 ? `, opóźnienie wzrosło z ${nf(mz.zl1, 1)} do ${nf(mz.zl2, 1)} ms` : ''} – wentylatory na maksimum albo lepsze chłodzenie.` }); }
+      if (mz) r.push({ w: 90, s: 'warn', t: `w meczu ${hhmm(mz.od)} zegar karty spadł z ${nf(mz.z1)} do ${nf(mz.z2)} MHz przy ${nf(mz.zt)} °C${mz.zl2 - mz.zl1 >= 1 ? `, opóźnienie wzrosło z ${nf(mz.zl1, 1)} do ${nf(mz.zl2, 1)} ms` : ''} – wentylatory na maksimum albo lepsze chłodzenie.` }); }
     if (s.cHot != null && s.gU != null && s.cHot >= 30 && s.gU < 85 && !naLim) r.push({ w: 60, s: 'warn', t: `procesor ogranicza klatki: rdzeń ≥90% przez ${s.cHot}% czasu, karta średnio ${s.gU}%.` });
     const bs = (s.bench || '').split(' ').filter(x => x);
     bench.filter(b => bs.indexOf(b.plik) >= 0 && b.dL != null && b.dL < -2).slice(-1).forEach(b => r.push({ w: 65, s: 'warn', t: `benchmark: 1% low ${sgn(b.dL)} względem ${b.poprz ? 'poprzedniego przy tym samym renderze' : 'wzorca'}.` }));
@@ -1013,7 +1018,7 @@ const CELN = (D && D.celN >= 30) ? D.celN : 240;   // v29: cel klatek z limitu g
     if (s.sl) chips.push(['STARLINK', 'utrata ' + nf(s.sl.utr, 2) + '% · przerwy ' + nf(s.sl.prz) + (s.sl.zasl != null ? ' · przeszkody ' + nf(s.sl.zasl, 2) + '%' : '') + (s.sl.al ? ' · ALARM: ' + s.sl.al : ''), (s.sl.utr >= 0.5 || s.sl.al) ? 'w' : 'o']);   // v17
     if (s.cHot != null) chips.push(['RDZEŃ ≥90%', s.cHot + '% czasu', s.cHot >= 30 ? 'w' : '']);
     { const mz = lista((D.mecze || {})[s.plik]).filter(m => m.typ === 'mecz' && m.z1 != null && m.z2 != null).sort((a, b) => (b.z1 - b.z2) - (a.z1 - a.z2))[0];   // v45: zegar karty w rajdzie
-      if (mz) { const zw = mz.z1 - mz.z2 >= 80 && mz.zt >= 85; chips.push(['ZEGAR KARTY W RAJDZIE', nf(mz.z1) + ' → ' + nf(mz.z2) + ' MHz' + (zw ? ' · zwalnia z gorąca' : ' · stabilny'), zw ? 'w' : '']); } }
+      if (mz) { const zw = mz.z1 - mz.z2 >= 80 && mz.zt >= 85; chips.push(['ZEGAR KARTY W MECZU', nf(mz.z1) + ' → ' + nf(mz.z2) + ' MHz' + (zw ? ' · zwalnia z gorąca' : ' · stabilny'), zw ? 'w' : '']); } }
     if (s.limTemp) chips.push(['LIMIT TEMP.', s.limTemp + '% czasu', 'w']);
     if (s.wynik && s.wynik !== 'ok') chips.push(['WYNIK', s.wynik, s.wynik === 'przerwana' ? 'w' : '']);
     // v43: 4 główne liczby, 6 pomiarów, reszta po kliknięciu (ostrzeżenia, których nie ma wyżej, zawsze widoczne)
@@ -1025,7 +1030,7 @@ const CELN = (D && D.celN >= 30) ? D.celN : 240;   // v29: cel klatek z limitu g
       ['Karta graficzna', s.gT != null ? nf(s.gT) : '—', '°C', s.gTMax != null ? 'maks. ' + nf(s.gTMax) + ' °C' : '', s.gTMax >= 90]
     ].map(k => `<div><div class="l">${esc(k[0])}</div><div class="v${k[4] ? ' w' : ''}">${esc(k[1])}${k[2] ? '<small>' + k[2] + '</small>' : ''}</div><div class="s">${esc(k[3])}</div></div>`).join('');
     const glowne = ['CZAS', 'PING ŚR.', 'PING MAKS.', 'KLATKI', 'MOC', 'OBCIĄŻENIE GPU'], ukryte = chips.filter(c => glowne.indexOf(c[0]) < 0);
-    const widok = pomWszystkie ? chips : glowne.map(g => chips.find(c => c[0] === g)).filter(c => c).concat(ukryte.filter(c => c[2] === 'w' && ['PRZERWY', 'STARLINK', 'LIMIT TEMP.', 'ZEGAR KARTY W RAJDZIE', 'WYNIK'].indexOf(c[0]) >= 0));
+    const widok = pomWszystkie ? chips : glowne.map(g => chips.find(c => c[0] === g)).filter(c => c).concat(ukryte.filter(c => c[2] === 'w' && ['PRZERWY', 'STARLINK', 'LIMIT TEMP.', 'ZEGAR KARTY W MECZU', 'WYNIK'].indexOf(c[0]) >= 0));
     $('sst').innerHTML = widok.map(c => `<div class="p"><span>${c[0]}</span><b class="${c[2] === 'w' ? 'w' : ''}">${esc(c[1])}</b></div>`).join('');
     $('wiecejPom').textContent = pomWszystkie ? 'Pokaż mniej' : 'Pokaż wszystkie pomiary';
     const dr = (s.gT != null || s.ping != null) ? doradca(s) : null, rEl = $('rada');
@@ -1188,10 +1193,10 @@ const CELN = (D && D.celN >= 30) ? D.celN : 240;   // v29: cel klatek z limitu g
   // ---------- v45: WERDYKTY ZMIAN – ostatnia zmiana każdego składnika, rajdy przed i po (test Welcha) ----------
   function renderWerdykty() {
     const w = lista(D.werdykty), t = $('tWerd'); if (!w.length) { t.innerHTML = '<tbody><tr><td class="l d">Brak zmian z ostatnich 30 dni.</td></tr></tbody>'; $('nWerd').textContent = ''; return; }
-    $('nWerd').textContent = 'Ostatnia zmiana każdego rodzaju. Werdykt po 5 porównywalnych rajdach (≥10 min) przed i po – z tymi samymi pozostałymi ustawieniami.';
+    $('nWerd').textContent = 'Ostatnia zmiana każdego rodzaju. Werdykt po 5 porównywalnych meczach (≥10 min) przed i po – z tymi samymi pozostałymi ustawieniami.';
     const par = (a, b, j, d) => a == null || b == null ? '<span class="d">—</span>' : nf(a, d) + ' → ' + nf(b, d) + j;
     const kl = { lepiej: 'o', gorzej: 'w', mieszane: 'w' };
-    t.innerHTML = '<thead><tr><th class="l">ZMIANA</th><th>OD</th><th class="l">WERDYKT</th><th>OPÓŹNIENIE</th><th>240 HZ</th><th>PRZYCIĘCIA W WALCE</th><th>RAJDY PRZED / PO</th></tr></thead><tbody>' +
+    t.innerHTML = '<thead><tr><th class="l">ZMIANA</th><th>OD</th><th class="l">WERDYKT</th><th>OPÓŹNIENIE</th><th>240 HZ</th><th>PRZYCIĘCIA W WALCE</th><th>MECZE PRZED / PO</th></tr></thead><tbody>' +
       w.map(x => `<tr><td class="l">${esc(x.n)}${x.i ? '<br><span class="d">w tym samym czasie też: ' + esc(x.i) + '</span>' : ''}</td><td>${esc(x.t)}</td><td class="l"><b class="${kl[x.o] || 'd'}">${esc(x.on)}</b></td><td>${par(x.la, x.lb, ' ms', 1)}</td><td>${par(x.ga, x.gb, '%', 0)}</td><td>${par(x.pa, x.pb, '/h', 1)}</td><td>${x.nA} / ${x.nB}</td></tr>`).join('') + '</tbody>';
   }
   // ---------- ZMIANY WERSJI (v21) ----------
@@ -1354,16 +1359,26 @@ const CELN = (D && D.celN >= 30) ? D.celN : 240;   // v29: cel klatek z limitu g
       a.m = sesja.some(o => o.typ === 'mecz' && o.od <= a.t && o.do >= a.t - 45000) ? 'mecz' : 'wyjscie'; a.wnioskowany = true; });
     const st = (D.wersje || []).filter(v => v.sk === 'sterownik').map(v => ({ w: v.w, od: v.od == null ? -Infinity : v.od })).sort((a, b) => a.od - b.od);
     if (!st.length) { tb.innerHTML = '<tbody><tr><td class="l d">Brak historii wersji sterownika.</td></tr></tbody>'; return; }
-    const okr = st.map((v, i) => ({ w: v.w, od: v.od, do: i + 1 < st.length ? st[i + 1].od : Infinity, min: 0, n: 0, mecz: 0, wyj: 0, nz: 0 }));
+    const okr = st.map((v, i) => ({ w: v.w, od: v.od, do: i + 1 < st.length ? st[i + 1].od : Infinity, min: 0, n: 0, mecz: 0, wyj: 0, menu: 0, nz: 0 }));
     const gdzie = t => okr.find(o => t >= o.od && t < o.do);
     ses.forEach(s => { const t = new Date(s.data + 'T' + (s.start || '12:00') + ':00').getTime(), o = gdzie(t); if (o) { o.min += s.min || 0; o.n++; } });
-    aw.forEach(a => { const o = gdzie(a.t); if (!o) return; if (a.m === 'mecz') o.mecz++; else if (a.m === 'wyjscie') o.wyj++; else o.nz++; });
+    aw.forEach(a => { const o = gdzie(a.t); if (!o) return; if (a.m === 'mecz') o.mecz++; else if (a.m === 'wyjscie') o.wyj++; else if (a.m === 'menu' || a.m === 'start') o.menu++; else o.nz++; });
     const dt = ms => { if (!isFinite(ms)) return '—'; const d = new Date(ms); return pad(d.getDate()) + '.' + pad(d.getMonth() + 1) + '.' + d.getFullYear(); };
     const na10 = (n, m) => m >= 60 ? nf(n / (m / 600), 1) : '—';
-    const rows = okr.filter(o => o.n || o.mecz || o.wyj || o.nz).reverse();
-    $('nStab').textContent = aw.length ? aw.length + ' ' + plural(aw.length, 'awaria', 'awarie', 'awarii') + ' w historii · przy wyjściu: znany błąd gry (ntdll.dll 0xc000000d, od 10.11) · w meczu: ważne – porównaj sterowniki' : 'brak awarii w historii';
-    tb.innerHTML = '<thead><tr><th class="l">STEROWNIK</th><th class="l">OKRES</th><th>SESJE</th><th>CZAS GRY</th><th>AWARIE W MECZU</th><th>PRZY WYJŚCIU</th><th>MOMENT NIEZNANY</th><th>W MECZU NA 10 H</th><th>WSZYSTKIE NA 10 H</th></tr></thead><tbody>' +
-      rows.map(o => `<tr><td class="l">${esc(o.w)}</td><td class="l">${dt(o.od)} – ${isFinite(o.do) ? dt(o.do) : 'teraz'}</td><td>${o.n}</td><td>${dur(o.min)}</td><td class="${o.mecz ? 'w' : ''}">${o.mecz}</td><td>${o.wyj}</td><td class="d">${o.nz}</td><td class="${o.mecz ? 'w' : ''}">${na10(o.mecz, o.min)}</td><td>${na10(o.mecz + o.wyj + o.nz, o.min)}</td></tr>`).join('') + '</tbody>';
+    const rows = okr.filter(o => o.n || o.mecz || o.wyj || o.menu || o.nz).reverse();
+    $('nStab').textContent = aw.length ? aw.length + ' ' + plural(aw.length, 'awaria', 'awarie', 'awarii') + ' w historii · przyczyny w tabeli powyżej' : 'brak awarii w historii';
+    tb.innerHTML = '<thead><tr><th class="l">STEROWNIK</th><th class="l">OKRES</th><th>SESJE</th><th>CZAS GRY</th><th>AWARIE W MECZU</th><th>PRZY WYJŚCIU</th><th>MENU I START</th><th>MOMENT NIEZNANY</th><th>W MECZU NA 10 H</th><th>WSZYSTKIE NA 10 H</th></tr></thead><tbody>' +
+      rows.map(o => `<tr><td class="l">${esc(o.w)}</td><td class="l">${dt(o.od)} – ${isFinite(o.do) ? dt(o.do) : 'teraz'}</td><td>${o.n}</td><td>${dur(o.min)}</td><td class="${o.mecz ? 'w' : ''}">${o.mecz}</td><td>${o.wyj}</td><td>${o.menu}</td><td class="d">${o.nz}</td><td class="${o.mecz ? 'w' : ''}">${na10(o.mecz, o.min)}</td><td>${na10(o.mecz + o.wyj + o.menu + o.nz, o.min)}</td></tr>`).join('') + '</tbody>';
+  }
+
+  // ---------- v46: AWARIE Z RAPORTÓW GRY – ta sama sygnatura = ten sam błąd; kto winny i czy wróciła po aktualizacji ----------
+  function renderAwarie() {
+    const t = $('tAw'); if (!t) return; const g = lista(D.awGrupy);
+    $('nAw').textContent = g.length ? 'z raportów gry i dziennika Windows · ta sama awaria = to samo miejsce w kodzie gry' : '';
+    if (!g.length) { t.innerHTML = '<tbody><tr><td class="l d">brak awarii w historii</td></tr></tbody>'; return; }
+    const gd = { mecz: 'w meczu', start: 'przy starcie', wyjscie: 'przy wyjściu', menu: 'w menu' };
+    t.innerHTML = '<thead><tr><th class="l">OSTATNIO</th><th>RAZY</th><th class="l">GDZIE</th><th class="l">PRZYCZYNA</th><th class="l">PO AKTUALIZACJI GRY</th><th class="l">SZCZEGÓŁY</th></tr></thead><tbody>' +
+      g.map(a => `<tr><td class="l">${esc(a.ost)}</td><td class="${a.n >= 2 && a.moment === 'mecz' ? 'w' : ''}">${a.n}</td><td class="l">${esc(gd[a.moment] || 'moment nieznany')}${lista(a.min).length ? ` <span class="d">· ${lista(a.min).slice(-5).join(', ')} min</span>` : ''}</td><td class="l">${esc(a.przyczyna)}</td><td class="l">${esc(a.stan)}</td><td class="l d">${esc(a.szczeg)}</td></tr>`).join('') + '</tbody>';
   }
 
   // ---------- v28: TAGI SESJI – porównanie sesji oznaczonych w panelu końcowym ----------
@@ -1397,13 +1412,13 @@ const CELN = (D && D.celN >= 30) ? D.celN : 240;   // v29: cel klatek z limitu g
     const rows = okr.filter(o => o.lekki || o.ciezki);
     const roz = (a, b) => { if (!a || !b || a.n < 2 || b.n < 2) return '<span class="d">za mało meczów</span>'; const d = a.m - b.m, se = Math.sqrt(a.v / a.n + b.v / b.n), t = se > 0 ? Math.abs(d / se) : 0, pew = t >= 2 && a.n >= 5 && b.n >= 5;
       return `<span class="${pew ? (d < 0 ? 'w' : 'o') : 'd'}">${d > 0 ? '+' : ''}${nf(d)} pp · ${pew ? 'pewna różnica' : 'w granicach przypadku'}</span>`; };
-    const kom = (o, r) => o[r] ? `${nf(o[r].m)}% <span class="d">(${o[r].n} m.)</span>` : '—';
+    const kom = (o, r) => o[r] ? `${nf(o[r].m)}% <span class="d">(${o[r].n})</span>` : '—';
     $('nAB').textContent = 'czas na 240 Hz w meczach · różnica względem poprzedniej wersji: pewna, gdy test Welcha |t| ≥ 2 i ≥ 5 meczów po obu stronach';
     $('tAB').innerHTML = '<thead><tr><th class="l">STEROWNIK</th><th>LEKKIE · 240 HZ</th><th>CIĘŻKIE · 240 HZ</th><th>OPÓŹNIENIE (L / C)</th><th class="l">LEKKIE VS POPRZEDNI</th><th class="l">CIĘŻKIE VS POPRZEDNI</th></tr></thead><tbody>' +
       rows.map((o, i) => { const p = i ? rows[i - 1] : null; return `<tr><td class="l">${esc(o.w)}</td><td>${kom(o, 'lekki')}</td><td>${kom(o, 'ciezki')}</td><td>${o.lekkiL ? nf(o.lekkiL.m, 1) : '—'} / ${o.ciezkiL ? nf(o.ciezkiL.m, 1) : '—'} ms</td><td class="l">${p ? roz(o.lekki, p.lekki) : '—'}</td><td class="l">${p ? roz(o.ciezki, p.ciezki) : '—'}</td></tr>`; }).reverse().join('') + '</tbody>';
   }
 
-  function renderAll() { renderSesja(); renderDni(); renderTygodnie(); try { renderTermika(); } catch (e) { } try { renderTagi(); } catch (e) { } try { renderStabilnosc(); } catch (e) { } try { renderAB(); } catch (e) { } try { renderTesty(); } catch (e) { } renderGodziny(); renderBench(); try { renderWerdykty(); } catch (e) { } renderWersje(); ['tMecze', 'tTyg', 'tBench', 'tWer'].forEach(id => sortable($(id))); podepnijSesje(); }
+  function renderAll() { renderSesja(); renderDni(); renderTygodnie(); try { renderTermika(); } catch (e) { } try { renderTagi(); } catch (e) { } try { renderAwarie(); } catch (e) { } try { renderStabilnosc(); } catch (e) { } try { renderAB(); } catch (e) { } try { renderTesty(); } catch (e) { } renderGodziny(); renderBench(); try { renderWerdykty(); } catch (e) { } renderWersje(); ['tMecze', 'tTyg', 'tBench', 'tWer'].forEach(id => sortable($(id))); podepnijSesje(); }
   renderAll();
 
   // ---------- v26: skok z panelu końcowego / powiadomienia: #m=<plik łącza>&nr=<mecz> albo #<sekcja> ----------
@@ -1434,7 +1449,9 @@ const TR = (() => {
   const frazy = s => { const W = wlk(s); let r = W ? s.toLowerCase() : s; for (const [x, z] of fr) r = r.replace(x, z); if (W) r = r.toUpperCase(); return r !== s ? r : null; };
   const pol = /[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]/g, ilePol = t => (t.match(pol) || []).length;
   const czesc = s => { let r = rdzen(s); if (r == null) r = frazy(s); return r; };
+  const ZD = /(?<=[a-ząćęłńóśźż0-9%°C)”][.!?]) (?=[A-ZĄĆĘŁŃÓŚŹŻ])/;
   const podzial = s => {
+    if (ZD.test(s)) { let ok = false; const out = s.split(ZD).map(c => { const r = czesc(c); if (r != null) { ok = true; return r; } return c; }); if (ok) return out.join(' '); }   // v46: każde zdanie osobno
     for (const sep of ['\n', ' · ', ' – ', '; ', ': ', ', ']) if (s.includes(sep)) {
       let ok = false; const out = s.split(sep).map(c => { if (c && lit.test(c)) { const r = czesc(c); if (r != null) { ok = true; return r; } } return c; });
       if (ok) return out.join(sep);
@@ -1448,11 +1465,13 @@ const TR = (() => {
     if (W && ma(dokI, t.toLowerCase())) return s.replace(t, dokI[t.toLowerCase()].toUpperCase());
     if (t.endsWith('.') && t.length > 1 && ma(dok, t.slice(0, -1))) return s.replace(t, dok[t.slice(0, -1)] + '.');
     const pl = s.match(/^(.+?) \+(\d+)$/); if (pl) { const r = rdzen(pl[1]); if (r != null) return r + ' +' + pl[2]; }   // plakietka „powód +2”
+    const m1 = !W && /^[A-ZĄĆĘŁŃÓŚŹŻ][^A-ZĄĆĘŁŃÓŚŹŻ]/.test(s) && !ZD.test(s) ? s[0].toLowerCase() + s.slice(1) : null, duza = r => r ? r[0].toUpperCase() + r.slice(1) : r;   // v46: zdanie zaczęte wielką literą = ten sam wzorzec co z małej
+    if (m1) { if (ma(dok, m1)) return duza(dok[m1]); if (m1.endsWith('.') && ma(dok, m1.slice(0, -1))) return duza(dok[m1.slice(0, -1)]) + '.'; }
     for (const [x, z] of wz) {
-      const m = s.match(x);
+      const m = s.match(x) || (m1 && m1.match(x));
       if (m) {   // $1 = grupa bez zmian, $T1 = grupa przetłumaczona
         let r = z.replace(/\$(T?)(\d)/g, (_, tt, n) => { const g = m[+n] || ''; if (!tt) return g; const q = czesc(g); return q == null ? g : q; });
-        if (W) r = r.toUpperCase();
+        if (W) r = r.toUpperCase(); else if (m1) r = duza(r);
         if (ilePol(r)) { const sp = podzial(s); if (sp != null && ilePol(sp) < ilePol(r)) return sp; }
         return r;
       }
@@ -1462,7 +1481,15 @@ const TR = (() => {
   return s => { if (!s) return s; if (!lit.test(s)) return s.replace(/(\d),(\d)/g, '$1.$2'); if (pam.has(s)) return pam.get(s); const n = s.replace(/\u00a0/g, ' '); let v = rdzen(n); if (v == null) v = frazy(n); if (v == null) v = s; if (window.TR_BRAK && /[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]/.test(v)) TR_BRAK.add(s.trim()); v = v.replace(/(\d),(\d)/g, '$1.$2'); pam.set(s, v); return v; };
 })();
 const CELE = D && D.cel && D.cel !== '240 Hz' ? D.cel : null;
-const przeloz = s => { let v = TR ? TR(s) : s; if (CELE && v) v = v.replace(/240 HZ/g, CELE.toUpperCase()).replace(/240 Hz/g, CELE); return v; };
+// v46: tryb gry z Ustawień – w DMZ mecz = rajd, nazwa gry i porady wg trybu (te same reguły co Jezyk_COD.ps1)
+const TRYB = D && ['dmz', 'wz', 'mp'].includes(D.tryb) ? D.tryb : null;
+const termPrzed = s => { if (!TRYB) return s; s = s.replace(/MP \/ WARZONE/g, { dmz: 'DMZ', wz: 'WARZONE', mp: 'MULTIPLAYER' }[TRYB]); const l = { dmz: 'typowe dla dużej mapy DMZ z botami', mp: 'typowe dla dużych map' }[TRYB]; return l ? s.replace('typowe dla pełnego lobby Warzone', l) : s; };
+const jakWz = (w, n) => w.length > 1 && w === w.toUpperCase() ? n.toUpperCase() : (w[0] !== w[0].toLowerCase() ? n[0].toUpperCase() + n.slice(1) : n);
+const termPo = (v, zr) => { if (TRYB !== 'dmz' || !/mecz/i.test(zr)) return v;
+  if (TR) v = v.replace(/(?<![A-Za-z])match(es)?(?![A-Za-z])/gi, (w, m) => jakWz(w, m ? 'raids' : 'raid'));
+  v = v.replace(/((?:(?<![A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźż])(?:w|po|o|przy|na)|[yi]m)\s+)(meczu)(?![A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźż])/gi, (_, a, w) => a + jakWz(w, 'rajdzie'));
+  return v.replace(/(?<![A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźż])mecz(ami|ach|ów|om|em|u|e|y)?(?![A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźż])/gi, (w, k) => jakWz(w, { ami: 'rajdami', ach: 'rajdach', 'ów': 'rajdów', om: 'rajdom', em: 'rajdem', u: 'rajdu', e: 'rajdy', y: 'rajdów' }[(k || '').toLowerCase()] || 'rajd')); };
+const przeloz = s0 => { const s = s0 ? termPrzed(s0) : s0; let v = TR ? TR(s) : s; if (v) v = termPo(v, s0); if (CELE && v) v = v.replace(/240 HZ/g, CELE.toUpperCase()).replace(/240 Hz/g, CELE); return v; };
 // v31: napisy WIELKIMI LITERAMI (nagłówki, etykiety, legendy, tabele) wyświetlane zwykłymi – skróty i jednostki zostają
 const TYT = 'h1,h1 .rs,h2,.sub,nav.tabs a,.kpi .l,.ct>span:first-child,.ct span[id],.lg>span,.st,.pom .p>span,.seg button,th,.rada>b,.chip,.tag,text.rl';
 const AKR = new Set(['GPU', 'CPU', 'FPS', 'PC', 'CSV', 'DLSS', 'FG', 'NVIDIA', 'AMD', 'RAM', 'VRAM', 'SSD', 'HDR', 'MP', 'WZ', 'MW4', 'A/B', 'COD', 'OK', 'USB', 'IP', 'UDP', 'TCP', 'RTX', 'FSR', 'CNN', 'THX', 'BR', 'DMZ', 'P', 'AC', 'UTC', 'ID', 'II', 'III']);
@@ -1608,6 +1635,7 @@ try {
     try { $pW = Join-Path $PSScriptRoot 'historia_wersji.csv'; if (Test-Path $pW) { foreach ($r in @(Import-Csv $pW -Delimiter ';' -Encoding UTF8)) { [void]$wersje.Add(@{ od = $(if ($r.od) { & $msZ $r.od } else { $null }); sk = [string]$r.skladnik; w = [string]$r.wersja; p = [string]$r.poprzednia; opis = [string]$r.opis }) } } } catch {}
     try { $pM = Join-Path $PSScriptRoot 'historia_meczow.csv'; if (Test-Path $pM) { foreach ($r in @(Merge-MeczeWiersze @(Import-Csv $pM -Delimiter ';' -Encoding UTF8))) { [void]$meczeH.Add(@{ t = (& $msZ ("$($r.data) $($r.od)")); r = [string]$r.rodzaj; min = (ConvertTo-Liczba $r.min); lim = (ConvertTo-Liczba $r.lim); lat = (ConvertTo-Liczba $r.lat); p50w = (ConvertTo-Liczba $r.p50w); wmin = (ConvertTo-Liczba $r.wmin) }) } } } catch {}   # v37: przycięcia w walce
     # v27: awarie gry – historia_awarii.csv (moment w meczu / przy wyjściu) + starsze z dziennika trybu gry (moment nieznany albo „przy zamykaniu”)
+    try { [void](Update-AwarieZRaportow) } catch {}   # v46: raporty awarii gry
     $awarie = New-Object System.Collections.ArrayList; $msS = { param($s) try { [double]([DateTimeOffset][datetime]::ParseExact([string]$s, 'yyyy-MM-dd HH:mm:ss', $statIc)).ToUnixTimeMilliseconds() } catch { $null } }
     try { $pA = Join-Path $PSScriptRoot 'historia_awarii.csv'; if (Test-Path $pA) { foreach ($r in @(Import-Csv $pA -Delimiter ';' -Encoding UTF8)) { $t = & $msS ("$($r.data) $($r.czas)"); if ($t) { [void]$awarie.Add(@{ t = $t; m = [string]$r.moment; mod = [string]$r.modul; kod = [string]$r.kod; st = [string]$r.sterownik }) } } } } catch {}
     try {
@@ -1621,6 +1649,11 @@ try {
             }
         }
     } catch {}
+    $awGrupy = @(); try {   # v46: awarie wg sygnatury (historia + starsze z dziennika trybu gry)
+        $awW = @(Read-Awarie); $awDz = @($awarie | ForEach-Object { $tA = [DateTimeOffset]::FromUnixTimeMilliseconds([long]$_.t).LocalDateTime; if ($_.mod -and -not @($awW | Where-Object { [Math]::Abs(($_.t - $tA).TotalSeconds) -le 180 }).Count) { [pscustomobject]@{ t = $tA; moment = $(if ($_.m -eq '?') { '' } else { $_.m }); modul = $_.mod; kod = $_.kod; sygnatura = ''; winny = ''; mapa = ''; sek = '' } } })
+        $awGrupy = @(Get-AwarieGrupy @($awW + $awDz) | Select-Object -First 12 | ForEach-Object { @{ ost = $_.ost.ToString('dd.MM.yyyy HH:mm'); n = $_.n; moment = $_.moment; min = @($_.sek | ForEach-Object { [Math]::Max(1, [int][Math]::Ceiling($_ / 60.0)) }); przyczyna = (Format-WinnyAwarii $_); stan = (Format-StanAwarii $_); szczeg = ((@($_.modul, $(if ($_.kod) { '0x' + $_.kod }), $(if ($_.syg -match '^([0-9A-F]{8})-') { $matches[1] })) | Where-Object { $_ }) -join ' · ') } })
+    } catch {}
+    $trybR = ''; try { $trybR = [string](Get-TrybGry) } catch {}
     $tagi = @{}; try { $tagi = Get-TagiSesji } catch {}   # v28
     $kompN = ''; try { $kompN = [string](Get-NazwaKomputera) } catch {}
     $maSl = $false; try { $maSl = [bool](Test-MaStarlink) -or [bool]@($sesje | Where-Object { $_.sl }).Count } catch {}   # v29
@@ -1642,7 +1675,7 @@ try {
         }
     } catch {}
     $werd = @(); try { $werd = @(Get-WerdyktyZmian | ForEach-Object { @{ sk = $_.sk; n = $_.nazwa; t = $_.t.ToString('dd.MM HH:mm'); nA = $_.nA; nB = $_.nB; o = $_.ocena; on = $script:WerdyktNazwy[$_.ocena]; i = $_.inne; la = $(if ($_.lat) { [Math]::Round($_.lat.a, 1) }); lb = $(if ($_.lat) { [Math]::Round($_.lat.b, 1) }); ga = $(if ($_.lim) { [Math]::Round($_.lim.a) }); gb = $(if ($_.lim) { [Math]::Round($_.lim.b) }); pa = $(if ($_.prz) { [Math]::Round($_.prz.a, 1) }); pb = $(if ($_.prz) { [Math]::Round($_.prz.b, 1) }) } }) } catch {}   # v45
-    $dane = @{ werdykty = $werd; testy = $testy; karta = $kartaR; jezyk = $jzR; tr = $trR; komputer = $kompN; starlink = $maSl; cel = $celE; celN = $celN; wygenerowano = (Get-Date).ToString('dd.MM.yyyy HH:mm'); sesje = $sesje; serie = $serie; bench = $bench; wzorzec = $wz; mecze = $mecze; wersje = $wersje; meczeH = $meczeH; awarie = $awarie; tagi = $tagi }
+    $dane = @{ tryb = $trybR; awGrupy = @($awGrupy); werdykty = $werd; testy = $testy; karta = $kartaR; jezyk = $jzR; tr = $trR; komputer = $kompN; starlink = $maSl; cel = $celE; celN = $celN; wygenerowano = (Get-Date).ToString('dd.MM.yyyy HH:mm'); sesje = $sesje; serie = $serie; bench = $bench; wzorzec = $wz; mecze = $mecze; wersje = $wersje; meczeH = $meczeH; awarie = $awarie; tagi = $tagi }
     $sb = New-Object System.Text.StringBuilder 262144
     Add-Js $sb $dane
 

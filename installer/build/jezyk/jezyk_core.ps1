@@ -5,7 +5,7 @@
 # Autor: claude-opus-5-5, 02.12.2026 (v1, COD Godmode 1.16.0)
 
 $script:jezykApp = $null; $script:TrDok = $null; $script:TrDokI = $null; $script:TrWz = $null; $script:TrFr = $null; $script:TrPam = $null
-if ($null -eq $script:TrZbieraj) { $script:TrZbieraj = $false }
+if ($null -eq $script:TrZbieraj) { $script:TrZbieraj = ($env:COD_TR_ZBIERAJ -eq '1') }   # testy: zbieranie tekstów bez tłumaczenia
 $script:TrBrak = New-Object 'System.Collections.Generic.HashSet[string]'
 
 function Get-JezykApp {   # 'pl' | 'en'
@@ -23,7 +23,39 @@ function Get-JezykApp {   # 'pl' | 'en'
     if ($j -ne 'pl' -and $j -ne 'en') { $j = $(if ([Globalization.CultureInfo]::CurrentUICulture.TwoLetterISOLanguageName -eq 'pl') { 'pl' } else { 'en' }) }
     $script:jezykApp = $j; return $j
 }
-function Reset-JezykApp { $script:jezykApp = $null; $script:TrPam = $null }   # po zmianie w Ustawieniach
+function Reset-JezykApp { $script:jezykApp = $null; $script:trybGryApp = $null; $script:TrPam = $null; $script:TrDok = $null }   # po zmianie w Ustawieniach
+# v2 (1.33.0): tryb, w który gra użytkownik (Ustawienia → Ogólne): dmz | wz | mp | '' (różne). W DMZ mecz = rajd – odmiana tylko przy
+# wyświetlaniu, dzienniki i pliki danych zostają bez zmian. Nazwa gry „MP / WARZONE” → wybrany tryb. Ta sama reguła w raporcie (JS).
+$script:trybGryApp = $null
+function Get-TrybGry {
+    if ($null -ne $script:trybGryApp) { return $script:trybGryApp }
+    $x = ''
+    try {
+        if (Get-Command Get-UstawieniaTrybu -ErrorAction SilentlyContinue) { $x = [string](Get-UstawieniaTrybu).trybGry }
+        else { $p = Join-Path $PSScriptRoot 'tryb_gry_ustawienia.json'; if (Test-Path $p) { $x = [string]([IO.File]::ReadAllText($p) | ConvertFrom-Json).trybGry } }
+    } catch {}
+    if (@('dmz', 'wz', 'mp') -notcontains $x) { $x = '' }
+    $script:trybGryApp = $x; return $x
+}
+$script:TrTrybNazwa = @{ dmz = 'DMZ'; wz = 'WARZONE'; mp = 'MULTIPLAYER' }
+$script:TrTrybLobby = @{ dmz = 'typowe dla dużej mapy DMZ z botami'; mp = 'typowe dla dużych map' }
+$script:TrMiejscownik = New-Object System.Text.RegularExpressions.Regex '((?:(?<![A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźż])(?:w|po|o|przy|na)|[yi]m)\s+)meczu(?![A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźż])', 'IgnoreCase'
+$script:TrMecz = New-Object System.Text.RegularExpressions.Regex '(?<![A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźż])mecz(ami|ach|ów|om|em|u|e|y)?(?![A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźż])', 'IgnoreCase'
+$script:TrMatch = New-Object System.Text.RegularExpressions.Regex '(?<![A-Za-z])match(es)?(?![A-Za-z])', 'IgnoreCase'
+function Set-WielkoscJak([string]$Wzor, [string]$N) { if ($Wzor.Length -gt 1 -and $Wzor -ceq $Wzor.ToUpper()) { return $N.ToUpper() }; if ([char]::IsUpper($Wzor[0])) { return $N.Substring(0, 1).ToUpper() + $N.Substring(1) }; return $N }
+function Convert-TerminyPrzed([string]$S, [string]$T) {   # przed tłumaczeniem: nazwa trybu gry i porady zależne od trybu
+    if ($S.Contains('MP / WARZONE')) { $S = $S.Replace('MP / WARZONE', $script:TrTrybNazwa[$T]) }
+    if ($script:TrTrybLobby[$T] -and $S.Contains('typowe dla pełnego lobby Warzone')) { $S = $S.Replace('typowe dla pełnego lobby Warzone', $script:TrTrybLobby[$T]) }
+    return $S
+}
+function Convert-TerminyPo([string]$S, [string]$Zrodlo) {   # DMZ: mecz → rajd (polski), match → raid (angielski; tylko gdy w źródle był mecz)
+    if ($Zrodlo.IndexOf('mecz', [StringComparison]::OrdinalIgnoreCase) -lt 0) { return $S }
+    if ((Get-JezykApp) -eq 'en') { $S = $script:TrMatch.Replace($S, [System.Text.RegularExpressions.MatchEvaluator] { param($m) Set-WielkoscJak $m.Value $(if ($m.Groups[1].Success) { 'raids' } else { 'raid' }) }) }
+    if ($S.IndexOf('mecz', [StringComparison]::OrdinalIgnoreCase) -lt 0) { return $S }
+    $S = $script:TrMiejscownik.Replace($S, [System.Text.RegularExpressions.MatchEvaluator] { param($m) $g = $m.Groups[1].Value; $g + (Set-WielkoscJak $m.Value.Substring($g.Length) 'rajdzie') })
+    return $script:TrMecz.Replace($S, [System.Text.RegularExpressions.MatchEvaluator] { param($m)
+        Set-WielkoscJak $m.Value $(switch ($m.Groups[1].Value.ToLower()) { 'ami' { 'rajdami' } 'ach' { 'rajdach' } 'ów' { 'rajdów' } 'om' { 'rajdom' } 'em' { 'rajdem' } 'u' { 'rajdu' } 'e' { 'rajdy' } 'y' { 'rajdów' } default { 'rajd' } }) })
+}
 function Test-JezykEn { return ((Get-JezykApp) -eq 'en') }
 
 function Initialize-Tr {
@@ -49,7 +81,12 @@ function Get-TrFrazy([string]$S) {   # ostatnia deska: znane słowa i zwroty w t
     if ($r -cne $S) { return $r }; return $null
 }
 function Get-TrCzesc([string]$S) { $r = Get-TrRdzen $S; if ($null -eq $r) { $r = Get-TrFrazy $S }; return $r }
-function Get-TrPodzial([string]$S) {   # tekst złożony z części („a · b”, „a – b”, wiersze)
+$script:TrZdania = New-Object System.Text.RegularExpressions.Regex '(?<=[a-ząćęłńóśźż0-9%°C)”][.!?]) (?=[A-ZĄĆĘŁŃÓŚŹŻ])'
+function Get-TrPodzial([string]$S) {   # tekst złożony z części (zdania, „a · b”, „a – b”, wiersze)
+    if ($script:TrZdania.IsMatch($S)) {   # v2: każde zdanie osobno (Doradca, powiadomienia)
+        $ok = $false; $out = foreach ($c in $script:TrZdania.Split($S)) { $r = Get-TrCzesc $c; if ($null -ne $r) { $ok = $true; $r } else { $c } }
+        if ($ok) { return (@($out) -join ' ') }
+    }
     foreach ($sep in "`n", ' · ', ' – ', '; ', ': ', ', ') {
         if ($S.Contains($sep)) {
             $cz = $S -split [regex]::Escape($sep); $ok = $false
@@ -67,11 +104,16 @@ function Get-TrRdzen([string]$S) {   # bez pamięci podręcznej; $null = brak t�
     if ($wielkie -and $script:TrDokI.TryGetValue($t, [ref]$v)) { return $S.Replace($t, $v.ToUpper()) }   # nagłówki WIELKIMI LITERAMI
     if ($t.EndsWith('.') -and $t.Length -gt 1 -and $script:TrDok.TryGetValue($t.Substring(0, $t.Length - 1), [ref]$v)) { return $S.Replace($t, $v + '.') }
     if ($S -match '^(.+?) \+(\d+)$') { $p = $Matches[1]; $n = $Matches[2]; $r = Get-TrRdzen $p; if ($null -ne $r) { return ($r + ' +' + $n) } }   # plakietka „powód +2”
+    $m1 = $null; if ($S.Length -gt 1 -and -not $wielkie -and [char]::IsUpper($S[0]) -and -not [char]::IsUpper($S[1]) -and -not $script:TrZdania.IsMatch($S)) {   # v2: zdanie zaczęte wielką literą = ten sam wzorzec co z małej
+        $m1 = $S.Substring(0, 1).ToLower() + $S.Substring(1); $r = $null
+        if ($script:TrDok.TryGetValue($m1, [ref]$v)) { $r = $v } elseif ($m1.EndsWith('.') -and $script:TrDok.TryGetValue($m1.Substring(0, $m1.Length - 1), [ref]$v)) { $r = $v + '.' }
+        if ($r) { return $r.Substring(0, 1).ToUpper() + $r.Substring(1) }
+    }
     foreach ($w in $script:TrWz) {
-        $m = $w[0].Match($S)
+        $m = $w[0].Match($S); if ($m1 -and -not $m.Success) { $m = $w[0].Match($m1) }
         if ($m.Success) {   # $1 = grupa bez zmian, $T1 = grupa przetłumaczona
             $r = [regex]::Replace($w[1], '\$(T?)(\d)', { param($x) $g = $m.Groups[[int]$x.Groups[2].Value].Value; if ($x.Groups[1].Value) { $q = Get-TrCzesc $g; if ($null -eq $q) { $g } else { $q } } else { $g } })
-            if ($wielkie) { $r = $r.ToUpper() }
+            if ($wielkie) { $r = $r.ToUpper() } elseif ($m1 -and $r) { $r = $r.Substring(0, 1).ToUpper() + $r.Substring(1) }
             if ($script:TrPolskie.IsMatch($r)) { $sp = Get-TrPodzial $S; if ($null -ne $sp -and $script:TrPolskie.Matches($sp).Count -lt $script:TrPolskie.Matches($r).Count) { return $sp } }
             return $r
         }
@@ -80,6 +122,13 @@ function Get-TrRdzen([string]$S) {   # bez pamięci podręcznej; $null = brak t�
 }
 function Tr([string]$S) {   # tekst do wyświetlenia w wybranym języku
     if (-not $S) { return $S }
+    $tg = Get-TrybGry
+    if (-not $tg) { return (Get-TrTekst $S) }
+    $v = Get-TrTekst (Convert-TerminyPrzed $S $tg)
+    if ($tg -eq 'dmz') { $v = Convert-TerminyPo $v $S }
+    return $v
+}
+function Get-TrTekst([string]$S) {   # samo tłumaczenie (bez słownictwa trybu)
     if ((Get-JezykApp) -ne 'en') { return $S }
     if (-not $script:TrDok) { Initialize-Tr }
     $v = $null; if ($script:TrPam.TryGetValue($S, [ref]$v)) { return $v }
@@ -96,7 +145,7 @@ function Tr([string]$S) {   # tekst do wyświetlenia w wybranym języku
     return $v
 }
 function Convert-TrDrzewo($El) {   # WPF: teksty w całym drzewie (TextBlock, przyciski, pola wyboru, dymki)
-    if ($null -eq $El -or (Get-JezykApp) -ne 'en') { return }
+    if ($null -eq $El -or ((Get-JezykApp) -ne 'en' -and -not (Get-TrybGry))) { return }
     try {
         if ($El -is [System.Windows.Controls.TextBlock]) {
             if ($El.Inlines.Count -ge 1) { foreach ($in in @($El.Inlines)) { if ($in -is [System.Windows.Documents.Run]) { $n = Tr $in.Text; if ($n -cne $in.Text) { $in.Text = $n } } } }
@@ -113,7 +162,7 @@ function Convert-TrMenu($Elementy) {   # WinForms: pozycje menu (oryginał po po
         try {
             if ($i -is [System.Windows.Forms.ToolStripSeparator]) { continue }
             $o = $(if ($i.AccessibleName) { $i.AccessibleName } else { $i.Text })
-            if ((Get-JezykApp) -eq 'en') { if (-not $i.AccessibleName) { $i.AccessibleName = $i.Text }; $n = Tr $o; if ($n -cne $i.Text) { $i.Text = $n } }
+            if ((Get-JezykApp) -eq 'en' -or (Get-TrybGry)) { if (-not $i.AccessibleName) { $i.AccessibleName = $i.Text }; $n = Tr $o; if ($n -cne $i.Text) { $i.Text = $n } }
             elseif ($i.AccessibleName -and $i.Text -cne $i.AccessibleName) { $i.Text = $i.AccessibleName }
             if ($i -is [System.Windows.Forms.ToolStripMenuItem] -and $i.DropDownItems.Count) { Convert-TrMenu $i.DropDownItems }
         } catch {}

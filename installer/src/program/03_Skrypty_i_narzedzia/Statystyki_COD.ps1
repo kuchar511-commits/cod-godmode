@@ -15,6 +15,8 @@
 # v25 (29.11.2026, 1.10.0): Get-RaportSkok – raport otwarty od razu na meczu / sekcji (plik przejściowy z przekierowaniem,
 #      bo Windows gubi #kotwicę przy otwieraniu pliku); Start-Raport -Kotwica. 1.10.1: VRAM w statystykach GPU (vMax, vTot, v95Pct),
 #      „brak zdarzeń w dzienniku” jako szum diagnostyki.
+# v55 (23.12.2026, 1.33.0): tryb gry (trybGry: dmz | wz | mp) w nazwach i poradach; awarie z raportów gry (crash_reports\*.zip): sygnatura,
+#      winny (gra / sterownik / program), powrót po aktualizacji gry; karta sesji przez Tr (język i tryb).
 # v54 (23.12.2026, 1.32.0): Get-ZwalnianieKarty, Get-WerdyktyZmian (historia_ustawien.csv: wentylatory, pole widzenia), Get-ProgramTla,
 #      Merge-MeczeWiersze (rajd przerwany restartem gry = jeden)
 # v53 (22.12.2026, 1.31.3): benchmarki porównywane tylko przy tym samym generatorze klatek (×2 z ×2, ×3 z ×3) – przy limicie FPS mnożnik
@@ -119,7 +121,7 @@ $codProcNames  = @('cod', 'sp26-cod', 'cod25-cod', 'cod24-cod')   # v22: JEDYNA 
 # v30 (1.16.0): język interfejsu PL / EN (Jezyk_COD.ps1); bez pliku – wszystko po polsku jak wcześniej
 if (Test-Path (Join-Path $PSScriptRoot 'Jezyk_COD.ps1')) { try { . (Join-Path $PSScriptRoot 'Jezyk_COD.ps1') } catch {} }
 if (-not (Get-Command Tr -CommandType Function -ErrorAction SilentlyContinue)) {
-    function Tr([string]$S) { $S }; function Get-JezykApp { 'pl' }; function Test-JezykEn { $false }; function Reset-JezykApp {}
+    function Tr([string]$S) { $S }; function Get-JezykApp { 'pl' }; function Test-JezykEn { $false }; function Reset-JezykApp {}; function Get-TrybGry { '' }
     function Convert-TrDrzewo($El) {}; function Convert-TrMenu($Elementy) {}; function Get-TrDaneJs { $null }; function Save-TrBrak([string]$Plik) {}
 }
 function Stat-Log([string]$t) { if (Get-Command -Name Log -CommandType Function -ErrorAction SilentlyContinue) { Log $t } }
@@ -1029,8 +1031,9 @@ function Get-HistSpark([string]$Klucz, [int]$Ostatnie = 0, [int]$Punkty = 40) {
 
 # Doradca: 1–2 najważniejsze wnioski z sesji (albo „w normie”). Stan: ok | info | warn | crit
 function Get-Doradca {
-    param($Gpu, $Cpu, [hashtable]$Net, $Bench, [int]$Roznice = 0, [bool]$Chlodzenie = $false, $Klatki = $null, $Tlo = $null, $Zwalnianie = $null)
+    param($Gpu, $Cpu, [hashtable]$Net, $Bench, [int]$Roznice = 0, [bool]$Chlodzenie = $false, $Klatki = $null, $Tlo = $null, $Zwalnianie = $null, $Awaria = $null)
     $rady = New-Object System.Collections.Generic.List[object]
+    if ($Awaria) { $rady.Add(@{ w = 97; s = 'warn'; t = ((Format-AwariaKrotko $Awaria) + '.') }) }   # v55: awaria z raportu gry
     if ($Net) {
         $prz = [int]$Net.outages + $(if ($Net.downStart) { 1 } else { 0 })
         $pingSr = if ($Net.inOk) { [int]($Net.inSum / $Net.inOk) } else { $null }
@@ -1663,6 +1666,7 @@ $script:UstawieniaDomyslne = [ordered]@{
     chromaRuch     = $true                  # v52: powolny ruch chromy przy otwartym panelu (nigdy w trakcie gry)
     podgladSekcje  = [ordered]@{ gpu = $true; cpu = $true; siec = $true; system = $true }   # v26: co pokazuje podgląd po najechaniu (Dodatki)
     jezyk          = 'auto'                 # v30 (1.16.0): auto | pl | en (auto: wybór z instalatora, bez niego język Windows)
+    trybGry        = ''                     # v55 (1.33.0): dmz | wz | mp | '' (różne) – nazwy (rajd / mecz) i porady w całym programie
     platforma      = 'auto'                 # v31 (1.17.0): auto | steam | battlenet | xbox (auto: jedyna wykryta albo ostatnio aktualizowana)
     aktualizacjeAuto = $true                # v29 (1.14.0): sprawdzanie nowych wersji na GitHubie przy starcie ikony i co 24 h
     optLegion      = $true                  # v36 (1.23.0): Tryb własny Legion na czas gry (po grze wraca poprzedni)
@@ -1980,7 +1984,7 @@ function Read-Klatki($GS) {
     } catch {}
     try {
         if (-not (Test-Path $klatkiPath)) { return $null }
-        $fs = [IO.File]::Open($klatkiPath, 'Open', 'Read', 'ReadWrite, Delete')   # v28.1: odczyt także w trakcie zapisu przez Klatki_COD.ps1 (wcześniej czasem „plik używany przez inny proces”)
+        $fs = $null; for ($pr = 0; $pr -lt 3 -and -not $fs; $pr++) { try { $fs = [IO.File]::Open($klatkiPath, 'Open', 'Read', 'ReadWrite, Delete') } catch { if ($pr -eq 2) { throw }; if ($Error.Count) { $Error.RemoveAt(0) }; Start-Sleep -Milliseconds 30 } }   # v55: podmiana pliku trwa chwilę – próba jeszcze raz (wcześniej ginął pomiar 5 s); v28.1: odczyt także w trakcie zapisu przez Klatki_COD.ps1 (wcześniej czasem „plik używany przez inny proces”)
         try { $tx = (New-Object IO.StreamReader($fs, [Text.Encoding]::UTF8)).ReadToEnd() } finally { $fs.Dispose() }
         $j = $tx | ConvertFrom-Json
         $script:klatki.stan = [string]$j.stan; $script:klatki.blad = [string]$j.blad; $script:klatki.sesja = $j.sesja
@@ -2400,6 +2404,8 @@ function Format-Tlo($Lista) { (@($Lista) | ForEach-Object { '{0} {1}%' -f $_.naz
 
 # Tryby gry widziane w sesji (do historii)
 function Get-GraNazwa([string]$p) {
+    # v55: wybrany tryb (Ustawienia → Ogólne) zamiast ogólnego „MP / WARZONE”; stare wpisy podmienia warstwa wyświetlania
+    $tn = $script:TrTrybNazwa; $tg = Get-TrybGry; if ($p -eq 'sp26-cod' -and $tn -and $tg) { return 'MW4 · ' + $tn[$tg] }
     # sp26-cod = gra MW4 (MP / Warzone – w obu meczach Warzone 6.11 działał ten proces); cod = COD HQ (menu / launcher)
     switch ($p) { 'sp26-cod' { 'MW4 · MP / WARZONE' } 'cod25-cod' { 'BLACK OPS 7' } 'cod24-cod' { 'BLACK OPS 6' } 'cod' { 'COD HQ' } default { '' } }
 }
@@ -2434,8 +2440,10 @@ $histCols = @('data','start','koniec','minuty','gra','wynik','ping_sr','ping_mak
 
 # v27: historia awarii gry – moment: mecz (w trakcie meczu) | wyjscie (po meczu, menu, wyjście z gry)
 $histAwariiPath = Join-Path $PSScriptRoot 'historia_awarii.csv'
-$histAwariiCols = @('data', 'czas', 'moment', 'app', 'modul', 'kod', 'sterownik', 'gra', 'plik_lacza')
-function Add-HistoriaAwarii([hashtable]$R) { try { Write-CsvRow $histAwariiPath $histAwariiCols $R } catch { Stat-Log ('Historia awarii: ' + $_.Exception.Message) } }
+$histAwariiCols = @('data', 'czas', 'moment', 'app', 'modul', 'kod', 'sterownik', 'gra', 'plik_lacza', 'sygnatura', 'winny', 'mapa', 'sek', 'kompilacja', 'raport')   # v55: + dane z raportu awarii gry
+function Add-HistoriaAwarii([hashtable]$R) {
+    try { if (@(Read-Awarie | Where-Object { $_.raport -and [Math]::Abs(($_.t - [datetime]::ParseExact("$($R.data) $($R.czas)", 'yyyy-MM-dd HH:mm:ss', $statIc)).TotalSeconds) -le 180 }).Count) { return } } catch {}   # v55: ta sama awaria już z raportu gry
+    try { Write-CsvRow $histAwariiPath $histAwariiCols $R } catch { Stat-Log ('Historia awarii: ' + $_.Exception.Message) } }
 function Get-AwarieOstatnie([int]$Dni = 7, [string]$Moment = 'mecz') {
     if (-not (Test-Path $histAwariiPath)) { return 0 }
     $od = (Get-Date).Date.AddDays(-$Dni + 1).ToString('yyyy-MM-dd')
@@ -2447,6 +2455,119 @@ function Add-HistoriaSesji([hashtable]$R) {
 function Read-HistoriaSesji {
     if (-not (Test-Path $histSesjiPath)) { return @() }
     try { return @(Import-Csv $histSesjiPath -Delimiter ';' -Encoding UTF8) } catch { return @() }
+}
+
+# v55 (23.12.2026, 1.33.0): AWARIE Z RAPORTÓW GRY – część awarii gra obsługuje sama (bez wpisu w dzienniku Windows), więc wcześniej ich nie
+# było widać. Gra zapisuje je w %LOCALAPPDATA%\Activision\Call of Duty\crash_reports\*.zip; czytamy tylko info.json i tylko pola techniczne
+# (bez identyfikatorów konta), nigdy w trakcie gry. Ta sama sygnatura = to samo miejsce w kodzie gry.
+$script:raportyGryKat = Join-Path $env:LOCALAPPDATA 'Activision\Call of Duty\crash_reports'
+function Read-Awarie {   # wiersze historii awarii z datą jako [datetime] (.t)
+    if (-not (Test-Path $histAwariiPath)) { return @() }
+    try { return @(Import-Csv $histAwariiPath -Delimiter ';' -Encoding UTF8 | ForEach-Object { try { $_ | Add-Member -NotePropertyName t -NotePropertyValue ([datetime]::ParseExact("$($_.data) $($_.czas)", 'yyyy-MM-dd HH:mm:ss', $statIc)) -PassThru } catch {} }) } catch { return @() }
+}
+function Get-WinnyAwarii([string]$Modul, [string]$Kod, [string]$Gfx) {   # gra | sterownik | program | '' (nie wiadomo)
+    if ($Gfx -match '(?i)DEVICE_(REMOVED|HUNG|RESET)|DRIVER_INTERNAL|TDR') { return 'sterownik' }
+    if ($Modul -match '(?i)^(nv|ati|amd|igd|igx|dxgkrnl)') { return 'sterownik' }
+    if ($Modul -match '(?i)^((sp|cod)?\d*-?cod|cod\d*|ntdll|kernelbase|ucrtbase)(\.(exe|dll))?$') { return 'gra' }
+    if ($Modul -match '(?i)\.dll$' -and $Modul -notmatch '(?i)^(d3d|dxgi|kernel|user32|msvc|vcruntime|win|combase)') { return 'program' }
+    return ''
+}
+function Read-RaportAwarii([string]$Plik) {
+    $fs = $null; $zip = $null
+    try {
+        if (-not ('System.IO.Compression.ZipArchive' -as [type])) { Add-Type -AssemblyName System.IO.Compression }
+        $fs = New-Object System.IO.FileStream($Plik, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
+        $zip = New-Object System.IO.Compression.ZipArchive($fs, [System.IO.Compression.ZipArchiveMode]::Read)
+        $we = $zip.GetEntry('info.json'); if (-not $we -or $we.Length -gt 4MB) { return $null }
+        $sr = New-Object IO.StreamReader($we.Open(), [Text.Encoding]::UTF8); try { $j = $sr.ReadToEnd() | ConvertFrom-Json } finally { $sr.Dispose() }
+        $t = (Get-Item $Plik).LastWriteTime
+        if ([string]$j.crash_time -match '(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)') { $t = [datetime]::SpecifyKind([datetime]::ParseExact($matches[1], 'yyyy-MM-dd HH:mm:ss', $statIc), 'Utc').ToLocalTime() }
+        $gfx = ([string]$j.gfx_error_desc + ' ' + [string]$j.gfx_error_removed_desc).Trim(); $mod = [string]$j.crashed_module_file; $kod = ([string]$j.exception_code) -replace '^0x', ''
+        $m = $(if ($j.is_bootcrash -eq $true) { 'start' } elseif ([string]$j.map -and [string]$j.map -notlike '<*' -and [double]$j.gametime_sec -gt 0) { 'mecz' } else { 'menu' })
+        return @{ t = $t; moment = $m; modul = $mod; kod = $kod; sygnatura = [string]$j.crash_signature; mapa = $(if ([string]$j.map -like '<*') { '' } else { [string]$j.map }); sek = $(if ($m -eq 'mecz') { [string][int]$j.gametime_sec } else { '' }); kompilacja = [string]$j.changelist; winny = (Get-WinnyAwarii $mod $kod $gfx); raport = (Split-Path $Plik -Leaf) }
+    } catch { return $null } finally { if ($zip) { $zip.Dispose() }; if ($fs) { $fs.Dispose() } }
+}
+function Get-WersjaWDniu([string]$Skladnik, [datetime]$T, $Hist = $null) {   # wersja działająca w danej chwili (historia_wersji.csv)
+    if ($null -eq $Hist) { $Hist = @(); try { if (Test-Path $histWersjiPath) { $Hist = @(Import-Csv $histWersjiPath -Delimiter ';' -Encoding UTF8) } } catch {} }
+    $s = $T.ToString('yyyy-MM-dd HH:mm'); $w = ''; foreach ($x in $Hist) { if ($x.skladnik -eq $Skladnik -and (-not $x.od -or [string]$x.od -le $s)) { $w = [string]$x.wersja } }; return $w
+}
+function Update-AwarieZRaportow {   # nowe raporty gry → historia_awarii.csv (bez duplikatów); zwraca liczbę dopisanych
+    if (-not (Test-Path $script:raportyGryKat)) { return 0 }
+    $zipy = @(Get-ChildItem $script:raportyGryKat -Filter '*.zip' -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 60); if (-not $zipy.Count) { return 0 }
+    $mx = New-Object System.Threading.Mutex($false, 'Local\COD_Godmode_awarie'); $mam = $false
+    try {
+        try { $mam = $mx.WaitOne(5000) } catch [System.Threading.AbandonedMutexException] { $mam = $true }; if (-not $mam) { return 0 }
+        $wsz = New-Object System.Collections.Generic.List[object]; foreach ($x in @(Read-Awarie)) { $wsz.Add($x) }
+        $znane = @{}; foreach ($x in $wsz) { if ($x.raport) { $znane[[string]$x.raport] = 1 } }
+        $nowe = @($zipy | Where-Object { -not $znane.ContainsKey($_.Name) }); if (-not $nowe.Count) { return 0 }
+        $hw = @(); try { if (Test-Path $histWersjiPath) { $hw = @(Import-Csv $histWersjiPath -Delimiter ';' -Encoding UTF8) } } catch {}
+        $lacza = @($(if (Test-Path $netLogDir) { Get-ChildItem $netLogDir -Filter 'lacze_*.csv' -File -ErrorAction SilentlyContinue | Sort-Object Name })); $n = 0
+        foreach ($f in $nowe) {
+            $a = Read-RaportAwarii $f.FullName; if (-not $a) { continue }
+            $w = @($wsz | Where-Object { -not $_.raport -and [Math]::Abs(($_.t - $a.t).TotalSeconds) -le 180 })[0]
+            if (-not $w) {
+                $lp = ''; foreach ($l in $lacza) { $dl = Get-DataZPliku $l.Name; if ($dl -and $dl -le $a.t -and $l.LastWriteTime -ge $a.t.AddMinutes(-3)) { $lp = $l.Name } }
+                $w = [pscustomobject]@{ data = $a.t.ToString('yyyy-MM-dd'); czas = $a.t.ToString('HH:mm:ss'); app = 'cod.exe'; sterownik = (Get-WersjaWDniu 'sterownik' $a.t $hw); gra = (Get-WersjaWDniu 'gra' $a.t $hw); plik_lacza = $lp; t = $a.t }
+                $wsz.Add($w); $n++
+            }
+            foreach ($k in 'moment', 'modul', 'kod', 'sygnatura', 'winny', 'mapa', 'sek', 'kompilacja', 'raport') { $w | Add-Member -NotePropertyName $k -NotePropertyValue $a[$k] -Force }
+        }
+        $lin = New-Object System.Collections.Generic.List[string]; $lin.Add(($histAwariiCols -join ';'))
+        foreach ($x in ($wsz | Sort-Object t)) { $lin.Add((@($histAwariiCols | ForEach-Object { ([string]$x.$_) -replace '[;\r\n]', ' ' }) -join ';')) }
+        $tmp = $histAwariiPath + '.tmp'; [IO.File]::WriteAllLines($tmp, $lin, $statUtf8Bom); Move-Item $tmp $histAwariiPath -Force
+        return $n
+    } catch { Stat-Log ('Raporty awarii gry: ' + $_.Exception.Message); return 0 } finally { if ($mam) { try { $mx.ReleaseMutex() } catch {} }; $mx.Dispose() }
+}
+# Awarie o tej samej sygnaturze: ile razy, kto winny i czy wróciła po aktualizacji gry. stan: czeka (gra bez aktualizacji od awarii) |
+# sprawdzam (za mało grania po aktualizacji) | zniknela (nie wróciła przez 2 średnie odstępy, 10–40 h) | wrocila (padła też na nowszej wersji)
+function Get-AwarieGrupy($Awarie = $null) {
+    if ($null -eq $Awarie) { $Awarie = @(Read-Awarie) }
+    $wg = @(); try { if (Test-Path $histWersjiPath) { $wg = @(Import-Csv $histWersjiPath -Delimiter ';' -Encoding UTF8 | Where-Object { $_.skladnik -eq 'gra' } | ForEach-Object { @{ w = [string]$_.wersja; od = $(if ($_.od) { [datetime]::ParseExact([string]$_.od, 'yyyy-MM-dd HH:mm', $statIc) } else { [datetime]::MinValue }) } }) } } catch {}
+    $ses = @(Read-HistoriaSesji | ForEach-Object { try { @{ t = [datetime]::ParseExact("$($_.data) $($_.start)", 'yyyy-MM-dd HH:mm', $statIc); h = [double](ConvertTo-Liczba $_.minuty) / 60.0 } } catch {} })
+    $godz = { param($od, $do) $s = 0.0; foreach ($x in $ses) { if ($x.t -ge $od -and $x.t -lt $do) { $s += $x.h } }; $s }
+    $gr = [ordered]@{}; foreach ($a in @($Awarie | Sort-Object t)) { $k = $(if ($a.sygnatura) { [string]$a.sygnatura } else { "$($a.modul) $($a.kod)" }); if (-not $gr.Contains($k)) { $gr[$k] = New-Object System.Collections.Generic.List[object] }; $gr[$k].Add($a) }
+    $wyn = foreach ($k in $gr.Keys) {
+        $l = $gr[$k]; $o = $l[$l.Count - 1]; $n = $l.Count
+        $wOst = ''; $odNast = $null; foreach ($v in $wg) { if ($v.od -le $o.t) { $wOst = $v.w } elseif (-not $odNast) { $odNast = $v.od } }
+        $wPop = ''; if ($n -ge 2) { foreach ($v in $wg) { if ($v.od -le $l[$n - 2].t) { $wPop = $v.w } } }
+        $odst = $(if ($n -ge 2) { (& $godz $l[0].t $o.t) / ($n - 1) } else { 5.0 }); $prog = [Math]::Min(40.0, [Math]::Max(10.0, 2 * $odst)); $hPo = 0.0; $stan = 'czeka'
+        if ($odNast) { $hPo = & $godz $odNast ([datetime]::MaxValue); $stan = $(if ($hPo -ge $prog) { 'zniknela' } else { 'sprawdzam' }) } elseif ($wPop -and $wOst -and $wPop -ne $wOst) { $stan = 'wrocila' }
+        $win = $(if ($o.winny) { [string]$o.winny } else { Get-WinnyAwarii ([string]$o.modul) ([string]$o.kod) '' })
+        @{ syg = $k; n = $n; ost = $o.t; pierw = $l[0].t; moment = [string]$o.moment; momenty = @($l | ForEach-Object { [string]$_.moment }); mapa = [string]$o.mapa; sek = @($l | Where-Object { $_.sek } | ForEach-Object { [int]$_.sek }); winny = $win; modul = [string]$o.modul; kod = [string]$o.kod; stan = $stan; hPo = [Math]::Round($hPo, 1); prog = [Math]::Round($prog); wersja = $wOst; odNast = $odNast }
+    }
+    return @($wyn | Sort-Object { $_.ost } -Descending)
+}
+function Format-WinnyAwarii($G) {
+    switch ($G.winny) {
+        'gra' { if ($G.n -ge 2) { return 'ten sam błąd gry, nie sterownik ani karta' }; return 'najpewniej błąd gry' }
+        'sterownik' { return 'sterownik albo karta graficzna' }
+        'program' { return ('obcy program w grze ({0})' -f $G.modul) }
+        default { return 'przyczyna nieznana' }
+    }
+}
+function Format-StanAwarii($G) {
+    switch ($G.stan) {
+        'wrocila' { return 'wróciła mimo aktualizacji gry' }
+        'zniknela' { return ('nie wróciła po aktualizacji gry ({0} h grania)' -f ([string][Math]::Round($G.hPo)).Replace('.', ',')) }
+        'sprawdzam' { return ('po aktualizacji gry sprawdzam: {0} z {1} h grania bez niej' -f ([string][Math]::Round($G.hPo)).Replace('.', ','), $G.prog) }
+        default { return 'czeka na aktualizację gry' }
+    }
+}
+function Format-AwariaKrotko($G) {   # jedno zdanie do panelu i powiadomienia
+    $gdzie = $(if ($G.moment -eq 'mecz') { 'w meczu' + $(if (@($G.sek).Count) { ' (w {0}. minucie)' -f [Math]::Max(1, [int][Math]::Ceiling($G.sek[-1] / 60.0)) } else { '' }) } elseif ($G.moment -eq 'start') { 'przy starcie' } elseif ($G.moment -eq 'wyjscie') { 'przy wyjściu' } else { 'w menu' })
+    return ('gra wywaliła się {0} – {1}{2}{3}' -f $gdzie, (Format-WinnyAwarii $G), $(if ($G.n -ge 2) { ', {0}. raz' -f $G.n } else { '' }), $(if ($G.stan -eq 'wrocila') { ', wróciła mimo aktualizacji gry' } else { '' }))
+}
+function Get-AwariaSesji([datetime]$Od) {   # ostatnia awaria z raportu gry od podanej chwili (bez awarii przy wyjściu)
+    $a = @(Read-Awarie | Where-Object { $_.raport -and $_.t -ge $Od -and $_.moment -ne 'wyjscie' }) | Select-Object -Last 1; if (-not $a) { return $null }
+    return @(Get-AwarieGrupy | Where-Object { $_.syg -eq [string]$a.sygnatura -or $_.ost -eq $a.t })[0]
+}
+$awarieStanPath = Join-Path $env:LOCALAPPDATA 'COD_Godmode\awarie_stan.json'   # o których naprawionych awariach już było powiadomienie
+function Get-AwarieNaprawione {   # powtarzalne awarie, które po aktualizacji gry nie wróciły – raz na awarię i wersję
+    $z = @{}; try { if (Test-Path $awarieStanPath) { foreach ($p in ([IO.File]::ReadAllText($awarieStanPath) | ConvertFrom-Json).PSObject.Properties) { $z[$p.Name] = [string]$p.Value } } } catch {}
+    $n = @(Get-AwarieGrupy | Where-Object { $_.stan -eq 'zniknela' -and $_.n -ge 2 -and $_.winny -eq 'gra' -and $_.odNast -gt (Get-Date).AddDays(-60) -and $z[$_.syg] -ne $_.wersja })
+    $pierwszy = -not (Test-Path $awarieStanPath)   # pierwszy raz: stare awarie tylko zapamiętane, bez powiadomień
+    if ($n.Count -or $pierwszy) { foreach ($g in $n) { $z[$g.syg] = $g.wersja }; try { $d = Split-Path $awarieStanPath; if (-not (Test-Path $d)) { New-Item -ItemType Directory -Force -Path $d | Out-Null }; [IO.File]::WriteAllText($awarieStanPath, ($z | ConvertTo-Json), $statUtf8) } catch {} }
+    if ($pierwszy) { return @() }; return $n
 }
 
 # Statystyki sesji z pliku pomiarów łącza (logi_lacza\lacze_RRRRMMDD_GGMM.csv) – do historii, strażnika i raportu
@@ -3176,7 +3297,7 @@ function Get-ZwalnianieKarty($Mecze, $Gpu, [bool]$Max, [string]$PominPlik = '') 
     $tx = $null; $sp = 0
     if ($naj) {
         $sp = [int][Math]::Round([double]$naj.z1 - [double]$naj.z2); $kiedy = [DateTimeOffset]::FromUnixTimeMilliseconds([long]$naj.od).ToLocalTime().ToString('HH:mm')
-        $tx = 'w rajdzie {0} zegar karty spadł z {1} do {2} MHz przy {3} °C' -f $kiedy, [int][Math]::Round([double]$naj.z1), [int][Math]::Round([double]$naj.z2), [int][Math]::Round([double]$naj.zt)
+        $tx = 'w meczu {0} zegar karty spadł z {1} do {2} MHz przy {3} °C' -f $kiedy, [int][Math]::Round([double]$naj.z1), [int][Math]::Round([double]$naj.z2), [int][Math]::Round([double]$naj.zt)
         if ($null -ne $naj.zl1 -and $null -ne $naj.zl2 -and [double]$naj.zl2 - [double]$naj.zl1 -ge 1) { $tx += ', opóźnienie wzrosło z {0} do {1} ms' -f (Format-Ms $naj.zl1), (Format-Ms $naj.zl2) }
     } elseif ($Gpu -and $null -ne $Gpu.avgC -and $null -ne $Gpu.avgT -and [double]$Gpu.avgT -ge 84.5) {
         $hz = @(Read-HistoriaSesji | Where-Object { [string]$_.plik_lacza -ne $PominPlik -and (ConvertTo-Liczba $_.minuty) -ge 20 -and $null -ne (ConvertTo-Liczba $_.gpu_sr_mhz) } | Select-Object -Last 10)
@@ -3294,10 +3415,10 @@ function Get-WerdyktyZmian {
     }
     return $wyn.ToArray()
 }
-$script:WerdyktNazwy = @{ lepiej = 'lepiej'; gorzej = 'gorzej'; mieszane = 'raz lepiej, raz gorzej'; bez = 'bez różnicy'; malo = 'za mało rajdów' }
+$script:WerdyktNazwy = @{ lepiej = 'lepiej'; gorzej = 'gorzej'; mieszane = 'raz lepiej, raz gorzej'; bez = 'bez różnicy'; malo = 'za mało meczów' }
 function Format-Werdykt($W) {
-    if ($W.ocena -eq 'malo') { return ('{0} – za mało porównywalnych rajdów ({1} przed, {2} po, potrzeba po 5)' -f $W.nazwa, $W.nA, $W.nB) }
-    return ('{0} – {1}{2} (rajdy: {4} przed, {3} po){5}' -f $W.nazwa, $script:WerdyktNazwy[$W.ocena], $(if ($W.opis) { ': ' + $W.opis } else { '' }), $W.nB, $W.nA, $(if ($W.inne) { ' · w tym samym czasie też: ' + $W.inne } else { '' }))
+    if ($W.ocena -eq 'malo') { return ('{0} – za mało porównywalnych meczów ({1} przed, {2} po, potrzeba po 5)' -f $W.nazwa, $W.nA, $W.nB) }
+    return ('{0} – {1}{2} (mecze: {4} przed, {3} po){5}' -f $W.nazwa, $script:WerdyktNazwy[$W.ocena], $(if ($W.opis) { ': ' + $W.opis } else { '' }), $W.nB, $W.nA, $(if ($W.inne) { ' · w tym samym czasie też: ' + $W.inne } else { '' }))
 }
 # Werdykty gotowe pierwszy raz (powiadomienie raz na zmianę); przy pierwszym użyciu wcześniejsze zmiany tylko zapamiętane
 function Get-NoweWerdykty($Lista) {
@@ -3415,7 +3536,7 @@ function New-KartaSesji([string]$Plik = '', [string]$Wyj = '', $Dane = $null) {
     $rg2 = New-Object System.Windows.Media.RadialGradientBrush; $rg2.Center = '0.95,0.02'; $rg2.GradientOrigin = '0.95,0.02'; $rg2.RadiusX = 0.62; $rg2.RadiusY = 1.0
     $rg2.GradientStops.Add((New-Object System.Windows.Media.GradientStop((& $kol 'A5A0FF' 22), 0.0))); $rg2.GradientStops.Add((New-Object System.Windows.Media.GradientStop((& $kol 'A5A0FF' 0), 1.0))); $glow.Fill = $rg2; [void]$cv.Children.Add($glow)
     $dodaj = { param($el, [double]$x, [double]$y) [System.Windows.Controls.Canvas]::SetLeft($el, $x); [System.Windows.Controls.Canvas]::SetTop($el, $y); [void]$cv.Children.Add($el) }
-    $tekst = { param([string]$t, $fam, [double]$sz, [string]$c, [int]$a = 255, [string]$wg = 'Normal') $tb = New-Object System.Windows.Controls.TextBlock; $tb.Text = $t; $tb.FontFamily = $fam; $tb.FontSize = $sz; $tb.Foreground = (& $pd $c $a); $tb.FontWeight = $wg; $tb }
+    $tekst = { param([string]$t, $fam, [double]$sz, [string]$c, [int]$a = 255, [string]$wg = 'Normal') $tb = New-Object System.Windows.Controls.TextBlock; $tb.Text = (Tr $t); $tb.FontFamily = $fam; $tb.FontSize = $sz; $tb.Foreground = (& $pd $c $a); $tb.FontWeight = $wg; $tb }
     $szer = { param($el) $el.Measure((New-Object System.Windows.Size([double]::PositiveInfinity, [double]::PositiveInfinity))); $el.DesiredSize.Width }
     $f1 = { param($v) if ($null -eq $v) { '—' } else { ([string][Math]::Round([double]$v, 1)).Replace('.', ',') } }
     # v52: obwódka chroma (poświata + linia)
@@ -3457,7 +3578,7 @@ function New-KartaSesji([string]$Plik = '', [string]$Wyj = '', $Dane = $null) {
         $pas = New-Object System.Windows.Shapes.Rectangle; $pas.Width = 44; $pas.Height = 4; $pas.RadiusX = 2; $pas.RadiusY = 2; $pas.Fill = (& $pd $k.c); & $dodaj $pas ($x + 24) 186
         $tb = & $tekst $k.l $famX 15.5 'FFFFFF' 160 'SemiBold'; $tb.Width = $kw - 40; $tb.TextTrimming = 'CharacterEllipsis'; & $dodaj $tb ($x + 24) 202
         $tv = New-Object System.Windows.Controls.TextBlock; $tv.FontFamily = $famV; $tv.Foreground = (& $pd 'FFFFFF')
-        $r1 = New-Object System.Windows.Documents.Run($k.v); $r1.FontSize = 74; $r1.FontWeight = 'SemiBold'; $tv.Inlines.Add($r1)
+        $r1 = New-Object System.Windows.Documents.Run((Tr ([string]$k.v))); $r1.FontSize = 74; $r1.FontWeight = 'SemiBold'; $tv.Inlines.Add($r1)
         $r2 = New-Object System.Windows.Documents.Run(' ' + $k.u); $r2.FontSize = 24; $r2.Foreground = (& $pd 'FFFFFF' 165); $tv.Inlines.Add($r2); & $dodaj $tv ($x + 21) 226
         $tb = & $tekst $k.s $famX 15.5 'FFFFFF' 145; $tb.Width = $kw - 44; $tb.TextTrimming = 'CharacterEllipsis'; & $dodaj $tb ($x + 24) 334
     }

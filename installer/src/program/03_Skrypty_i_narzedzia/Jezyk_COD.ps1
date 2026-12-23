@@ -23,7 +23,39 @@ function Get-JezykApp {   # 'pl' | 'en'
     if ($j -ne 'pl' -and $j -ne 'en') { $j = $(if ([Globalization.CultureInfo]::CurrentUICulture.TwoLetterISOLanguageName -eq 'pl') { 'pl' } else { 'en' }) }
     $script:jezykApp = $j; return $j
 }
-function Reset-JezykApp { $script:jezykApp = $null; $script:TrPam = $null }   # po zmianie w Ustawieniach
+function Reset-JezykApp { $script:jezykApp = $null; $script:trybGryApp = $null; $script:TrPam = $null; $script:TrDok = $null }   # po zmianie w Ustawieniach
+# v2 (1.33.0): tryb, w który gra użytkownik (Ustawienia → Ogólne): dmz | wz | mp | '' (różne). W DMZ mecz = rajd – odmiana tylko przy
+# wyświetlaniu, dzienniki i pliki danych zostają bez zmian. Nazwa gry „MP / WARZONE” → wybrany tryb. Ta sama reguła w raporcie (JS).
+$script:trybGryApp = $null
+function Get-TrybGry {
+    if ($null -ne $script:trybGryApp) { return $script:trybGryApp }
+    $x = ''
+    try {
+        if (Get-Command Get-UstawieniaTrybu -ErrorAction SilentlyContinue) { $x = [string](Get-UstawieniaTrybu).trybGry }
+        else { $p = Join-Path $PSScriptRoot 'tryb_gry_ustawienia.json'; if (Test-Path $p) { $x = [string]([IO.File]::ReadAllText($p) | ConvertFrom-Json).trybGry } }
+    } catch {}
+    if (@('dmz', 'wz', 'mp') -notcontains $x) { $x = '' }
+    $script:trybGryApp = $x; return $x
+}
+$script:TrTrybNazwa = @{ dmz = 'DMZ'; wz = 'WARZONE'; mp = 'MULTIPLAYER' }
+$script:TrTrybLobby = @{ dmz = 'typowe dla dużej mapy DMZ z botami'; mp = 'typowe dla dużych map' }
+$script:TrMiejscownik = New-Object System.Text.RegularExpressions.Regex '((?:(?<![A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźż])(?:w|po|o|przy|na)|[yi]m)\s+)meczu(?![A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźż])', 'IgnoreCase'
+$script:TrMecz = New-Object System.Text.RegularExpressions.Regex '(?<![A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźż])mecz(ami|ach|ów|om|em|u|e|y)?(?![A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźż])', 'IgnoreCase'
+$script:TrMatch = New-Object System.Text.RegularExpressions.Regex '(?<![A-Za-z])match(es)?(?![A-Za-z])', 'IgnoreCase'
+function Set-WielkoscJak([string]$Wzor, [string]$N) { if ($Wzor.Length -gt 1 -and $Wzor -ceq $Wzor.ToUpper()) { return $N.ToUpper() }; if ([char]::IsUpper($Wzor[0])) { return $N.Substring(0, 1).ToUpper() + $N.Substring(1) }; return $N }
+function Convert-TerminyPrzed([string]$S, [string]$T) {   # przed tłumaczeniem: nazwa trybu gry i porady zależne od trybu
+    if ($S.Contains('MP / WARZONE')) { $S = $S.Replace('MP / WARZONE', $script:TrTrybNazwa[$T]) }
+    if ($script:TrTrybLobby[$T] -and $S.Contains('typowe dla pełnego lobby Warzone')) { $S = $S.Replace('typowe dla pełnego lobby Warzone', $script:TrTrybLobby[$T]) }
+    return $S
+}
+function Convert-TerminyPo([string]$S, [string]$Zrodlo) {   # DMZ: mecz → rajd (polski), match → raid (angielski; tylko gdy w źródle był mecz)
+    if ($Zrodlo.IndexOf('mecz', [StringComparison]::OrdinalIgnoreCase) -lt 0) { return $S }
+    if ((Get-JezykApp) -eq 'en') { $S = $script:TrMatch.Replace($S, [System.Text.RegularExpressions.MatchEvaluator] { param($m) Set-WielkoscJak $m.Value $(if ($m.Groups[1].Success) { 'raids' } else { 'raid' }) }) }
+    if ($S.IndexOf('mecz', [StringComparison]::OrdinalIgnoreCase) -lt 0) { return $S }
+    $S = $script:TrMiejscownik.Replace($S, [System.Text.RegularExpressions.MatchEvaluator] { param($m) $g = $m.Groups[1].Value; $g + (Set-WielkoscJak $m.Value.Substring($g.Length) 'rajdzie') })
+    return $script:TrMecz.Replace($S, [System.Text.RegularExpressions.MatchEvaluator] { param($m)
+        Set-WielkoscJak $m.Value $(switch ($m.Groups[1].Value.ToLower()) { 'ami' { 'rajdami' } 'ach' { 'rajdach' } 'ów' { 'rajdów' } 'om' { 'rajdom' } 'em' { 'rajdem' } 'u' { 'rajdu' } 'e' { 'rajdy' } 'y' { 'rajdów' } default { 'rajd' } }) })
+}
 function Test-JezykEn { return ((Get-JezykApp) -eq 'en') }
 
 function Initialize-Tr {
@@ -49,7 +81,12 @@ function Get-TrFrazy([string]$S) {   # ostatnia deska: znane słowa i zwroty w t
     if ($r -cne $S) { return $r }; return $null
 }
 function Get-TrCzesc([string]$S) { $r = Get-TrRdzen $S; if ($null -eq $r) { $r = Get-TrFrazy $S }; return $r }
-function Get-TrPodzial([string]$S) {   # tekst złożony z części („a · b”, „a – b”, wiersze)
+$script:TrZdania = New-Object System.Text.RegularExpressions.Regex '(?<=[a-ząćęłńóśźż0-9%°C)”][.!?]) (?=[A-ZĄĆĘŁŃÓŚŹŻ])'
+function Get-TrPodzial([string]$S) {   # tekst złożony z części (zdania, „a · b”, „a – b”, wiersze)
+    if ($script:TrZdania.IsMatch($S)) {   # v2: każde zdanie osobno (Doradca, powiadomienia)
+        $ok = $false; $out = foreach ($c in $script:TrZdania.Split($S)) { $r = Get-TrCzesc $c; if ($null -ne $r) { $ok = $true; $r } else { $c } }
+        if ($ok) { return (@($out) -join ' ') }
+    }
     foreach ($sep in "`n", ' · ', ' – ', '; ', ': ', ', ') {
         if ($S.Contains($sep)) {
             $cz = $S -split [regex]::Escape($sep); $ok = $false
@@ -67,11 +104,16 @@ function Get-TrRdzen([string]$S) {   # bez pamięci podręcznej; $null = brak t�
     if ($wielkie -and $script:TrDokI.TryGetValue($t, [ref]$v)) { return $S.Replace($t, $v.ToUpper()) }   # nagłówki WIELKIMI LITERAMI
     if ($t.EndsWith('.') -and $t.Length -gt 1 -and $script:TrDok.TryGetValue($t.Substring(0, $t.Length - 1), [ref]$v)) { return $S.Replace($t, $v + '.') }
     if ($S -match '^(.+?) \+(\d+)$') { $p = $Matches[1]; $n = $Matches[2]; $r = Get-TrRdzen $p; if ($null -ne $r) { return ($r + ' +' + $n) } }   # plakietka „powód +2”
+    $m1 = $null; if ($S.Length -gt 1 -and -not $wielkie -and [char]::IsUpper($S[0]) -and -not [char]::IsUpper($S[1]) -and -not $script:TrZdania.IsMatch($S)) {   # v2: zdanie zaczęte wielką literą = ten sam wzorzec co z małej
+        $m1 = $S.Substring(0, 1).ToLower() + $S.Substring(1); $r = $null
+        if ($script:TrDok.TryGetValue($m1, [ref]$v)) { $r = $v } elseif ($m1.EndsWith('.') -and $script:TrDok.TryGetValue($m1.Substring(0, $m1.Length - 1), [ref]$v)) { $r = $v + '.' }
+        if ($r) { return $r.Substring(0, 1).ToUpper() + $r.Substring(1) }
+    }
     foreach ($w in $script:TrWz) {
-        $m = $w[0].Match($S)
+        $m = $w[0].Match($S); if ($m1 -and -not $m.Success) { $m = $w[0].Match($m1) }
         if ($m.Success) {   # $1 = grupa bez zmian, $T1 = grupa przetłumaczona
             $r = [regex]::Replace($w[1], '\$(T?)(\d)', { param($x) $g = $m.Groups[[int]$x.Groups[2].Value].Value; if ($x.Groups[1].Value) { $q = Get-TrCzesc $g; if ($null -eq $q) { $g } else { $q } } else { $g } })
-            if ($wielkie) { $r = $r.ToUpper() }
+            if ($wielkie) { $r = $r.ToUpper() } elseif ($m1 -and $r) { $r = $r.Substring(0, 1).ToUpper() + $r.Substring(1) }
             if ($script:TrPolskie.IsMatch($r)) { $sp = Get-TrPodzial $S; if ($null -ne $sp -and $script:TrPolskie.Matches($sp).Count -lt $script:TrPolskie.Matches($r).Count) { return $sp } }
             return $r
         }
@@ -80,6 +122,13 @@ function Get-TrRdzen([string]$S) {   # bez pamięci podręcznej; $null = brak t�
 }
 function Tr([string]$S) {   # tekst do wyświetlenia w wybranym języku
     if (-not $S) { return $S }
+    $tg = Get-TrybGry
+    if (-not $tg) { return (Get-TrTekst $S) }
+    $v = Get-TrTekst (Convert-TerminyPrzed $S $tg)
+    if ($tg -eq 'dmz') { $v = Convert-TerminyPo $v $S }
+    return $v
+}
+function Get-TrTekst([string]$S) {   # samo tłumaczenie (bez słownictwa trybu)
     if ((Get-JezykApp) -ne 'en') { return $S }
     if (-not $script:TrDok) { Initialize-Tr }
     $v = $null; if ($script:TrPam.TryGetValue($S, [ref]$v)) { return $v }
@@ -96,7 +145,7 @@ function Tr([string]$S) {   # tekst do wyświetlenia w wybranym języku
     return $v
 }
 function Convert-TrDrzewo($El) {   # WPF: teksty w całym drzewie (TextBlock, przyciski, pola wyboru, dymki)
-    if ($null -eq $El -or (Get-JezykApp) -ne 'en') { return }
+    if ($null -eq $El -or ((Get-JezykApp) -ne 'en' -and -not (Get-TrybGry))) { return }
     try {
         if ($El -is [System.Windows.Controls.TextBlock]) {
             if ($El.Inlines.Count -ge 1) { foreach ($in in @($El.Inlines)) { if ($in -is [System.Windows.Documents.Run]) { $n = Tr $in.Text; if ($n -cne $in.Text) { $in.Text = $n } } } }
@@ -113,7 +162,7 @@ function Convert-TrMenu($Elementy) {   # WinForms: pozycje menu (oryginał po po
         try {
             if ($i -is [System.Windows.Forms.ToolStripSeparator]) { continue }
             $o = $(if ($i.AccessibleName) { $i.AccessibleName } else { $i.Text })
-            if ((Get-JezykApp) -eq 'en') { if (-not $i.AccessibleName) { $i.AccessibleName = $i.Text }; $n = Tr $o; if ($n -cne $i.Text) { $i.Text = $n } }
+            if ((Get-JezykApp) -eq 'en' -or (Get-TrybGry)) { if (-not $i.AccessibleName) { $i.AccessibleName = $i.Text }; $n = Tr $o; if ($n -cne $i.Text) { $i.Text = $n } }
             elseif ($i.AccessibleName -and $i.Text -cne $i.AccessibleName) { $i.Text = $i.AccessibleName }
             if ($i -is [System.Windows.Forms.ToolStripMenuItem] -and $i.DropDownItems.Count) { Convert-TrMenu $i.DropDownItems }
         } catch {}
@@ -2001,7 +2050,7 @@ $script:TrDaneEN = @'
 ],
 [
 "ze skokami pingu – to łącze lub serwer, nie komputer",
-"with ping spikes – that is the connection or the server, not the PC"
+"with ping spikes – the connection or server, not the PC"
 ],
 [
 "z utratą pakietów Starlink – to łącze, nie komputer",
@@ -2425,7 +2474,7 @@ $script:TrDaneEN = @'
 ],
 [
 "z rdzeniem procesora na 95–100% – zamknij programy w tle",
-"with a CPU core at 95–100% – close background apps"
+"with a CPU core at 95–100% – close background programs"
 ],
 [
 "brak internetu",
@@ -3209,7 +3258,7 @@ $script:TrDaneEN = @'
 ],
 [
 "skanowanie Microsoft Defender – Ustawienia → System: wykluczenia Defendera",
-"Microsoft Defender scanning – Settings → System: Defender exclusions"
+"Microsoft Defender scan – Settings → System: Defender exclusions"
 ],
 [
 "Windows Update – Ustawienia → System: sesja bez przeszkód",
@@ -3573,7 +3622,7 @@ $script:TrDaneEN = @'
 ],
 [
 "z przerwaniami sterowników (DPC) – sterownik zajmuje rdzeń; sprawdź sterowniki sieci, dźwięku i karty",
-"with driver interrupts (DPC) – a driver keeps a core busy; check the network, audio and GPU drivers"
+"with driver interrupts (DPC) – a driver keeps a core busy; check network, sound and GPU drivers"
 ],
 [
 "w walce",
@@ -3880,10 +3929,6 @@ $script:TrDaneEN = @'
 "VERDICT"
 ],
 [
-"RAJDY PRZED / PO",
-"RAIDS BEFORE / AFTER"
-],
-[
 "lepiej",
 "better"
 ],
@@ -3900,20 +3945,16 @@ $script:TrDaneEN = @'
 "no difference"
 ],
 [
-"za mało rajdów",
-"too few raids"
-],
-[
-"ZEGAR KARTY W RAJDZIE",
-"GPU CLOCK IN RAID"
+"ZEGAR KARTY W MECZU",
+"GPU CLOCK IN MATCH"
 ],
 [
 "Brak zmian z ostatnich 30 dni.",
 "No changes in the last 30 days."
 ],
 [
-"Ostatnia zmiana każdego rodzaju. Werdykt po 5 porównywalnych rajdach (≥10 min) przed i po – z tymi samymi pozostałymi ustawieniami.",
-"Latest change of each kind. Verdict after 5 comparable raids (≥10 min) before and after, with the other settings unchanged."
+"Ostatnia zmiana każdego rodzaju. Werdykt po 5 porównywalnych meczach (≥10 min) przed i po – z tymi samymi pozostałymi ustawieniami.",
+"Latest change of each kind. Verdict after 5 comparable matches (≥10 min) before and after, with the other settings unchanged."
 ],
 [
 "Wynik zmiany: lepiej",
@@ -3930,9 +3971,517 @@ $script:TrDaneEN = @'
 [
 "Wynik zmiany: raz lepiej, raz gorzej",
 "Change result: mixed"
+],
+[
+"W co grasz",
+"What you play"
+],
+[
+"Od tego zależą nazwy i porady w panelach, powiadomieniach i raporcie.",
+"Sets the names and tips in panels, notifications and the report."
+],
+[
+"Różne tryby",
+"Different modes"
+],
+[
+"MECZE PRZED / PO",
+"MATCHES BEFORE / AFTER"
+],
+[
+"typowe dla dużej mapy DMZ z botami",
+"typical for the large DMZ map with bots"
+],
+[
+"typowe dla dużych map",
+"typical for large maps"
+],
+[
+"typowe dla pełnego lobby Warzone",
+"typical for a full Warzone lobby"
+],
+[
+"AWARIE GRY · CO SIĘ POWTARZA",
+"GAME CRASHES · WHAT REPEATS"
+],
+[
+"z raportów gry i dziennika Windows · ta sama awaria = to samo miejsce w kodzie gry",
+"from game crash reports and the Windows log · same crash = same place in the game code"
+],
+[
+"OSTATNIO",
+"LAST"
+],
+[
+"RAZY",
+"TIMES"
+],
+[
+"GDZIE",
+"WHERE"
+],
+[
+"PRZYCZYNA",
+"CAUSE"
+],
+[
+"PO AKTUALIZACJI GRY",
+"AFTER A GAME UPDATE"
+],
+[
+"SZCZEGÓŁY",
+"DETAILS"
+],
+[
+"MENU I START",
+"MENU AND START"
+],
+[
+"w meczu",
+"in a match"
+],
+[
+"przy starcie",
+"at start"
+],
+[
+"przy wyjściu",
+"on exit"
+],
+[
+"w menu",
+"in menu"
+],
+[
+"moment nieznany",
+"moment unknown"
+],
+[
+"przyczyny w tabeli powyżej",
+"causes in the table above"
+],
+[
+"ten sam błąd gry, nie sterownik ani karta",
+"the same game bug, not the driver or GPU"
+],
+[
+"najpewniej błąd gry",
+"most likely a game bug"
+],
+[
+"sterownik albo karta graficzna",
+"graphics driver or GPU"
+],
+[
+"przyczyna nieznana",
+"cause unknown"
+],
+[
+"wróciła mimo aktualizacji gry",
+"came back despite a game update"
+],
+[
+"czeka na aktualizację gry",
+"waiting for a game update"
+],
+[
+"Awaria gry – przyczyna i sprzątanie",
+"Game crash – cause and cleanup"
+],
+[
+"Awaria gry",
+"Game crash"
+],
+[
+"Awaria gry naprawiona",
+"Game crash fixed"
+],
+[
+"wentylatory na maksimum albo lepsze chłodzenie",
+"fans at maximum or better cooling"
+],
+[
+"wentylatory na maksimum albo lepsze chłodzenie.",
+"fans at maximum or better cooling."
+],
+[
+"bez związku z pingiem i obciążeniem – zwykle doczytywanie mapy lub shaderów",
+"unrelated to ping and load – usually map or shader streaming"
+],
+[
+"typowe dla dużej mapy DMZ z botami; grafika nic tu nie zmieni",
+"typical for the large DMZ map with bots; graphics settings will not change it"
+],
+[
+"typowe dla pełnego lobby Warzone; grafika nic tu nie zmieni",
+"typical for a full Warzone lobby; graphics settings will not change it"
+],
+[
+"typowe dla dużych map; grafika nic tu nie zmieni",
+"typical for large maps; graphics settings will not change it"
+],
+[
+"mniej obciąży ją DLSS 33%",
+"DLSS 33% puts less load on it"
+],
+[
+"DLSS jest już na 33% – zapas tylko w ustawieniach grafiki albo krzywej karty",
+"DLSS is already at 33% – headroom only in graphics settings or the GPU curve"
+],
+[
+"cofnięty",
+"reverted"
+],
+[
+"Reflex bez boost (Włączony)",
+"Reflex without boost (Enabled)"
+],
+[
+"Testy ustawień (A/B) · mecze przed i po jednej zmianie",
+"Settings tests (A/B) · matches before and after one change"
+],
+[
+"przed = 10 meczów sprzed testu (ten sam miks lekkich i ciężkich) · po = mecze z nową wartością",
+"before = 10 matches from before the test (same mix of light and heavy) · after = matches with the new value"
+],
+[
+"szczegóły na wykresie pingu",
+"details on the ping chart"
+],
+[
+"można dodać do Programów w tle (zamykane na czas gry)",
+"can be added to Background programs (closed while you play)"
+],
+[
+"proces systemu Windows",
+"Windows system process"
+],
+[
+"OneDrive – tryb gry go zamyka; wrócił w trakcie gry",
+"OneDrive – game mode closes it; it came back during the game"
+],
+[
+"Steam – pobieranie lub aktualizacja w tle",
+"Steam – download or update in the background"
+],
+[
+"telemetria Windows (zadanie zgodności) – zwykle raz na kilka dni",
+"Windows telemetry (compatibility task) – usually once every few days"
+],
+[
+"z kartą na 95–100% – pomoże DLSS 33% albo niższy limit FPS",
+"with the GPU at 95–100% – DLSS 33% or a lower FPS cap helps"
+],
+[
+"z limitem mocy karty – pomoże niższy limit FPS albo lżejsze ustawienia",
+"with the GPU power limit – a lower FPS cap or lighter settings help"
+],
+[
+"silnik gry",
+"game engine"
+],
+[
+"wyświetlanie",
+"display"
+],
+[
+"grafika (wzorzec)",
+"graphics (template)"
+],
+[
+"sterownik",
+"driver"
+],
+[
+"CZYSTA SESJA",
+"CLEAN SESSION"
+],
+[
+"NOWY REKORD",
+"NEW RECORD"
+],
+[
+"średnio w meczach",
+"average in matches"
+],
+[
+"limit klatek w meczach",
+"frame cap in matches"
+],
+[
+"brak minut walki",
+"no combat time"
+],
+[
+"mecze ≥5 min pojawią się tutaj po sesji z meczami",
+"matches ≥5 min appear here after a session with matches"
+],
+[
+"pierwsze rekordy po kilku meczach",
+"first records after a few matches"
+],
+[
+"wynik z czarnej skrzynki trybu gry",
+"result from the game mode black box"
+],
+[
+"Przywraca ustawienia gry z wzorca (tylko przy zamkniętej grze)",
+"Restores the game settings from the template (only when the game is closed)"
+],
+[
+"własny",
+"custom"
 ]
 ],
 "wz": [
+[
+"^prawdziwe klatki (\\d+)/s$",
+"real frames $1/s"
+],
+[
+"^(\\d+) w (\\d+) min walki$",
+"$1 in $2 min of combat"
+],
+[
+"^czas na (.+) w meczach$",
+"time at $1 in matches"
+],
+[
+"^maks\\. (\\d+) °C · limit (\\d+)%$",
+"max $1 °C · limit $2%"
+],
+[
+"^najwięcej czasu na (.+): (\\d+)% \\(było (\\d+)%\\)$",
+"most time at $1: $2% (was $3%)"
+],
+[
+"^najniższe opóźnienie: ([\\d.,]+) ms \\(było ([\\d.,]+) ms\\)$",
+"lowest latency: $1 ms (was $2 ms)"
+],
+[
+"^czysta sesja: 0 przycięć w (\\d+) min walki$",
+"clean session: 0 stutters in $1 min of combat"
+],
+[
+"^czysta sesja: 0 przycięć w (\\d+) min walki – (\\d+)\\. z rzędu$",
+"clean session: 0 stutters in $1 min of combat – no. $2 in a row"
+],
+[
+"^czysta sesja: 0 przycięć w (\\d+) min walki – (\\d+)\\. z rzędu \\(rekord\\)$",
+"clean session: 0 stutters in $1 min of combat – no. $2 in a row (record)"
+],
+[
+"^seria: (\\d+) mecz\\S* z rzędu bez przycięć w walce$",
+"streak: $1 matches in a row without stutters in combat"
+],
+[
+"^rekordowa seria: (\\d+) mecz\\S* z rzędu bez przycięć w walce$",
+"record streak: $1 matches in a row without stutters in combat"
+],
+[
+"^rekord opóźnienia: (.+)$",
+"latency record: $1"
+],
+[
+"^rekord (\\d+ Hz: .+)$",
+"record $1"
+],
+[
+"^najdłuższa seria bez przycięć w walce: (\\d+) mecz\\S*$",
+"longest streak without stutters in combat: $1 matches"
+],
+[
+"^Profil grafiki: (Opóźnienie|Balans|własny) \\((.+)\\)$",
+"Graphics profile: $T1 ($2)"
+],
+[
+"^przerwania sterowników (\\d+)$",
+"driver interrupts $1"
+],
+[
+"^najsłabiej: (.+)\\. Zależy też od trybu i mapy\\.?$",
+"weakest: $1. Also depends on mode and map."
+],
+[
+"^najsłabiej: (.+)$",
+"worst: $1"
+],
+[
+"^gra przez (\\d+)% meczu stała na limicie (\\d+) FPS, karta ma zapas\\.?$",
+"the game was at the $2 FPS cap for $1% of the match, the GPU has headroom."
+],
+[
+"^limit (\\d+) FPS osiągany tylko przez (\\d+)% meczu – nie odciąża karty; zostaje DLSS 33%\\.?$",
+"the $1 FPS cap is reached for only $2% of the match – it does not relieve the GPU; DLSS 33% remains."
+],
+[
+"^procesor ogranicza klatki: karta średnio (\\d+)%, a gra tylko (\\d+)% meczu przy limicie (\\d+) FPS( \\(prawdziwe klatki \\d+\\))? – (.+?)\\.?$",
+"the CPU limits frames: GPU $1% on average and only $2% of the match at the $3 FPS cap – $T5."
+],
+[
+"^procesor ogranicza klatki: rdzeń ≥90% przez (\\d+)% czasu, karta średnio (\\d+)%\\.?$",
+"the CPU limits frames: a core at ≥90% for $1% of the time, GPU $2% on average."
+],
+[
+"^procesor hamowany przez (\\d+)% czasu \\(Windows: limit wydajności, średnio do (\\d+)%\\) – zapas jest w chłodzeniu, nie w ustawieniach gry\\.?$",
+"the CPU was throttled for $1% of the time (Windows performance limit, down to $2% on average) – the headroom is in cooling, not in game settings."
+],
+[
+"^karta ma zapas \\(średnio (\\d+)%, na limicie (\\d+)% czasu\\) – można podnieść jakość obrazu\\.?$",
+"the GPU has headroom ($1% on average, at the limit $2% of the time) – you can raise image quality."
+],
+[
+"^karta na limicie (\\d+)% czasu(?: \\(śr\\. (\\d+) °C, maks\\. (\\d+) °C\\))\\.?$",
+"the GPU was at its limit $1% of the time (avg $2 °C, max $3 °C)."
+],
+[
+"^karta na limicie (\\d+)% czasu\\.?$",
+"the GPU was at its limit $1% of the time."
+],
+[
+"^łącze: (\\d+) przerw\\S* \\(([\\d.,\\s]+) s\\) – szczegóły na wykresie pingu\\.?$",
+"connection drops: $1 ($2 s) – details on the ping chart."
+],
+[
+"^łącze: (\\d+) przerw\\S* \\(([\\d.,\\s]+) s\\) po stronie Starlinka \\(antena odpowiadała\\)\\.?$",
+"connection drops: $1 ($2 s) on the Starlink side (the dish responded)."
+],
+[
+"^łącze: (\\d+) przerw\\S* \\(([\\d.,\\s]+) s\\) – antena też nie odpowiadała: kabel, router lub zasilanie anteny\\.?$",
+"connection drops: $1 ($2 s) – the dish did not respond either: cable, router or dish power."
+],
+[
+"^łącze: (\\d+) przerw\\S* \\(([\\d.,\\s]+) s\\) w sieci bez Starlinka(?: \\((.+)\\))? – Wi-Fi albo router tej sieci\\.?$",
+"connection drops: $1 ($2 s) on a network without Starlink – its Wi-Fi or router."
+],
+[
+"^łącze: (\\d+) przerw\\S* \\(([\\d.,\\s]+) s\\)\\.?$",
+"connection drops: $1 ($2 s)."
+],
+[
+"^ping średnio (\\d+) ms – powyżej 45 ms\\.?$",
+"ping $1 ms on average – above 45 ms."
+],
+[
+"^(\\d+) skoki pingu powyżej 150 ms\\.?$",
+"$1 ping spikes above 150 ms."
+],
+[
+"^gra zmieniła (\\d+) ustawie\\S+ – poprawię przy następnym starcie\\.?$",
+"the game changed $1 settings – I will fix them at the next start."
+],
+[
+"^benchmark: 1% low (.+) względem poprzedniego przy tym samym renderze\\.?$",
+"benchmark: 1% low $1 vs the previous one at the same render."
+],
+[
+"^benchmark: 1% low (.+) względem wzorca\\.?$",
+"benchmark: 1% low $1 vs the template."
+],
+[
+"^(\\d+) przyci\\S+ ≥50 ms w walce \\(([\\d.,]+)/h\\), najczęściej razem (.+?)\\.?$",
+"$1 stutters ≥50 ms in combat ($2/h), mostly together $T3."
+],
+[
+"^(\\d+) przyci\\S+ ≥50 ms w walce \\(([\\d.,]+)/h\\), (.+?)\\.?$",
+"$1 stutters ≥50 ms in combat ($2/h), $T3."
+],
+[
+"^(\\d+) przyci\\S+ ≥50 ms w mecz(?:ach|u) \\(([\\d.,]+)/h\\), najczęściej razem (.+?)\\.?$",
+"$1 stutters ≥50 ms in matches ($2/h), mostly together $T3."
+],
+[
+"^(\\d+) przyci\\S+ ≥50 ms w mecz(?:ach|u) \\(([\\d.,]+)/h\\), (.+?)\\.?$",
+"$1 stutters ≥50 ms in matches ($2/h), $T3."
+],
+[
+"^(\\d+) przyci\\S+ ≥50 ms w samej grze \\(([\\d.,]+)/h\\), najczęściej razem (.+?)\\.?$",
+"$1 stutters ≥50 ms in the game ($2/h), mostly together $T3."
+],
+[
+"^(\\d+) przyci\\S+ ≥50 ms w samej grze \\(([\\d.,]+)/h\\), (.+?)\\.?$",
+"$1 stutters ≥50 ms in the game ($2/h), $T3."
+],
+[
+"^w tle najwięcej procesora brał (.+) \\(([\\d.,]+)% całego CPU\\) – .+$",
+"$1 used the most CPU in the background ($2% of the whole CPU) – add it in Settings (programs closed while you play)."
+],
+[
+"^w trakcie gry skoki w tle: (.+?) – (.+?)\\.?$",
+"background spikes during the game: $1 – $T2."
+],
+[
+"^od zmiany: (.+?) – (.+)$",
+"since the change: $T1 – $T2"
+],
+[
+"^(grafika \\(wzorzec\\)|sterownik|gra|Windows) (\\S+ \\(.+\\))$",
+"$T1 $2"
+],
+[
+"^w meczu (\\S+) zegar karty spadł z ([\\d ]+) do ([\\d ]+) MHz przy (\\d+) °C, opóźnienie wzrosło z ([\\d.,]+) do ([\\d.,]+) ms – (.+?)\\.?$",
+"in the match $1 the GPU clock dropped from $2 to $3 MHz at $4 °C, latency rose from $5 to $6 ms – $T7."
+],
+[
+"^w meczu (\\S+) zegar karty spadł z ([\\d ]+) do ([\\d ]+) MHz przy (\\d+) °C – (.+?)\\.?$",
+"in the match $1 the GPU clock dropped from $2 to $3 MHz at $4 °C – $T5."
+],
+[
+"^klatka: (silnik gry|karta|wyświetlanie) (\\d+)$",
+"frame: $T1 $2"
+],
+[
+"^program w tle (\\d+) \\((.+)\\)$",
+"background program $1 ($2)"
+],
+[
+"^(\\d+) (?:odcinek|odcinki|odcinków) lobby$",
+"$1 lobby segments"
+],
+[
+"^Strumieniowanie świata: (.+)$",
+"World streaming: $1"
+],
+[
+"^aktualizacja \\((.+)\\) w tle – kończy się sama; gdy wraca w każdej sesji, wyłącz jej.*$",
+"update ($1) in the background – ends by itself; if it returns every session, turn off its autostart"
+],
+[
+"^[Gg]ra wywaliła się (w meczu|przy starcie|przy wyjściu|w menu)(?: \\(w (\\d+)\\. minucie\\))? – (ten sam błąd gry, nie sterownik ani karta|najpewniej błąd gry|sterownik albo karta graficzna|przyczyna nieznana), (\\d+)\\. raz\\.?(?: Szczegóły w raporcie\\.)?$",
+"Game crashed $T1 (minute $2) – $T3, time no. $4."
+],
+[
+"^[Gg]ra wywaliła się (w meczu|przy starcie|przy wyjściu|w menu)(?: \\(w (\\d+)\\. minucie\\)) – (.+?)\\.?(?: Szczegóły w raporcie\\.)?$",
+"Game crashed $T1 (minute $2) – $T3."
+],
+[
+"^[Gg]ra wywaliła się (przy starcie|przy wyjściu|w menu|w meczu) – (.+?)\\.?(?: Szczegóły w raporcie\\.)?$",
+"Game crashed $T1 – $T2."
+],
+[
+"^gra wywaliła się w meczu (\\d+) razy w 7 dni – (ten sam błąd gry.*|najpewniej.*|sterownik albo.*|obcy program.*|przyczyna.*)$",
+"the game crashed in a match $1 times in 7 days – $T2"
+],
+[
+"^obcy program w grze \\((.+)\\)$",
+"another program inside the game ($1)"
+],
+[
+"^nie wróciła po aktualizacji gry \\((.+) h grania\\)$",
+"did not come back after a game update ($1 h played)"
+],
+[
+"^po aktualizacji gry sprawdzam: (.+) z (.+) h grania bez niej$",
+"checking after a game update: $1 of $2 h played without it"
+],
+[
+"^Awaria, która wywaliła grę (\\d+) razy, nie wróciła po aktualizacji gry \\((.+) h grania\\)\\.$",
+"The crash that closed the game $1 times did not come back after the game update ($2 h played)."
+],
+[
+"^(\\d+) (?:awaria|awarie|awarii) w historii$",
+"$1 crashes in history"
+],
 [
 "^Zmienione ustawienia grafiki od ostatniej sesji \\((.+)\\) – gra może doczytywać shadery w pierwszych minutach: przed pierwszym meczem poczekaj ok\\. 2 min w menu$",
 "Graphics settings changed since the last session ($1) – the game may load shaders in the first minutes: wait about 2 min in the menu before the first match"

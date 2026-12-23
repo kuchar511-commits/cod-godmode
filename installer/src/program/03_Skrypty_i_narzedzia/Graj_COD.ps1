@@ -262,6 +262,7 @@ function Show-PytanieZamknijGre {
         Log ("Wyjście z gry z panelu trybu gry (jak Alt+F4; okien: $n)")
     }
 }
+# v62 (23.12.2026, COD Godmode 1.33.0): awaria z raportu gry w Doradcy, dzienniku i powiadomieniu; awaria naprawiona aktualizacją gry.
 # v61 (23.12.2026, COD Godmode 1.32.0): ostrzeżenie, gdy karta zwalnia z gorąca w rajdzie; werdykt „przed i po” dla wentylatorów, pola
 #      widzenia, grafiki, sterownika, gry i Windows (dziennik, panel, powiadomienie raz na zmianę); nazwy programów z tła
 # v60 (21.12.2026, COD Godmode 1.30.0): przycięcia w walce sesji (panel, dziennik, historia sesji, karta, widżet) = suma meczów
@@ -902,7 +903,7 @@ function Update-SkanStartowy {
 function Get-Status {
     $g = Get-Process -Name $codNames -ErrorAction SilentlyContinue | Sort-Object { if ($_.ProcessName -eq 'cod') { 1 } else { 0 } } | Select-Object -First 1
     $gra = if (-not $g) { if ($sessionStart) { 'ZAMKNIĘTA' } else { 'URUCHAMIANIE' } } else {
-        switch ($g.ProcessName) { 'sp26-cod' { 'MW4 · MP / WARZONE' } 'cod25-cod' { 'BLACK OPS 7' } 'cod24-cod' { 'BLACK OPS 6' } default { 'COD HQ' } } }
+        switch ($g.ProcessName) { 'sp26-cod' { Get-GraNazwa 'sp26-cod' } 'cod25-cod' { 'BLACK OPS 7' } 'cod24-cod' { 'BLACK OPS 6' } default { 'COD HQ' } } }
     $czas = if ($sessionStart) { $d = (Get-Date) - $sessionStart; '{0:00}:{1:00}:{2:00}' -f [int][Math]::Floor($d.TotalHours), $d.Minutes, $d.Seconds } else { '--:--:--' }
     $inAvg = if ($net.inOk) { [int]($net.inSum / $net.inOk) } else { $null }
     $ping = if ($net.n -eq 0) { 'POMIAR PO STARCIE GRY' } elseif ($net.lastIn -ne $null) { "$($net.lastIn) MS · ŚR. $inAvg MS" } else { "BRAK ODPOWIEDZI · ŚR. $inAvg MS" }
@@ -1861,12 +1862,15 @@ finally {
     # 7a. v7: Doradca po sesji (1–2 najważniejsze wnioski)
     $doradca = $null
     if ($script:statOk -and $sessionStart) {
-        try {   # v61: zegar karty spada w rajdzie
+        try {   # v62: awaria z raportu gry (gra obsłużyła ją sama – bez wpisu w dzienniku Windows)
+            [void](Update-AwarieZRaportow); $script:awRaport = Get-AwariaSesji $sessionStart; if ($script:awRaport) { Log ('Raport awarii gry: ' + (Format-AwariaKrotko $script:awRaport) + ' · ' + (Format-StanAwarii $script:awRaport)) }
+        } catch { Log ('Raport awarii gry: ' + $_.Exception.Message) }
+        try {   # v61: zegar karty spada w meczu
             $script:zwalnia = $null; if (((Get-Date) - $sessionStart).TotalMinutes -ge 20) { $script:zwalnia = Get-ZwalnianieKarty $(if ($script:przycMecze) { $script:przycMecze.mecze } else { @() }) (Get-GpuSummary) ([bool]$chlodzenieSesji) $(if ($script:netCsv) { Split-Path $script:netCsv -Leaf } else { '' }) }
-            Log ('Zegar karty w rajdach: ' + $(if ($script:zwalnia) { 'UWAGA – ' + $script:zwalnia.tekst + ' – ' + $script:zwalnia.rada } else { 'stabilny' }))
+            Log ('Zegar karty w meczach: ' + $(if ($script:zwalnia) { 'UWAGA – ' + $script:zwalnia.tekst + ' – ' + $script:zwalnia.rada } else { 'stabilny' }))
         } catch {}
         try {
-            $doradca = Get-Doradca -Gpu (Get-GpuSummary) -Cpu (Get-CpuSummary) -Net $net -Bench $(if (@($script:benchThisSession).Count) { $script:lastBench } else { $null }) -Roznice @($roznice).Count -Chlodzenie ([bool]$chlodzenieSesji) -Klatki (Get-KlatkiSummary) -Tlo (Get-TloTop 3 -BezSystemowych) -Zwalnianie $script:zwalnia
+            $doradca = Get-Doradca -Gpu (Get-GpuSummary) -Cpu (Get-CpuSummary) -Net $net -Bench $(if (@($script:benchThisSession).Count) { $script:lastBench } else { $null }) -Roznice @($roznice).Count -Chlodzenie ([bool]$chlodzenieSesji) -Klatki (Get-KlatkiSummary) -Tlo (Get-TloTop 3 -BezSystemowych) -Zwalnianie $script:zwalnia -Awaria $script:awRaport
             Log ('Doradca: ' + $doradca.tekst)
         } catch {}
         try {   # v58: karta na tle poprzednich sesji – temperatura i czas na limicie mocy (kurz, ciepło w pokoju)
@@ -1951,6 +1955,11 @@ finally {
     if ($sessionStart) { try { for ($i = 0; $i -lt 20 -and -not (Test-Path $stanPath); $i++) { Start-Sleep -Seconds 1; if (Hide-NoweOknaSteam) { break } } } catch {} }   # v19.1: Steam potrafi pokazać okno kilka–kilkanaście sekund po wyjściu z gry – czekamy do 20 s
 
     try { Save-AwariaHistoria } catch {}   # v36: historia awarii (moment, sterownik, gra)
+    if ($script:statOk -and $sessionStart) {   # v62: raport gry bywa gotowy dopiero kilkadziesiąt sekund po awarii; do tego: awaria, która zniknęła po aktualizacji
+        try { if (-not $script:awRaport) { [void](Update-AwarieZRaportow); $script:awRaport = Get-AwariaSesji $sessionStart }
+            if ($script:awRaport) { $aT = Format-AwariaKrotko $script:awRaport; [void](Send-PowiadomienieGodmode 'Awaria gry' ($aT.Substring(0, 1).ToUpper() + $aT.Substring(1) + '. ' + $(if ($script:awRaport.winny -eq 'sterownik') { 'Sprawdź w raporcie, czy powtarza się na tym sterowniku.' } else { 'Szczegóły w raporcie.' })) 'stabilnosc' 'warn') }
+            foreach ($aN in @(Get-AwarieNaprawione)) { [void](Send-PowiadomienieGodmode 'Awaria gry naprawiona' ('Awaria, która wywaliła grę {0} razy, nie wróciła po aktualizacji gry ({1} h grania).' -f $aN.n, ([string][Math]::Round($aN.hPo))) 'stabilnosc' 'ok') } } catch {}
+    }
     $tray.Visible = $false
     Remove-ZnacznikIkony   # v42
     $tray.Dispose()

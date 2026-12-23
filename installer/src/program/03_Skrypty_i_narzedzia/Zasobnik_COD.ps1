@@ -13,6 +13,8 @@
 #      panelu i powiadomień przez krótki zegar akcji) – mniej CPU w spoczynku; gra wykrywana z migawki systemu (Initialize-Migawka,
 #      bez otwierania procesów), Get-Process tylko gdy gra jest; tryb diagnostyczny (Save-BledyCiche co 5 min); porządek w kopiach
 #      zapasowych raz na uruchomienie (5 najnowszych wersji, starsze do archiwum ZIP); tryby testowe piszą do %TEMP%.
+# v39 (23.12.2026, 1.33.0): Ustawienia → Ogólne → W co grasz (DMZ / Warzone / Multiplayer); awarie z raportów gry w gotowości;
+#      opis nowej wersji tylko w wybranym języku.
 # v38 (22.12.2026, 1.31.3): sesja z samym benchmarkiem nie jest „ostatnią sesją” w widżecie i panelu gotowości
 # v37 (22.12.2026, 1.31.2): okno Ustawień pokazuje się dopiero po narysowaniu treści
 # v36 (22.12.2026, 1.31.1): okno Ustawień pojawia się i znika płynnie; chroma przygotowana przy starcie
@@ -137,7 +139,7 @@ if ($Aktualizuj) {   # v9: przycisk „Zainstaluj” w powiadomieniu (skrót) �
     $mA = $null; if ([System.Threading.Mutex]::TryOpenExisting('Local\COD_Godmode_Zasobnik', [ref]$mA)) { $mA.Dispose(); exit }   # ikona działa – ona zainstaluje; inaczej startujemy jako ikona
 }
 if ($PowKlik) {   # v23: kliknięcie w treść powiadomienia Windows (skrót .lnk) – sygnał dla działającej ikony przy zegarze; zamknięta lista akcji
-    if ($PowKlik -notmatch '^(panel|graj|ustawienia|testab|wzorzec-pytaj|aktinfo|dziennik|raport|karta)$') { exit }   # v32: karta
+    if ($PowKlik -notmatch '^(panel|graj|ustawienia|testab|wzorzec-pytaj|aktinfo|dziennik|raport|karta|stabilnosc)$') { exit }   # v32: karta
     $dK = Join-Path $env:LOCALAPPDATA 'COD_Godmode'
     try { if (-not (Test-Path $dK)) { New-Item -ItemType Directory -Force -Path $dK | Out-Null }; [IO.File]::WriteAllText((Join-Path $dK 'akcja_klik.txt'), $PowKlik) } catch {}
     $mK = $null; if ([System.Threading.Mutex]::TryOpenExisting('Local\COD_Godmode_Zasobnik', [ref]$mK)) { $mK.Dispose(); exit }   # inaczej startujemy jako ikona i wykonamy akcję
@@ -268,7 +270,7 @@ $skryptTla = {
         if ($h) { $w.ostatnia = @{ data = [string]$h.data; start = [string]$h.start; lim = (ConvertTo-Liczba $h.fps_limit_proc); lat = (ConvertTo-Liczba $h.opozn_sr); min = (ConvertTo-Liczba $h.minuty); real = (ConvertTo-Liczba $h.fps_prawdz)
                                    pw = $(try { $wM = ConvertTo-Liczba $h.walka_min; $wP = ConvertTo-Liczba $h.przyc50_walka; if ($null -ne $wP -and $wM -ge 5) { [Math]::Round($wP * 60.0 / $wM, 1) } else { $null } } catch { $null }) } }   # v19: real – widżet; v31: pw – przycięcia w walce na godz.
     } catch {}
-    try { $w.awarieMecz = Get-AwarieOstatnie 7 'mecz' } catch {}   # v8: awarie gry w meczu z 7 dni
+    try { [void](Update-AwarieZRaportow); $w.awarieMecz = Get-AwarieOstatnie 7 'mecz'; if ($w.awarieMecz -ge 2) { $w.awariaGl = @(Get-AwarieGrupy | Where-Object { $_.moment -eq 'mecz' -and $_.n -ge 2 -and $_.ost -gt (Get-Date).AddDays(-7) })[0] } } catch {}   # v8: awarie gry w meczu z 7 dni; v39: też z raportów gry
     try { $w.bench = Get-BenchPoZmianie } catch {}   # v3: benchmark po ostatniej zmianie sterownika / gry
     try {
         $hw = Join-Path $dir 'historia_wersji.csv'
@@ -311,7 +313,7 @@ function Get-UwagiGotowosci {
         if ($g.kontrola.brakWzorca) { $u.Add('brak wzorca ustawień gry – Ustawienia → Ustawienia gry → „Zapisz obecne ustawienia gry jako wzorzec”') }
     }
     try { if ($script:statOk) { $pst = Get-PomocnikStan; if ($pst -and [int]$pst.wersja -lt (Get-PomocnikWersjaZrodla)) { $u.Add('pomocnik systemowy do aktualizacji – Ustawienia → System → Zaktualizuj pomocnika (programy administratora w tle na rdzenie oszczędne)') } } } catch {}   # v23.2; v27: opis v5
-    if ($g.awarieMecz -ge 2) { $u.Add("gra wywaliła się w meczu $($g.awarieMecz) razy w 7 dni – w raporcie stabilność gry na wersję sterownika") }   # v8
+    if ($g.awarieMecz -ge 2) { $u.Add("gra wywaliła się w meczu $($g.awarieMecz) razy w 7 dni – " + $(if ($g.awariaGl) { Format-WinnyAwarii $g.awariaGl } else { 'w raporcie stabilność gry na wersję sterownika' })) }   # v8
     $optL = $true; try { $optL = [bool](Get-UstawieniaTrybu).optLegion } catch {}   # v23: tryb gry sam włącza Tryb własny na czas gry
     if ($g.legionTryb -and $g.legionTryb -ne 'godmode' -and -not $optL) { $u.Add('Legion Toolkit nie jest w trybie własnym – ustaw Tryb własny') }
     if ($g.bench -and -not $g.bench.po -and $g.bench.dni -le 14) { $u.Add('po zmianie (' + (Get-OpisZmiany $g.bench.zmiana) + ') zrób benchmark w grze przed pierwszym meczem – porównam go z poprzednią wersją') }   # v3
@@ -839,6 +841,7 @@ try {   # stan z poprzedniego uruchomienia: najnowsza wersja i opis zmian (menu 
 function Get-AktOpisKrotki([int]$Max = 180) {   # pierwsze punkty z opisu wydania, bez Markdown
     $i = $script:akt.info; if (-not $i -or -not $i.opis) { return 'Nowa wersja na GitHubie.' }
     $op = [string]$i.opis; $ib = $op.IndexOf('**Built by GitHub Actions**'); if ($ib -gt 0) { $op = $op.Substring(0, $ib) }   # v16: bez sekcji budowania (link, commit, SHA-256) – „Co nowego” z opisu zmian
+    $op = [regex]::Replace($op, '(?m)^\*\*(.+?)\*\* · \*\*(.+?)\*\* – (.+?[.!?]) · (.+?)\s*$', $(if ((Get-JezykApp) -eq 'en') { '$1 – $3' } else { '$2 – $4' }))   # v39: opis wydania po angielsku i polsku – tylko wybrany język
     $l = @(($op -split "`r?`n") | Where-Object { $_ -match '^\s*[-*]\s+' } | ForEach-Object { (($_ -replace '^\s*[-*]\s+', '') -replace '\*+|`', '').Trim() } | Where-Object { $_ })
     $t = $(if ($l.Count) { ($l | Select-Object -First 2) -join ' · ' } else { (($op -replace '\*+|`|#', '') -split "`r?`n" | Where-Object { $_.Trim() } | Select-Object -First 1) })
     if ($t.Length -gt $Max) { $t = $t.Substring(0, $Max - 1).TrimEnd() + '…' }
@@ -846,7 +849,7 @@ function Get-AktOpisKrotki([int]$Max = 180) {   # pierwsze punkty z opisu wydani
 }
 $script:klikLnk = @{}
 function Get-KlikSkrot([string]$A) {   # v23: kliknięcie w treść powiadomienia → skrót .lnk otwierany przez Windows (PowerShell 5.1 nie odbiera zdarzeń WinRT)
-    if ($A -notmatch '^(panel|graj|ustawienia|testab|wzorzec-pytaj|aktinfo|dziennik|raport|karta)$') { return $null }   # v32: karta
+    if ($A -notmatch '^(panel|graj|ustawienia|testab|wzorzec-pytaj|aktinfo|dziennik|raport|karta|stabilnosc)$') { return $null }   # v32: karta
     if ($script:klikLnk[$A]) { return $script:klikLnk[$A] }
     try {
         $dir = Join-Path $godmodeLocal 'akcje'; if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
@@ -863,7 +866,7 @@ function Receive-AkcjaKlik {   # v23: sygnał z kliknięcia w powiadomienie (Zas
     $p = Join-Path $godmodeLocal 'akcja_klik.txt'
     if (-not (Test-Path $p)) { return }
     $a = ''; try { $a = ([IO.File]::ReadAllText($p)).Trim() } catch {}; try { Remove-Item $p -Force } catch {}
-    if ($a -match '^(panel|graj|ustawienia|testab|wzorzec-pytaj|aktinfo|dziennik|raport|karta)$') { LogZ ('Powiadomienie: kliknięcie → ' + $a); Set-Akcja $a }   # v32: karta
+    if ($a -match '^(panel|graj|ustawienia|testab|wzorzec-pytaj|aktinfo|dziennik|raport|karta|stabilnosc)$') { LogZ ('Powiadomienie: kliknięcie → ' + $a); Set-Akcja $a }   # v32: karta
 }
 function Set-AktSkrot {   # skrót dla przycisku „Zainstaluj” w powiadomieniu (Windows otwiera go sam, także gdy ten program nie czeka)
     try {
@@ -1605,6 +1608,14 @@ function New-UstawieniaUI {
               <RadioButton x:Name="PlatSteam" GroupName="plat" Content="Steam"/>
               <RadioButton x:Name="PlatBnet" GroupName="plat" Content="Battle.net"/>
               <RadioButton x:Name="PlatXbox" GroupName="plat" Content="Aplikacja Xbox (PC Game Pass)"/></StackPanel></StackPanel></Border>
+          <Border Style="{StaticResource Wiersz}"><StackPanel><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+            <TextBlock Style="{StaticResource Ik}" Text="&#xE707;"/>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Style="{StaticResource WTytul}" Text="W co grasz"/><TextBlock Style="{StaticResource WOpis}" Text="Od tego zależą nazwy i porady w panelach, powiadomieniach i raporcie."/></StackPanel></Grid>
+            <StackPanel Margin="42,10,0,0">
+              <RadioButton x:Name="TrybDmz" GroupName="trybgry" Content="DMZ"/>
+              <RadioButton x:Name="TrybWz" GroupName="trybgry" Content="Warzone"/>
+              <RadioButton x:Name="TrybMp" GroupName="trybgry" Content="Multiplayer"/>
+              <RadioButton x:Name="TrybRozne" GroupName="trybgry" Content="Różne tryby"/></StackPanel></StackPanel></Border>
           <TextBlock Text="Wygląd" Style="{StaticResource Grupa}"/>
           <Border Style="{StaticResource Wiersz}"><StackPanel><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
             <TextBlock Style="{StaticResource Ik}" Text="&#xE771;"/>
@@ -1754,7 +1765,7 @@ function New-UstawieniaUI {
           <Border Style="{StaticResource Wiersz}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Style="{StaticResource Ik}" Text="&#xE777;"/>
             <TextBlock Grid.Column="1" Style="{StaticResource WTytul}" VerticalAlignment="Center" Text="Windows czeka na restart"/><CheckBox x:Name="Pow_windows" Grid.Column="2" Margin="16,0,0,0"/></Grid></Border>
           <Border Style="{StaticResource Wiersz}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Style="{StaticResource Ik}" Text="&#xE7BA;"/>
-            <TextBlock Grid.Column="1" Style="{StaticResource WTytul}" VerticalAlignment="Center" Text="Sprzątanie po awarii gry"/><CheckBox x:Name="Pow_awaria" Grid.Column="2" Margin="16,0,0,0"/></Grid></Border>
+            <TextBlock Grid.Column="1" Style="{StaticResource WTytul}" VerticalAlignment="Center" Text="Awaria gry – przyczyna i sprzątanie"/><CheckBox x:Name="Pow_awaria" Grid.Column="2" Margin="16,0,0,0"/></Grid></Border>
           <Border Style="{StaticResource Wiersz}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Style="{StaticResource Ik}" Text="&#xE7FC;"/>
             <TextBlock Grid.Column="1" Style="{StaticResource WTytul}" VerticalAlignment="Center" Text="Komunikaty trybu gry (już działa, gra się zamyka, przerwana sesja)"/><CheckBox x:Name="Pow_tryb" Grid.Column="2" Margin="16,0,0,0"/></Grid></Border>
           <Border Style="{StaticResource Wiersz}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Style="{StaticResource Ik}" Text="&#xE896;"/>
@@ -2071,6 +2082,7 @@ function Initialize-UstawieniaV5($ui) {
     $jz = [string]$u.jezyk; if ($jz -eq 'pl') { $ui.FindName('JezykPl').IsChecked = $true } elseif ($jz -eq 'en') { $ui.FindName('JezykEn').IsChecked = $true } else { $ui.FindName('JezykAuto').IsChecked = $true }   # v11
     $pl = [string]$u.platforma; $ui.FindName($(switch ($pl) { 'steam' { 'PlatSteam' } 'battlenet' { 'PlatBnet' } 'xbox' { 'PlatXbox' } default { 'PlatAuto' } })).IsChecked = $true   # v12
     try { $ui.FindName('PlatOpis').Text = Get-OpisPlatformy } catch {}
+    $ui.FindName($(switch ([string]$u.trybGry) { 'dmz' { 'TrybDmz' } 'wz' { 'TrybWz' } 'mp' { 'TrybMp' } default { 'TrybRozne' } })).IsChecked = $true   # v39
     Update-UstAkt $ui
     $ui.FindName('AktCoNowego').add_Click({ try { if ($script:akt.info -and $script:akt.info.url) { Start-Process ([string]$script:akt.info.url) } } catch {} })
     $ui.FindName('AktZainstaluj').add_Click({ param($s, $e) [void](Save-UstawieniaZOkna $script:uiUst); $script:akcjaPoUst = 'aktualizuj'; [System.Windows.Window]::GetWindow($s).Close() })
@@ -2115,6 +2127,7 @@ function Save-UstawieniaZOkna($ui) {
         $u.aktualizacjeAuto = [bool]$ui.FindName('AktAuto').IsChecked; $script:aktAuto = [bool]$u.aktualizacjeAuto   # v9
         $u.jezyk = $(if ($ui.FindName('JezykPl').IsChecked) { 'pl' } elseif ($ui.FindName('JezykEn').IsChecked) { 'en' } else { 'auto' })   # v11
         $plN = $(if ($ui.FindName('PlatSteam').IsChecked) { 'steam' } elseif ($ui.FindName('PlatBnet').IsChecked) { 'battlenet' } elseif ($ui.FindName('PlatXbox').IsChecked) { 'xbox' } else { 'auto' })   # v12
+        $u.trybGry = $(if ($ui.FindName('TrybDmz').IsChecked) { 'dmz' } elseif ($ui.FindName('TrybWz').IsChecked) { 'wz' } elseif ($ui.FindName('TrybMp').IsChecked) { 'mp' } else { '' })   # v39
         if ($plN -ne [string]$u.platforma) { $u.platforma = $plN; $script:platZm = $true }
         $sysPrzed = @{ siec = [bool]$u.sysSiec; priorytet = [bool]$u.sysPriorytet; defender = [bool]$u.sysDefender }   # v21: strona System
         foreach ($n in 'SysSesja', 'SysWifi', 'SysSiec', 'SysPriorytet', 'SysDefender') { $cb = $ui.FindName($n); if ($cb) { $u[$n.Substring(0, 1).ToLower() + $n.Substring(1)] = [bool]$cb.IsChecked } }   # v23: zawsze do zaznaczenia
@@ -2592,6 +2605,7 @@ function Invoke-Akcja([string]$A) {
         'raport' { try { [void][ZasobnikNat]::AllowSetForegroundWindow(-1) } catch {}; try { if ((Test-Path $raportPath) -and -not $script:sesja) { Start-Process $raportPath } else { Start-Raport -Otworz } } catch {} }
         'dziennik' { try { Start-Process notepad.exe -ArgumentList ('"' + (Join-Path $PSScriptRoot 'Graj_COD.log') + '"') } catch {} }
         'karta' { Open-KartaSesji }   # v32
+        'stabilnosc' { try { [void][ZasobnikNat]::AllowSetForegroundWindow(-1) } catch {}; try { Start-Process (Get-RaportSkok 's-aw' 'raport_stabilnosc') } catch {} }   # v39
         'ustawienia' { Show-Ustawienia }
         'testab' { Show-TestAB }   # v18
         'wzorzec-pytaj' { Show-ZmianyUstawien }   # v21
@@ -2814,7 +2828,7 @@ function Invoke-TickGlowny {
             try {
                 $cmdP = "& '" + (Join-Path $PSScriptRoot 'Raport_COD.ps1').Replace("'", "''") + "' -PrzeliczMecze -Znacznik '" + $znP.Replace("'", "''") + "'"
                 [void](Start-Process conhost.exe -ArgumentList @('--headless', 'powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', ('"' + $cmdP + '"')) -WindowStyle Hidden -PassThru)
-                LogZ 'Historia meczów: przeliczam w tle (nowy podział na rajdy) – wynik w Graj_COD.log'
+                LogZ 'Historia meczów: przeliczam w tle (nowy podział na mecze) – wynik w Graj_COD.log'
             } catch { LogZ ('Historia meczów (przeliczenie): ' + $_.Exception.Message) }
         }
     }
