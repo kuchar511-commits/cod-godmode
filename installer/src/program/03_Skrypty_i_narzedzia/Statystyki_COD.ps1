@@ -15,6 +15,8 @@
 # v25 (29.11.2026, 1.10.0): Get-RaportSkok – raport otwarty od razu na meczu / sekcji (plik przejściowy z przekierowaniem,
 #      bo Windows gubi #kotwicę przy otwieraniu pliku); Start-Raport -Kotwica. 1.10.1: VRAM w statystykach GPU (vMax, vTot, v95Pct),
 #      „brak zdarzeń w dzienniku” jako szum diagnostyki.
+# v54 (23.12.2026, 1.32.0): Get-ZwalnianieKarty, Get-WerdyktyZmian (historia_ustawien.csv: wentylatory, pole widzenia), Get-ProgramTla,
+#      Merge-MeczeWiersze (rajd przerwany restartem gry = jeden)
 # v53 (22.12.2026, 1.31.3): benchmarki porównywane tylko przy tym samym generatorze klatek (×2 z ×2, ×3 z ×3) – przy limicie FPS mnożnik
 #      wprost wyznacza prawdziwe klatki; podpis 1% low w panelu benchmarku mówi, że to najsłabsze klatki
 # v52 (22.12.2026, 1.31.0): karta sesji w platynie z obwódką chroma i słupkami rajdów, ustawienia chromaSila / chromaRuch.
@@ -1027,7 +1029,7 @@ function Get-HistSpark([string]$Klucz, [int]$Ostatnie = 0, [int]$Punkty = 40) {
 
 # Doradca: 1–2 najważniejsze wnioski z sesji (albo „w normie”). Stan: ok | info | warn | crit
 function Get-Doradca {
-    param($Gpu, $Cpu, [hashtable]$Net, $Bench, [int]$Roznice = 0, [bool]$Chlodzenie = $false, $Klatki = $null, $Tlo = $null)
+    param($Gpu, $Cpu, [hashtable]$Net, $Bench, [int]$Roznice = 0, [bool]$Chlodzenie = $false, $Klatki = $null, $Tlo = $null, $Zwalnianie = $null)
     $rady = New-Object System.Collections.Generic.List[object]
     if ($Net) {
         $prz = [int]$Net.outages + $(if ($Net.downStart) { 1 } else { 0 })
@@ -1041,6 +1043,7 @@ function Get-Doradca {
             $rady.Add(@{ w = 50; s = 'warn'; t = "$($Net.spikes) skoki pingu powyżej 150 ms." })
         }
     }
+    if ($Zwalnianie) { $rady.Add(@{ w = 90; s = 'warn'; t = ($Zwalnianie.tekst + ' – ' + $Zwalnianie.rada + '.') }) }   # v54
     if ($Gpu) {
         if ($Gpu.fullPct -ge 20) {
             $dlss33 = $false; try { $dlss33 = [bool]([IO.File]::ReadAllText($cfgGryPath) -match '(?m)^DLSSPerfModeMP@0;[^=]*= Ultra Performance') } catch {}   # v15
@@ -2118,14 +2121,14 @@ function Add-TloSample([bool]$WGrze) {
                 if ($pr -le 100) { $script:tlo.suma[$k] = [double]$script:tlo.suma[$k] + $pr }
                 if ($pr -ge 3 -and $pr -le 100 -and $k -notlike 'PresentMon*' -and $k -ne 'powershell' -and $k -ne 'conhost') {   # v35: skok procesora w tle
                     if (-not $script:tlo.skoki.ContainsKey($k)) { $script:tlo.skoki[$k] = @{ cpu = 0.0; nCpu = 0; io = 0.0; nIo = 0 } }
-                    $s0 = $script:tlo.skoki[$k]; $s0.nCpu++; if ($pr -gt $s0.cpu) { $s0.cpu = $pr }
+                    $s0 = $script:tlo.skoki[$k]; $s0.nCpu++; [void](Get-ProgramTla $k); if ($pr -gt $s0.cpu) { $s0.cpu = $pr }
                     $wiersz[$k] = ([string][Math]::Round($pr, 1)).Replace('.', ',') + '%'
                 }
             }
             if ($script:tlo.prevIo -and $script:tlo.prevCzas) {   # v35: skoki dysku (≥ 15 MB/s)
                 $dS = ($czasT - $script:tlo.prevCzas).TotalSeconds
                 if ($dS -gt 1) { foreach ($k in @($ioT.Keys)) { if (-not $script:tlo.prevIo.ContainsKey($k) -or $k -like 'PresentMon*' -or $k -eq 'powershell') { continue }; $mb = ($ioT[$k] - $script:tlo.prevIo[$k]) / $dS / 1MB
-                    if ($mb -ge 15 -and $mb -lt 20000) { if (-not $script:tlo.skoki.ContainsKey($k)) { $script:tlo.skoki[$k] = @{ cpu = 0.0; nCpu = 0; io = 0.0; nIo = 0 } }; $s0 = $script:tlo.skoki[$k]; $s0.nIo++; if ($mb -gt $s0.io) { $s0.io = $mb }
+                    if ($mb -ge 15 -and $mb -lt 20000) { if (-not $script:tlo.skoki.ContainsKey($k)) { $script:tlo.skoki[$k] = @{ cpu = 0.0; nCpu = 0; io = 0.0; nIo = 0 } }; $s0 = $script:tlo.skoki[$k]; $s0.nIo++; [void](Get-ProgramTla $k); if ($mb -gt $s0.io) { $s0.io = $mb }
                         $wiersz[$k] = $(if ($wiersz.Contains($k)) { [string]$wiersz[$k] + ' ' } else { '' }) + [string][int][Math]::Round($mb) + ' MB/s' } } }
             }
             $script:tlo.n++
@@ -2155,6 +2158,7 @@ function Get-RadaPrzeszkody([string]$N) {
         '^(svchost|System|Registry|dwm|csrss|audiodg|Memory Compression|explorer|lsass|services)$' { return 'proces systemu Windows' }
         '^(OfficeClickToRun|OfficeC2RClient|integrator)$' { return 'aktualizacja Microsoft Office w tle (usługa Windows bez okna – lista Programów w tle jej nie zamknie)' }   # v45
     }
+    if ($N -match '(?i)(updat|setup|install)') { $pT = [string]$script:progTla[$N]; return ('aktualizacja' + $(if ($pT) { ' (' + $pT + ')' } else { ' programu' }) + ' w tle – kończy się sama; gdy wraca w każdej sesji, wyłącz jej autostart w tym programie') }   # v54
     try { $pp = @(Get-Process -Name $N -ErrorAction SilentlyContinue); if ($pp.Count -and -not @($pp | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero }).Count) { return 'proces bez okna (usługa lub program w tle) – lista Programów w tle zamyka tylko programy z oknem' } } catch {}   # v45
     return 'można dodać do Programów w tle (zamykane na czas gry)'
 }
@@ -2164,7 +2168,7 @@ function Get-TloSkoki([int]$Ile = 4) {   # procesy w tle, które w trakcie gry m
     return ,@($l | Sort-Object razem, cpu -Descending | Select-Object -First $Ile)
 }
 function Format-TloSkoki($Lista) {
-    (@($Lista) | ForEach-Object { $c = @(); if ($_.nCpu) { $c += ('{0}% ×{1}' -f ([string]$_.cpu).Replace('.', ','), $_.nCpu) }; if ($_.nIo) { $c += ('{0} MB/s ×{1}' -f $_.io, $_.nIo) }; $_.nazwa + ' ' + ($c -join ', ') }) -join ' · '
+    (@($Lista) | ForEach-Object { $c = @(); if ($_.nCpu) { $c += ('{0}% ×{1}' -f ([string]$_.cpu).Replace('.', ','), $_.nCpu) }; if ($_.nIo) { $c += ('{0} MB/s ×{1}' -f $_.io, $_.nIo) }; $pN = [string]$script:progTla[[string]$_.nazwa]; $_.nazwa + $(if ($pN) { ' [' + $pN + ']' } else { '' }) + ' ' + ($c -join ', ') }) -join ' · '   # v54: czyj to program
 }
 
 # v35 (1.22.0): pomocnik systemowy – zmiany w Windows na czas gry i na stałe (z cofaniem) z jedną zgodą administratora.
@@ -3010,7 +3014,7 @@ function Get-WartoscGry([string]$Txt, [string]$Klucz) {
 }
 function Read-MeczeHistoria {   # mecze: t, min, r (lekki / ciezki), lim (% czasu na limicie), lat (ms), real (prawdziwe klatki), gu95 (% karty ≥95%)
     $mp = Join-Path $PSScriptRoot 'historia_meczow.csv'; if (-not (Test-Path $mp)) { return @() }
-    return @(Import-Csv $mp -Delimiter ';' -Encoding UTF8 | ForEach-Object {
+    return @(Merge-MeczeWiersze @(Import-Csv $mp -Delimiter ';' -Encoding UTF8) | ForEach-Object {   # v54: rajd po restarcie gry = jeden
         $t = $null; try { $t = [datetime]::ParseExact("$($_.data) $($_.od)", 'yyyy-MM-dd HH:mm', $statIc) } catch {}
         if ($t) { [pscustomobject]@{ t = $t; min = (ConvertTo-Liczba $_.min); r = [string]$_.rodzaj; lim = (ConvertTo-Liczba $_.lim); lat = (ConvertTo-Liczba $_.lat); real = (ConvertTo-Liczba $_.real); gu95 = (ConvertTo-Liczba $_.gu95); p50h = (ConvertTo-Liczba $_.p50h); p50w = (ConvertTo-Liczba $_.p50w); wmin = (ConvertTo-Liczba $_.wmin); p50p = $(if ($_.PSObject.Properties['p50p']) { ConvertTo-Liczba $_.p50p } else { $null }); plik = [string]$_.plik_lacza } } } | Sort-Object t)   # v49: p50p (mapa i menu), plik   # v47: wmin   # v46: p50w   # v45: p50h – przycięcia ≥50 ms w meczu na godzinę
 }
@@ -3131,6 +3135,196 @@ function Stop-TestAB([switch]$Cofnij) {   # zostaw (wzorzec zostaje z B) albo co
     Remove-Item $testAbPath -Force -ErrorAction SilentlyContinue
     Stat-Log ('Test A/B: ' + $(if ($Cofnij) { 'cofnięty' } else { 'zostawiony' }) + ' – ' + $t.nazwa + $(if ($w -and $w.nB) { " ($($w.nB) meczów B)" } else { '' }))
     return $(if ($Cofnij) { 'Cofnięte' } else { 'Zostawione' })
+}
+
+# =====================================================================================================
+# v54 (1.32.0): zwalnianie karty w rajdzie, werdykt „przed i po” dla każdej zmiany, nazwy programów z tła, rajd po restarcie gry
+# =====================================================================================================
+# Rajd przerwany restartem gry (gra zamknięta w trakcie, nowy start i od razu ten sam rajd) – dwa wiersze historii liczone jako jeden.
+# Warunki: pierwszy rajd nowej sesji, start gry do 3 min po końcu poprzedniego, powrót do rajdu do 3 min od startu gry
+function Merge-MeczeWiersze($Wiersze) {
+    $wyn = New-Object System.Collections.Generic.List[object]; $pop = $null; $popDo = $null; $popPlik = ''
+    foreach ($r in @($Wiersze)) {
+        if (-not $r) { continue }
+        $od = $null; $do = $null
+        try { $od = [datetime]::ParseExact("$($r.data) $($r.od)", 'yyyy-MM-dd HH:mm', $statIc); $do = [datetime]::ParseExact("$($r.data) $($r.do)", 'yyyy-MM-dd HH:mm', $statIc); if ($do -lt $od) { $do = $do.AddDays(1) } } catch {}
+        $plik = [string]$r.plik_lacza; $laczyc = $false
+        if ($pop -and $od -and $popDo -and $plik -ne $popPlik -and $plik -match '_(\d{8})_(\d{4})') {
+            try { $st = [datetime]::ParseExact($matches[1] + $matches[2], 'yyyyMMddHHmm', $statIc); $laczyc = (($st - $popDo).TotalMinutes -ge -1 -and ($st - $popDo).TotalMinutes -le 3 -and ($od - $st).TotalMinutes -le 3) } catch {}
+        }
+        if ($laczyc) {
+            $m1 = [double](ConvertTo-Liczba $pop.min); $m2 = [double](ConvertTo-Liczba $r.min); $w1 = [double](ConvertTo-Liczba $pop.wmin); $w2 = [double](ConvertTo-Liczba $r.wmin)
+            foreach ($k in 'lim', 'lat', 'real', 'gu', 'gu95', 'p50h', 'p50p', 'p50w') {
+                if (-not $pop.PSObject.Properties[$k]) { continue }
+                $a = ConvertTo-Liczba $pop.$k; $b = ConvertTo-Liczba $r.$k; $q1 = $(if ($k -eq 'p50w') { $w1 } else { $m1 }); $q2 = $(if ($k -eq 'p50w') { $w2 } else { $m2 })
+                $v = $(if ($null -ne $a -and $null -ne $b -and ($q1 + $q2) -gt 0) { [Math]::Round(($a * $q1 + $b * $q2) / ($q1 + $q2), 1) } elseif ($null -ne $a) { $a } else { $b })
+                $pop.$k = $(if ($null -ne $v) { ([string]$v).Replace('.', ',') } else { '' })
+            }
+            $pop.min = ([string][Math]::Round($m1 + $m2, 1)).Replace('.', ','); if ($pop.PSObject.Properties['wmin']) { $pop.wmin = $(if ($w1 + $w2 -gt 0) { ([string][Math]::Round($w1 + $w2, 1)).Replace('.', ',') } else { '' }) }
+            $g = ConvertTo-Liczba $pop.gu95; if ($null -ne $g) { $pop.rodzaj = $(if ($g -ge 30) { 'ciezki' } else { 'lekki' }) }
+            $pop.do = $r.do; $pop.plik_lacza = $plik; $popDo = $do; $popPlik = $plik; continue
+        }
+        $pop = $r.PSObject.Copy(); $popDo = $do; $popPlik = $plik; $wyn.Add($pop)
+    }
+    return $wyn.ToArray()
+}
+# Zwalnianie karty: zegar pod obciążeniem na końcu rajdu niższy o ≥80 MHz niż na początku przy ≥85 °C (z 164 rajdów: 2 takie),
+# albo w całej sesji niższy o ≥80 MHz niż zwykle przy ≥85 °C. $Max = wentylatory MAX w tej sesji
+function Get-ZwalnianieKarty($Mecze, $Gpu, [bool]$Max, [string]$PominPlik = '') {
+    $naj = $null
+    foreach ($m in @($Mecze)) { if ($m -and $null -ne $m.z1 -and $null -ne $m.z2 -and $null -ne $m.zt -and [double]$m.zt -ge 85 -and ([double]$m.z1 - [double]$m.z2) -ge 80) { if (-not $naj -or ([double]$m.z1 - [double]$m.z2) -gt ([double]$naj.z1 - [double]$naj.z2)) { $naj = $m } } }
+    $tx = $null; $sp = 0
+    if ($naj) {
+        $sp = [int][Math]::Round([double]$naj.z1 - [double]$naj.z2); $kiedy = [DateTimeOffset]::FromUnixTimeMilliseconds([long]$naj.od).ToLocalTime().ToString('HH:mm')
+        $tx = 'w rajdzie {0} zegar karty spadł z {1} do {2} MHz przy {3} °C' -f $kiedy, [int][Math]::Round([double]$naj.z1), [int][Math]::Round([double]$naj.z2), [int][Math]::Round([double]$naj.zt)
+        if ($null -ne $naj.zl1 -and $null -ne $naj.zl2 -and [double]$naj.zl2 - [double]$naj.zl1 -ge 1) { $tx += ', opóźnienie wzrosło z {0} do {1} ms' -f (Format-Ms $naj.zl1), (Format-Ms $naj.zl2) }
+    } elseif ($Gpu -and $null -ne $Gpu.avgC -and $null -ne $Gpu.avgT -and [double]$Gpu.avgT -ge 84.5) {
+        $hz = @(Read-HistoriaSesji | Where-Object { [string]$_.plik_lacza -ne $PominPlik -and (ConvertTo-Liczba $_.minuty) -ge 20 -and $null -ne (ConvertTo-Liczba $_.gpu_sr_mhz) } | Select-Object -Last 10)
+        if ($hz.Count -ge 5) { $zw = Get-Mediana @($hz | ForEach-Object { ConvertTo-Liczba $_.gpu_sr_mhz }); $sp = [int][Math]::Round($zw - [double]$Gpu.avgC)
+            if ($sp -ge 80) { $tx = 'zegar karty średnio {0} MHz, zwykle {1}, przy {2} °C' -f [int][Math]::Round([double]$Gpu.avgC), [int][Math]::Round($zw), [int][Math]::Round([double]$Gpu.avgT) } }
+    }
+    if (-not $tx) { return $null }
+    $rada = $(if (-not $Max -and (Test-LegionToolkit)) { 'włącz wentylatory na maksimum na czas gry (Ustawienia → Tryb gry)' } else { 'sprawdź chłodzenie: kurz w wylotach, wolne wloty pod laptopem, podstawka, temperatura w pokoju' })
+    return [pscustomobject]@{ tytul = 'Karta zwalnia z gorąca'; tekst = $tx; rada = $rada; spadek = $sp; mecz = $naj }
+}
+# Ustawienia spoza wzorca grafiki, które wpływają na wynik: wentylatory (MAX / krzywa Legion) i pole widzenia (MP / Warzone)
+$histUstPath = Join-Path $PSScriptRoot 'historia_ustawien.csv'
+function Get-FovTeraz {
+    $w = @(); $pl = Get-PlikiGry
+    foreach ($q in @(@('profil', 'Fov@1'), @('profilWZ', 'Fov@0'))) {
+        $p = $pl[$q[0]]; if (-not $p -or -not (Test-Path $p)) { continue }
+        try { $fs = New-Object IO.FileStream($p, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]'ReadWrite, Delete'); $sr = New-Object IO.StreamReader($fs); try { $tx = $sr.ReadToEnd() } finally { $sr.Close() } } catch { continue }
+        $v = Get-WartoscGry $tx $q[1]; if ($v) { $w += ([double]::Parse($v, [Globalization.CultureInfo]::InvariantCulture)).ToString('0.#', [Globalization.CultureInfo]::InvariantCulture) }
+    }
+    $u = @($w | Select-Object -Unique); if (-not $u.Count) { return $null }; return ($u -join ' / ')
+}
+function Initialize-HistoriaUstawien {   # wentylatory wstecz – z dziennika trybu gry (sesje, w których gra się uruchomiła)
+    [IO.File]::WriteAllText($histUstPath, ($wersjeCols -join ';') + "`r`n", $statUtf8Bom)
+    if (-not (Test-LegionToolkit)) { return }
+    $lp = Join-Path $PSScriptRoot 'Graj_COD.log'; if (-not (Test-Path $lp)) { return }
+    $ost = $null; $st = $null; $max = $false; $gra = $false
+    $zap = { if ($st -and $gra) { $n = $(if ($max) { 'MAX' } else { 'krzywa Legion' }); if ($n -ne $ost) { Write-CsvRow $histUstPath $wersjeCols @{ od = $st; skladnik = 'wentylatory'; wersja = $n; poprzednia = $(if ($ost) { $ost } else { '' }); opis = 'z dziennika trybu gry' }; $ost = $n } } }
+    foreach ($l in [IO.File]::ReadAllLines($lp, [Text.Encoding]::UTF8)) {
+        if ($l -notmatch '^(\d{4}-\d\d-\d\d \d\d:\d\d):\d\d\s+(START trybu gry|Chłodzenie: wentylatory na maksimum|Gra działa)') { continue }
+        if ($matches[2] -like 'START*') { $t9 = $matches[1]; . $zap; $st = $t9; $max = $false; $gra = $false } elseif ($matches[2] -like 'Chłodz*') { $max = $true } else { $gra = $true }
+    }
+    . $zap
+}
+function Update-HistoriaUstawien([bool]$Max, [datetime]$Od) {
+    try {
+        if (-not (Test-Path $histUstPath)) { Initialize-HistoriaUstawien }
+        $h = @(Import-Csv $histUstPath -Delimiter ';' -Encoding UTF8)
+        $nowe = [ordered]@{}; if (Test-LegionToolkit) { $nowe.wentylatory = $(if ($Max) { 'MAX' } else { 'krzywa Legion' }) }; $fv = Get-FovTeraz; if ($fv) { $nowe.fov = $fv }
+        foreach ($k in @($nowe.Keys)) {
+            $o = @($h | Where-Object { $_.skladnik -eq $k }) | Select-Object -Last 1
+            if ($o -and [string]$o.wersja -eq [string]$nowe[$k]) { continue }
+            Write-CsvRow $histUstPath $wersjeCols @{ od = $Od.ToString('yyyy-MM-dd HH:mm'); skladnik = $k; wersja = [string]$nowe[$k]; poprzednia = $(if ($o) { [string]$o.wersja } else { '' }); opis = '' }
+            Stat-Log ('Historia ustawień: ' + $k + ' ' + $(if ($o) { [string]$o.wersja + ' → ' } else { '' }) + [string]$nowe[$k])
+        }
+    } catch { Stat-Log ('Historia ustawień: ' + $_.Exception.Message) }
+}
+function Read-Zmiany {   # składnik → lista zmian @{ t; w; p; opis } rosnąco
+    $z = @{}
+    foreach ($pl in $histWersjiPath, $histUstPath) {
+        if (-not (Test-Path $pl)) { continue }
+        foreach ($r in @(Import-Csv $pl -Delimiter ';' -Encoding UTF8)) {
+            $t = $null; if ([string]$r.od) { try { $t = [datetime]::ParseExact([string]$r.od, 'yyyy-MM-dd HH:mm', $statIc) } catch {} }
+            if (-not $z.ContainsKey([string]$r.skladnik)) { $z[[string]$r.skladnik] = New-Object System.Collections.Generic.List[object] }
+            $z[[string]$r.skladnik].Add([pscustomobject]@{ t = $(if ($t) { $t } else { [datetime]::MinValue }); w = [string]$r.wersja; p = [string]$r.poprzednia; opis = [string]$r.opis })
+        }
+    }
+    foreach ($k in @($z.Keys)) { $z[$k] = @($z[$k] | Sort-Object t) }
+    return $z
+}
+function Get-WartoscWCzasie($Lista, [datetime]$T) { $v = $null; foreach ($x in @($Lista)) { if ($x.t -le $T) { $v = $x.w } else { if ($null -eq $v) { $v = $x.p }; break } }; return $v }
+function Get-Welch($A, $B) {   # różnica średnich B − A i statystyka t (test Welcha)
+    $a1 = @(@($A) | Where-Object { $null -ne $_ } | ForEach-Object { [double]$_ }); $b1 = @(@($B) | Where-Object { $null -ne $_ } | ForEach-Object { [double]$_ })
+    if ($a1.Count -lt 5 -or $b1.Count -lt 5) { return $null }
+    $sa = ($a1 | Measure-Object -Average).Average; $sb = ($b1 | Measure-Object -Average).Average
+    $va = 0.0; foreach ($x in $a1) { $va += ($x - $sa) * ($x - $sa) }; $va /= ($a1.Count - 1); $vb = 0.0; foreach ($x in $b1) { $vb += ($x - $sb) * ($x - $sb) }; $vb /= ($b1.Count - 1)
+    $s = [Math]::Sqrt($va / $a1.Count + $vb / $b1.Count); $d = $sb - $sa
+    return [pscustomobject]@{ a = $sa; b = $sb; d = $d; t = $(if ($s -gt 1e-9) { $d / $s } elseif ([Math]::Abs($d) -lt 1e-9) { 0.0 } else { 99.0 * [Math]::Sign($d) }) }
+}
+function Get-NazwaZmiany([string]$Sk, $V) {
+    switch ($Sk) {
+        'wentylatory' { return ('Wentylatory: {0} → {1}' -f $V.p, $V.w) }
+        'fov' { return ('Pole widzenia: {0} → {1}' -f $V.p, $V.w) }
+        'sterownik' { return ('Sterownik {0}: {1} → {2}' -f (Get-ProducentKarty), $V.p, $V.w) }
+        'gra' { return 'Aktualizacja gry' }
+        'windows' { return ('Windows: {0} → {1}' -f $V.p, $V.w) }
+    }
+    if (-not $V.opis) { return 'Grafika: zmienione ustawienia' }
+    $cz = @(@($V.opis -split ',\s(?=[A-Za-z]+: )') | ForEach-Object { if ($_ -match '^([A-Za-z0-9]+): (.+?) → (.+?)( i \d+ innych)?$') { $kl = $matches[1]; $v1 = $matches[2]; $v2 = $matches[3]; $rs = [string]$matches[4]; $n = Get-NazwaKluczaWzorca ($kl + '@0'); if ($n -eq $kl) { $n = Get-NazwaKluczaWzorca ($kl + '@1') }; '{0}: {1} → {2}{3}' -f $n, (Format-WartoscGry $v1), (Format-WartoscGry $v2), $rs } else { $_ } } | Select-Object -Unique)
+    return ($cz -join ', ')
+}
+# Werdykt ostatniej zmiany każdego składnika (30 dni): rajdy ≥10 min z poprzednią i nową wartością (do 20, z 45 dni). Pozostałe
+# ustawienia (grafika, wentylatory, pole widzenia) muszą być takie same jak w chwili zmiany – inaczej wynik mówiłby o czymś innym. Pewna różnica: |t| ≥ 2 i
+# co najmniej 0,5 ms opóźnienia, 3 pkt % czasu na celu albo 1 przycięcie w walce na godzinę
+function Get-WerdyktyZmian {
+    $z = Read-Zmiany; $mec = @(Read-MeczeHistoria | Where-Object { $_.min -ge 10 -and $_.t -ge (Get-Date).AddDays(-45) }); $wyn = New-Object System.Collections.Generic.List[object]
+    $ust = @('grafika', 'wentylatory', 'fov')
+    foreach ($sk in 'wentylatory', 'fov', 'grafika', 'sterownik', 'gra', 'windows') {
+        $l = @($z[$sk] | Where-Object { $_ }); if (-not $l.Count) { continue }
+        $v = $l[-1]; if (-not $v.p -or $v.t -lt (Get-Date).AddDays(-30)) { continue }
+        $stale = @{}; foreach ($k in $ust) { if ($k -ne $sk -and $z[$k]) { $stale[$k] = Get-WartoscWCzasie $z[$k] $v.t } }   # ustawienia z chwili zmiany – takie same w obu grupach
+        $inne = @('sterownik', 'gra', 'windows' | Where-Object { $_ -ne $sk -and @($z[$_] | Where-Object { $_ -and $_.p -and [Math]::Abs(($_.t - $v.t).TotalHours) -le 48 }).Count } | ForEach-Object { @{ sterownik = 'sterownik'; gra = 'aktualizacja gry'; windows = 'Windows' }[$_] })
+        $ga = New-Object System.Collections.Generic.List[object]; $gb = New-Object System.Collections.Generic.List[object]
+        foreach ($m in $mec) {
+            $x = Get-WartoscWCzasie $l $m.t; if ($x -ne $v.p -and $x -ne $v.w) { continue }
+            if ($ust -notcontains $sk) { if ($x -eq $v.w -and $m.t -lt $v.t) { continue } }
+            $ok = $true; foreach ($k in $stale.Keys) { $y = Get-WartoscWCzasie $z[$k] $m.t; if ($y -and $stale[$k] -and $y -ne $stale[$k]) { $ok = $false; break } }
+            if (-not $ok) { continue }
+            if ($x -eq $v.w) { $gb.Add($m) } else { $ga.Add($m) }
+        }
+        $a = @($ga | Select-Object -Last 20); $b = @($gb | Select-Object -Last 20)
+        $r = [pscustomobject]@{ sk = $sk; nazwa = (Get-NazwaZmiany $sk $v); t = $v.t; nA = $a.Count; nB = $b.Count; ocena = 'malo'; lat = $null; lim = $null; prz = $null; opis = ''; klucz = ($sk + '|' + $v.p + '|' + $v.w + '|' + $v.t.ToString('yyyyMMddHHmm')); inne = ($inne -join ', ') }
+        if ($a.Count -ge 5 -and $b.Count -ge 5) {
+            $r.lat = Get-Welch @($a | ForEach-Object { $_.lat }) @($b | ForEach-Object { $_.lat }); $r.lim = Get-Welch @($a | ForEach-Object { $_.lim }) @($b | ForEach-Object { $_.lim })
+            $r.prz = Get-Welch @($a | Where-Object { $_.wmin -ge 5 } | ForEach-Object { $_.p50w }) @($b | Where-Object { $_.wmin -ge 5 } | ForEach-Object { $_.p50w })
+            $plus = 0; $minus = 0; $cz = @()
+            foreach ($q in @(@('lat', 0.5, -1, 'opóźnienie {0} ms', '0.0'), @('lim', 3.0, 1, ((Get-EtykietaCelu) + ' {0} pkt %'), '0'), @('prz', 1.0, -1, 'przycięcia w walce {0}/h', '0.0'))) {
+                $w = $r.($q[0]); if (-not $w -or [Math]::Abs($w.t) -lt 2 -or [Math]::Abs($w.d) -lt $q[1]) { continue }
+                if ([Math]::Sign($w.d) -eq $q[2]) { $plus++ } else { $minus++ }
+                $cz += ($q[3] -f ($(if ($w.d -gt 0) { '+' } else { '−' }) + ([Math]::Abs($w.d)).ToString($q[4], [Globalization.CultureInfo]::InvariantCulture).Replace('.', ',')))
+            }
+            $r.ocena = $(if ($plus -and $minus) { 'mieszane' } elseif ($plus) { 'lepiej' } elseif ($minus) { 'gorzej' } else { 'bez' })
+            $r.opis = $(if ($cz.Count) { $cz -join ', ' } else { '' })
+        }
+        $wyn.Add($r)
+    }
+    return $wyn.ToArray()
+}
+$script:WerdyktNazwy = @{ lepiej = 'lepiej'; gorzej = 'gorzej'; mieszane = 'raz lepiej, raz gorzej'; bez = 'bez różnicy'; malo = 'za mało rajdów' }
+function Format-Werdykt($W) {
+    if ($W.ocena -eq 'malo') { return ('{0} – za mało porównywalnych rajdów ({1} przed, {2} po, potrzeba po 5)' -f $W.nazwa, $W.nA, $W.nB) }
+    return ('{0} – {1}{2} (rajdy: {4} przed, {3} po){5}' -f $W.nazwa, $script:WerdyktNazwy[$W.ocena], $(if ($W.opis) { ': ' + $W.opis } else { '' }), $W.nB, $W.nA, $(if ($W.inne) { ' · w tym samym czasie też: ' + $W.inne } else { '' }))
+}
+# Werdykty gotowe pierwszy raz (powiadomienie raz na zmianę); przy pierwszym użyciu wcześniejsze zmiany tylko zapamiętane
+function Get-NoweWerdykty($Lista) {
+    $p = Join-Path $godmodeLocal 'werdykty.json'; $zn = $null
+    if (Test-Path $p) { try { $zn = @(([IO.File]::ReadAllText($p) | ConvertFrom-Json) | ForEach-Object { [string]$_ }) } catch {} }
+    $got = @(@($Lista) | Where-Object { $_ -and $_.ocena -ne 'malo' }); $nowe = @($(if ($null -ne $zn) { $got | Where-Object { $zn -notcontains $_.klucz } }))
+    try { if (-not (Test-Path $godmodeLocal)) { New-Item -ItemType Directory -Force -Path $godmodeLocal | Out-Null }; $wsz = @(@($zn) + @($got | ForEach-Object { $_.klucz }) | Where-Object { $_ } | Select-Object -Unique | Select-Object -Last 60); [IO.File]::WriteAllText($p, (ConvertTo-Json @($wsz) -Compress), $statUtf8) } catch {}
+    return $nowe
+}
+# Czyj to program: nazwa produktu i firma z pliku procesu (raz na proces w sesji, tylko odczyt; nigdy proces gry ani procesy systemowe)
+$script:progTla = @{}
+function Get-ProgramTla([string]$N) {
+    if ($script:progTla.ContainsKey($N)) { return $script:progTla[$N] }
+    $wyn = ''
+    if ($tloSystem -notcontains $N -and $codProcNames -notcontains $N -and $N -notmatch '^(MsMpEng|MpDefender|TiWorker|TrustedInstaller|Search|PresentMon)') {
+        try {
+            $sc = ''; foreach ($p in @(Get-Process -Name $N -ErrorAction SilentlyContinue)) { try { $sc = [string]$p.Path } catch {}; if ($sc) { break } }
+            if ($sc) {
+                $vi = [Diagnostics.FileVersionInfo]::GetVersionInfo($sc); $pr = ([string]$vi.ProductName).Trim(); if (-not $pr) { $pr = ([string]$vi.FileDescription).Trim() }; $fi = (([string]$vi.CompanyName).Trim() -replace ',?\s+(Inc\.?|LLC|Ltd\.?|Corporation|Corp\.?|GmbH|B\.V\.|S\.A\.)$', '')
+                if (-not $pr) { $kat = @((Split-Path $sc -Parent) -split '\\' | Where-Object { $_ -and $_ -notmatch '^(bin|current|app-[\d.]+|x64|x86|resources|[\d.]+|Temp|\w:)$' }) | Select-Object -Last 1; $pr = [string]$kat }
+                $wyn = $(if ($pr -and $fi -and $pr -notlike "*$fi*") { "$pr, $fi" } elseif ($pr) { $pr } else { $fi }); $wyn = ($wyn -replace '[;|·\[\]\r\n®™]', ' ' -replace '\s{2,}', ' ').Trim(); if ($wyn.Length -gt 48) { $wyn = $wyn.Substring(0, 47).TrimEnd() + '…' }
+                if (($wyn -replace '[^A-Za-z0-9]', '') -eq ($N -replace '[^A-Za-z0-9]', '')) { $wyn = '' }
+                $script:progTla[$N] = $wyn
+            }
+        } catch {}
+    } else { $script:progTla[$N] = '' }
+    return $wyn
 }
 
 # =====================================================================================================

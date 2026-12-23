@@ -3866,6 +3866,70 @@ $script:TrDaneEN = @'
 [
 "Czas na limicie klatek",
 "Time at the frame limit"
+],
+[
+"Karta zwalnia z gorąca",
+"GPU slows down from heat"
+],
+[
+"Wszystkie zmiany",
+"All changes"
+],
+[
+"WERDYKT",
+"VERDICT"
+],
+[
+"RAJDY PRZED / PO",
+"RAIDS BEFORE / AFTER"
+],
+[
+"lepiej",
+"better"
+],
+[
+"gorzej",
+"worse"
+],
+[
+"raz lepiej, raz gorzej",
+"mixed"
+],
+[
+"bez różnicy",
+"no difference"
+],
+[
+"za mało rajdów",
+"too few raids"
+],
+[
+"ZEGAR KARTY W RAJDZIE",
+"GPU CLOCK IN RAID"
+],
+[
+"Brak zmian z ostatnich 30 dni.",
+"No changes in the last 30 days."
+],
+[
+"Ostatnia zmiana każdego rodzaju. Werdykt po 5 porównywalnych rajdach (≥10 min) przed i po – z tymi samymi pozostałymi ustawieniami.",
+"Latest change of each kind. Verdict after 5 comparable raids (≥10 min) before and after, with the other settings unchanged."
+],
+[
+"Wynik zmiany: lepiej",
+"Change result: better"
+],
+[
+"Wynik zmiany: gorzej",
+"Change result: worse"
+],
+[
+"Wynik zmiany: bez różnicy",
+"Change result: no difference"
+],
+[
+"Wynik zmiany: raz lepiej, raz gorzej",
+"Change result: mixed"
 ]
 ],
 "wz": [
@@ -4744,6 +4808,30 @@ $script:TrDaneEN = @'
 [
 "^najgorszy 1% ([\\d.,]+) ms$",
 "worst 1% $1 ms"
+],
+[
+"^([\\d ]+) → ([\\d ]+) MHz · zwalnia z gorąca$",
+"$1 → $2 MHz · slows down from heat"
+],
+[
+"^([\\d ]+) → ([\\d ]+) MHz · stabilny$",
+"$1 → $2 MHz · stable"
+],
+[
+"^w tym samym czasie też: (.+)$",
+"at the same time also: $1"
+],
+[
+"^Wentylatory: krzywa Legion → MAX$",
+"Fans: Legion curve → MAX"
+],
+[
+"^Wentylatory: MAX → krzywa Legion$",
+"Fans: MAX → Legion curve"
+],
+[
+"^Pole widzenia: (.+)$",
+"Field of view: $1"
 ]
 ],
 "fr": [

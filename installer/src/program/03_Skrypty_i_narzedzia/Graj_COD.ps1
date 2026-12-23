@@ -262,6 +262,8 @@ function Show-PytanieZamknijGre {
         Log ("Wyjście z gry z panelu trybu gry (jak Alt+F4; okien: $n)")
     }
 }
+# v61 (23.12.2026, COD Godmode 1.32.0): ostrzeżenie, gdy karta zwalnia z gorąca w rajdzie; werdykt „przed i po” dla wentylatorów, pola
+#      widzenia, grafiki, sterownika, gry i Windows (dziennik, panel, powiadomienie raz na zmianę); nazwy programów z tła
 # v60 (21.12.2026, COD Godmode 1.30.0): przycięcia w walce sesji (panel, dziennik, historia sesji, karta, widżet) = suma meczów
 #     z ≥1 min walki – ta sama liczba co w historii meczów i raporcie (wcześniej doliczane krótkie odcinki, np. baza DMZ).
 # v59 (20.12.2026, COD Godmode 1.29.2): karta na tle poprzednich sesji – tytuł i rada według przyczyny (temperatura: ostrzeżenie,
@@ -1117,6 +1119,12 @@ function Get-PanelKoniecModel([string]$Stan, [string]$StanTekst, $Rada, [int]$Ro
                 if (-not $script:trendPanel.tm) { try { $script:trendPanel.t = Get-TrendSesji $plikL } catch {} }   # v26.2: krótkie sesje (benchmark, test) bez trendu
                 if ($mmT -and @($mmT).Count -and $script:netCsv) { try { Add-MeczeHistoria $script:netCsv $mmT } catch {} }   # v27: po wyliczeniu trendu (bez tej sesji)
                 try { $script:trendPanel.w = Get-PorownanieWersji; if ($script:trendPanel.w) { Log ('Od zmiany wersji (mecze tej samej wagi przed i po): ' + $script:trendPanel.w.tekst) } } catch {}   # v29
+                try {   # v61: werdykty zmian – wszystkie do dziennika, w panelu ostatnia rozstrzygnięta z ostatnich 14 dni
+                    $script:werdykty = @(Get-WerdyktyZmian); foreach ($wz in $script:werdykty) { Log ('Zmiana: ' + (Format-Werdykt $wz)) }
+                    $script:werdyktyNowe = @(Get-NoweWerdykty $script:werdykty)
+                    $wP = @($script:werdykty | Where-Object { $_.ocena -ne 'malo' -and $_.t -ge (Get-Date).AddDays(-14) } | Sort-Object t | Select-Object -Last 1)
+                    if ($wP.Count) { $script:trendPanel.w = [pscustomobject]@{ sk = $wP[0].sk; tekst = (Format-Werdykt $wP[0]); krotko = (Format-Werdykt $wP[0]) } }
+                } catch { Log ('Werdykty zmian: ' + $_.Exception.Message) }
             }
             if ($ksT) { try { $script:trendPanel.m = Get-MeczeSesji $limT $(if ($null -ne $mmT) { $mmT } else { $null }) } catch {} }
             $script:trendPanel.mm = $mmT   # v35: pasek meczów
@@ -1165,6 +1173,7 @@ function Get-PanelKoniecModel([string]$Stan, [string]$StanTekst, $Rada, [int]$Ro
             $m.tagi = @{ lista = @('ranked', 'luźna', 'ze znajomymi', 'krótka'); wybrany = [string]$tg[$pl]; plik = $pl; a = { param($t, $q) Set-TagSesji $q.plik $t; Log ('Tag sesji: ' + $(if ($t) { $t } else { 'usunięty' })) } }
         }
     } catch {}
+    try { if ($script:zwalnia) { $zP = [string]$script:zwalnia.tekst; $m.mecze = (@(($zP.Substring(0, 1).ToUpper() + $zP.Substring(1) + ' – ' + $script:zwalnia.rada), $m.mecze) | Where-Object { $_ }) -join "`n" } } catch {}   # v61
     try {   # v35: pamięć karty prawie pełna – tekstury za wysokie (przycięcia przy doczytywaniu)
         if ($gs -and $null -ne $gs.v95Pct -and $gs.v95Pct -ge 5) { $m.mecze = (@($m.mecze, ('Pamięć karty (VRAM) ≥95% przez {0}% gry (maks. {1} / {2} GB) – obniż jakość tekstur' -f $gs.v95Pct, ([string]$gs.vMax).Replace('.', ','), $gs.vTot)) | Where-Object { $_ }) -join "`n" }
     } catch {}
@@ -1821,6 +1830,7 @@ finally {
             }
         } catch {}
         try { if ($sessionStart) { [void](Update-HistoriaWersji (Get-WersjeTeraz)) } } catch {}   # v29: zmiana w trakcie (np. aktualizacja gry przy starcie przez Steam)
+        try { if ($sessionStart) { Update-HistoriaUstawien ([bool]$chlodzenieSesji) $sessionStart } } catch {}   # v61: wentylatory i pole widzenia – do werdyktów „przed i po”
         try { if ($sessionStart) { Save-SesjaHistoria -Start $sessionStart -Koniec (Get-Date) -Wynik $wynikStartu -Net $net -PlikLacza $(if ($script:netCsv) { Split-Path $script:netCsv -Leaf } else { '' }) } } catch {}
         try { Stop-GpuTelemetry } catch {}
         try { Stop-CpuTelemetry } catch {}
@@ -1851,8 +1861,12 @@ finally {
     # 7a. v7: Doradca po sesji (1–2 najważniejsze wnioski)
     $doradca = $null
     if ($script:statOk -and $sessionStart) {
+        try {   # v61: zegar karty spada w rajdzie
+            $script:zwalnia = $null; if (((Get-Date) - $sessionStart).TotalMinutes -ge 20) { $script:zwalnia = Get-ZwalnianieKarty $(if ($script:przycMecze) { $script:przycMecze.mecze } else { @() }) (Get-GpuSummary) ([bool]$chlodzenieSesji) $(if ($script:netCsv) { Split-Path $script:netCsv -Leaf } else { '' }) }
+            Log ('Zegar karty w rajdach: ' + $(if ($script:zwalnia) { 'UWAGA – ' + $script:zwalnia.tekst + ' – ' + $script:zwalnia.rada } else { 'stabilny' }))
+        } catch {}
         try {
-            $doradca = Get-Doradca -Gpu (Get-GpuSummary) -Cpu (Get-CpuSummary) -Net $net -Bench $(if (@($script:benchThisSession).Count) { $script:lastBench } else { $null }) -Roznice @($roznice).Count -Chlodzenie ([bool]$chlodzenieSesji) -Klatki (Get-KlatkiSummary) -Tlo (Get-TloTop 3 -BezSystemowych)
+            $doradca = Get-Doradca -Gpu (Get-GpuSummary) -Cpu (Get-CpuSummary) -Net $net -Bench $(if (@($script:benchThisSession).Count) { $script:lastBench } else { $null }) -Roznice @($roznice).Count -Chlodzenie ([bool]$chlodzenieSesji) -Klatki (Get-KlatkiSummary) -Tlo (Get-TloTop 3 -BezSystemowych) -Zwalnianie $script:zwalnia
             Log ('Doradca: ' + $doradca.tekst)
         } catch {}
         try {   # v58: karta na tle poprzednich sesji – temperatura i czas na limicie mocy (kurz, ciepło w pokoju)
@@ -1903,7 +1917,11 @@ finally {
                 [void](Send-PowiadomienieGodmode $rekT ((@($rekL | ForEach-Object { $_.Substring(0, 1).ToUpper() + $_.Substring(1) }) -join ' · ') + '. Kliknij – karta sesji trafi do schowka.') 'karta' 'ok')
             }
         } catch {}
-        try { if ($script:trendKarty -and $script:trendKarty.st -ne 'ok') { $tkTx = [string]$script:trendKarty.tekst; $tr2 = [string]$script:trendKarty.rada; [void](Send-PowiadomienieGodmode ([string]$script:trendKarty.tytul) ($tkTx.Substring(0, 1).ToUpper() + $tkTx.Substring(1) + '. ' + $tr2.Substring(0, 1).ToUpper() + $tr2.Substring(1) + '.') 'raport' ([string]$script:trendKarty.st)) } } catch {}   # v59: tytuł i stan według przyczyny
+        try {   # v61: karta zwalnia (zamiast ogólnego „cieplejsza niż zwykle”) i nowe werdykty zmian
+            if ($script:zwalnia) { $zT = [string]$script:zwalnia.tekst; $zR = [string]$script:zwalnia.rada; [void](Send-PowiadomienieGodmode ([string]$script:zwalnia.tytul) ($zT.Substring(0, 1).ToUpper() + $zT.Substring(1) + '. ' + $zR.Substring(0, 1).ToUpper() + $zR.Substring(1) + '.') 'raport' 'warn') }
+            foreach ($wz in @($script:werdyktyNowe | Where-Object { $_ } | Select-Object -Last 2)) { [void](Send-PowiadomienieGodmode ('Wynik zmiany: ' + $script:WerdyktNazwy[$wz.ocena]) ((Format-Werdykt $wz) + '.') 'raport' $(if ($wz.ocena -eq 'gorzej') { 'warn' } else { 'info' })) }
+        } catch {}
+        try { if ($script:trendKarty -and $script:trendKarty.st -ne 'ok' -and -not ($script:zwalnia -and $script:trendKarty.rodzaj -eq 'temp')) { $tkTx = [string]$script:trendKarty.tekst; $tr2 = [string]$script:trendKarty.rada; [void](Send-PowiadomienieGodmode ([string]$script:trendKarty.tytul) ($tkTx.Substring(0, 1).ToUpper() + $tkTx.Substring(1) + '. ' + $tr2.Substring(0, 1).ToUpper() + $tr2.Substring(1) + '.') 'raport' ([string]$script:trendKarty.st)) } } catch {}   # v59: tytuł i stan według przyczyny
     }
 
     # v23: po panelu końcowym tryb gry znika z zasobnika – raport, sprzątanie po awarii i pilnowanie okna Steam idą już niewidocznie w tle
