@@ -262,6 +262,7 @@ function Show-PytanieZamknijGre {
         Log ("Wyjście z gry z panelu trybu gry (jak Alt+F4; okien: $n)")
     }
 }
+# v63 (23.12.2026, COD Godmode 1.33.1): zmiany instancji w DMZ osobno – nie liczą się jako rajdy.
 # v62 (23.12.2026, COD Godmode 1.33.0): awaria z raportu gry w Doradcy, dzienniku i powiadomieniu; awaria naprawiona aktualizacją gry.
 # v61 (23.12.2026, COD Godmode 1.32.0): ostrzeżenie, gdy karta zwalnia z gorąca w rajdzie; werdykt „przed i po” dla wentylatorów, pola
 #      widzenia, grafiki, sterownika, gry i Windows (dziennik, panel, powiadomienie raz na zmianę); nazwy programów z tła
@@ -374,7 +375,9 @@ function Get-MeczeZPliku([string]$Plik, [double]$Limit) {
         if (-not $fn) { return @() }
         $script:meczeSb = [scriptblock]::Create($fn.Extent.Text + "`r`nGet-MeczeZCsv `$args[0] `$args[1] `$null")
     }
-    return @(& $script:meczeSb $Plik $Limit | Where-Object { $_ -and $_.typ -eq 'mecz' -and $null -ne $_.lim })
+    $wM = @(& $script:meczeSb $Plik $Limit | Where-Object { $_ -and $_.typ -eq 'mecz' -and $null -ne $_.lim })
+    try { $wM = @(Set-ZmianyInstancji $wM (Split-Path $Plik -Leaf)) } catch {}   # v63: DMZ – inst = 1
+    return $wM
 }
 # v27: ciężki mecz = karta ≥95% przez ≥30% gry w meczu (z danych 24–28.11: lekkie 3–28%, ciężkie 32–54%)
 # v28: przycięcia ≥50 ms tylko w meczach – suma okien z generatorem w odcinkach „mecz” (Get-MeczeZCsv: p50g, sekG) → $script:przycMecze
@@ -431,7 +434,8 @@ function Initialize-MeczeHistoria([string]$PominPlik, [double]$Limit) {
 # v27: trend względem wyniku oczekiwanego przy tym samym miksie meczów (średnie lekkich i ciężkich z ostatnich 20 meczów każdego rodzaju)
 function Get-TrendMeczy($Mecze, [string]$PominPlik) {
     if (-not (Test-Path $meczeHistPath) -or -not @($Mecze).Count) { return $null }
-    $h = @(Import-Csv $meczeHistPath -Delimiter ';' -Encoding UTF8 | Where-Object { $_.plik_lacza -ne $PominPlik })
+    $Mecze = @($Mecze | Where-Object { -not $_.inst }); if (-not $Mecze.Count) { return $null }   # v63: bez zmian instancji
+    $h = @(Merge-MeczeWiersze @(Import-Csv $meczeHistPath -Delimiter ';' -Encoding UTF8) | Where-Object { $_.plik_lacza -ne $PominPlik })
     $srd = @{}
     foreach ($rodz in 'lekki', 'ciezki') {
         $r = @($h | Where-Object { $_.rodzaj -eq $rodz } | Select-Object -Last 20)
@@ -455,7 +459,7 @@ function Get-PorownanieWersji {
     $hw = @(Import-Csv $histWersjiPath -Delimiter ';' -Encoding UTF8 | Where-Object { $_.od -and $_.poprzednia } | ForEach-Object { $t = $null; try { $t = [datetime]::ParseExact([string]$_.od, 'yyyy-MM-dd HH:mm', $statIc) } catch {}; if ($t) { [pscustomobject]@{ t = $t; sk = [string]$_.skladnik; w = [string]$_.wersja; p = [string]$_.poprzednia; opis = [string]$_.opis } } } | Sort-Object t)
     if (-not $hw.Count) { return $null }
     $v = $hw[-1]; if (((Get-Date) - $v.t).TotalDays -gt 14) { return $null }
-    $hm = @(Import-Csv $meczeHistPath -Delimiter ';' -Encoding UTF8 | ForEach-Object { $t = $null; try { $t = [datetime]::ParseExact("$($_.data) $($_.od)", 'yyyy-MM-dd HH:mm', $statIc) } catch {}; if ($t) { [pscustomobject]@{ t = $t; r = [string]$_.rodzaj; min = (ConvertTo-Liczba $_.min); lim = (ConvertTo-Liczba $_.lim); lat = (ConvertTo-Liczba $_.lat) } } })
+    $hm = @(Merge-MeczeWiersze @(Import-Csv $meczeHistPath -Delimiter ';' -Encoding UTF8) | ForEach-Object { $t = $null; try { $t = [datetime]::ParseExact("$($_.data) $($_.od)", 'yyyy-MM-dd HH:mm', $statIc) } catch {}; if ($t) { [pscustomobject]@{ t = $t; r = [string]$_.rodzaj; min = (ConvertTo-Liczba $_.min); lim = (ConvertTo-Liczba $_.lim); lat = (ConvertTo-Liczba $_.lat) } } })
     $po = @($hm | Where-Object { $_.t -ge $v.t }); if (-not $po.Count) { return $null }
     $sr = { param($l, $p) $s = 0.0; $wg = 0.0; foreach ($m in $l) { if ($null -ne $m.$p) { $q = $(if ($m.min) { [double]$m.min } else { 1.0 }); $s += [double]$m.$p * $q; $wg += $q } }; if ($wg -gt 0) { $s / $wg } else { $null } }
     $cz = @(); $czK = @()
@@ -476,14 +480,15 @@ function Get-MeczeSesji([double]$Limit, $Mecze = $null) {
     try {
         if (-not $script:netCsv -or -not (Test-Path $script:netCsv)) { return $null }
         $m = @(if ($null -ne $Mecze) { $Mecze } else { Get-MeczeZPliku $script:netCsv $Limit })   # v33: jeden mecz = tablica (było „Mecze: 21” – liczba kluczy)
+        $nI = @($m | Where-Object { $_.inst }).Count; $m = @($m | Where-Object { -not $_.inst }); $inT = $(if ($nI) { ' · ' + $nI + ' ' + (Get-Odmiana $nI 'zmiana' 'zmiany' 'zmian') + ' instancji' } else { '' })   # v63
         if (-not $m.Count) { return $null }
         $godz = { param($x) [DateTimeOffset]::FromUnixTimeMilliseconds([long]$x.od).ToLocalTime().ToString('HH:mm') }
         $opis = { param($x) "$(Get-EtykietaCelu) $($x.lim)%" + $(if ($null -ne $x.lat) { ", $(([string]$x.lat).Replace('.', ',')) ms" } else { '' }) }
         $nC = @($m | Where-Object { (Get-RodzajMeczu $_) -eq 'ciezki' }).Count; $rodzT = $(if ($nC -eq $m.Count) { 'ciężkie' } elseif ($nC -eq 0) { 'lekkie' } else { "lekkie $($m.Count - $nC) · ciężkie $nC" })   # v27
-        if ($m.Count -eq 1) { return ('Mecz: 1 ({0}) · {1}' -f $(if ($nC) { 'ciężki' } else { 'lekki' }), (& $opis $m[0])) }
+        if ($m.Count -eq 1) { return ('Mecz: 1 ({0}) · {1}' -f $(if ($nC) { 'ciężki' } else { 'lekki' }), (& $opis $m[0])) + $inT }
         $best = $m | Sort-Object @{ e = { [double]$_.lim }; Descending = $true }, @{ e = { if ($null -ne $_.lat) { [double]$_.lat } else { 999 } } } | Select-Object -First 1
         $worst = $m | Sort-Object @{ e = { [double]$_.lim } }, @{ e = { if ($null -ne $_.lat) { -[double]$_.lat } else { 0 } } } | Select-Object -First 1
-        return ('Mecze: {0} ({5}) · najlepszy {1} – {2} · najsłabszy {3} – {4}' -f $m.Count, (& $godz $best), (& $opis $best), (& $godz $worst), (& $opis $worst), $rodzT)
+        return ('Mecze: {0} ({5}) · najlepszy {1} – {2} · najsłabszy {3} – {4}' -f $m.Count, (& $godz $best), (& $opis $best), (& $godz $worst), (& $opis $worst), $rodzT) + $inT
     } catch { return $null }
 }
 function Close-PoAwariiGry([string]$Etap) {
@@ -1273,14 +1278,15 @@ function Get-MeczePasek {
     $mm = @($script:trendPanel.mm | Where-Object { $_ -and $null -ne $_.lim })
     if (-not $mm.Count) { return $null }
     $best = $null; $worst = $null
-    if ($mm.Count -ge 2) {
-        $best = $mm | Sort-Object @{ e = { [double]$_.lim }; Descending = $true }, @{ e = { if ($null -ne $_.lat) { [double]$_.lat } else { 999 } } } | Select-Object -First 1
-        $worst = $mm | Sort-Object @{ e = { [double]$_.lim } }, @{ e = { if ($null -ne $_.lat) { -[double]$_.lat } else { 0 } } } | Select-Object -First 1
+    $mmR = @($mm | Where-Object { -not $_.inst })   # v63: najlepszy / najsłabszy bez zmian instancji
+    if ($mmR.Count -ge 2) {
+        $best = $mmR | Sort-Object @{ e = { [double]$_.lim }; Descending = $true }, @{ e = { if ($null -ne $_.lat) { [double]$_.lat } else { 999 } } } | Select-Object -First 1
+        $worst = $mmR | Sort-Object @{ e = { [double]$_.lim } }, @{ e = { if ($null -ne $_.lat) { -[double]$_.lat } else { 0 } } } | Select-Object -First 1
     }
     $plik = $(if ($script:netCsv) { Split-Path $script:netCsv -Leaf } else { '' })
     $g = { param($t) [DateTimeOffset]::FromUnixTimeMilliseconds([long]$t).ToLocalTime().ToString('HH:mm') }
     return @(foreach ($x in $mm) {
-        @{ lim = $x.lim; ciezki = ((Get-RodzajMeczu $x) -eq 'ciezki'); od = (& $g $x.od); do = (& $g $x.do); lat = $x.lat; nr = $x.nr; plik = $plik
+        @{ lim = $x.lim; ciezki = ((Get-RodzajMeczu $x) -eq 'ciezki'); od = (& $g $x.od); do = (& $g $x.do); lat = $x.lat; nr = $x.nr; plik = $plik; inst = [bool]$x.inst
            naj = $(if ($best -and [object]::ReferenceEquals($x, $best)) { 'best' } elseif ($worst -and [object]::ReferenceEquals($x, $worst)) { 'worst' } else { '' })
            a = { param($q) Open-RaportMecz $q } }
     })

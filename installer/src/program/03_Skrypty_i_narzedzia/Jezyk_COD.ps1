@@ -50,6 +50,7 @@ function Convert-TerminyPrzed([string]$S, [string]$T) {   # przed tłumaczeniem:
 }
 function Convert-TerminyPo([string]$S, [string]$Zrodlo) {   # DMZ: mecz → rajd (polski), match → raid (angielski; tylko gdy w źródle był mecz)
     if ($Zrodlo.IndexOf('mecz', [StringComparison]::OrdinalIgnoreCase) -lt 0) { return $S }
+    if ($Zrodlo.IndexOf('rajd', [StringComparison]::OrdinalIgnoreCase) -ge 0) { return $S }   # v2.1: tekst, który sam mówi o rajdach (np. opis wersji)
     if ((Get-JezykApp) -eq 'en') { $S = $script:TrMatch.Replace($S, [System.Text.RegularExpressions.MatchEvaluator] { param($m) Set-WielkoscJak $m.Value $(if ($m.Groups[1].Success) { 'raids' } else { 'raid' }) }) }
     if ($S.IndexOf('mecz', [StringComparison]::OrdinalIgnoreCase) -lt 0) { return $S }
     $S = $script:TrMiejscownik.Replace($S, [System.Text.RegularExpressions.MatchEvaluator] { param($m) $g = $m.Groups[1].Value; $g + (Set-WielkoscJak $m.Value.Substring($g.Length) 'rajdzie') })
@@ -4231,9 +4232,25 @@ $script:TrDaneEN = @'
 [
 "własny",
 "custom"
+],
+[
+"zmiana instancji",
+"instance change"
+],
+[
+"przygaszony = zmiana instancji",
+"dimmed = instance change"
 ]
 ],
 "wz": [
+[
+"^Mecze · kolor = czas na (.+?) · okrągły lekki, kwadratowy ciężki · przygaszony = zmiana instancji$",
+"Matches · color = time at $1 · round light, square heavy · dimmed = instance change"
+],
+[
+"^(\\d+) zmian\\S* instancji$",
+"instance changes: $1"
+],
 [
 "^prawdziwe klatki (\\d+)/s$",
 "real frames $1/s"

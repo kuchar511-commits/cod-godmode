@@ -15,6 +15,7 @@
 # v25 (29.11.2026, 1.10.0): Get-RaportSkok – raport otwarty od razu na meczu / sekcji (plik przejściowy z przekierowaniem,
 #      bo Windows gubi #kotwicę przy otwieraniu pliku); Start-Raport -Kotwica. 1.10.1: VRAM w statystykach GPU (vMax, vTot, v95Pct),
 #      „brak zdarzeń w dzienniku” jako szum diagnostyki.
+# v56 (23.12.2026, 1.33.1): zmiana instancji w DMZ (odcinek <6 min tuż przed następnym) nie liczy się jako rajd.
 # v55 (23.12.2026, 1.33.0): tryb gry (trybGry: dmz | wz | mp) w nazwach i poradach; awarie z raportów gry (crash_reports\*.zip): sygnatura,
 #      winny (gra / sterownik / program), powrót po aktualizacji gry; karta sesji przez Tr (język i tryb).
 # v54 (23.12.2026, 1.32.0): Get-ZwalnianieKarty, Get-WerdyktyZmian (historia_ustawien.csv: wentylatory, pole widzenia), Get-ProgramTla,
@@ -1360,7 +1361,7 @@ function Get-PodsumowanieTygodnia([datetime]$Pon) {
         if ($t) { [pscustomobject]@{ t = $t; min = (ConvertTo-Liczba $_.minuty); lat = (ConvertTo-Liczba $_.opozn_sr); ping = (ConvertTo-Liczba $_.ping_sr)
                                      pm = (ConvertTo-Liczba $_.przyc50_mecze); mm = (ConvertTo-Liczba $_.mecze_min); pg = (ConvertTo-Liczba $_.przyc50_gra); gm = (ConvertTo-Liczba $_.gra_min); gC = (ConvertTo-Liczba $_.gpu_sr_c); lM = (ConvertTo-Liczba $_.limit_mocy_proc) } } })   # v49: karta
     $mec = @(); $mp = Join-Path $PSScriptRoot 'historia_meczow.csv'
-    if (Test-Path $mp) { $mec = @(Import-Csv $mp -Delimiter ';' -Encoding UTF8 | ForEach-Object { $t = $null; try { $t = [datetime]::ParseExact("$($_.data) $($_.od)", 'yyyy-MM-dd HH:mm', $statIc) } catch {}; if ($t) { [pscustomobject]@{ t = $t; r = [string]$_.rodzaj; min = (ConvertTo-Liczba $_.min); lim = (ConvertTo-Liczba $_.lim); pw = (ConvertTo-Liczba $_.p50w); wm = (ConvertTo-Liczba $_.wmin) } } }) }   # v47: przycięcia w walce
+    if (Test-Path $mp) { $mec = @(Merge-MeczeWiersze @(Import-Csv $mp -Delimiter ';' -Encoding UTF8) | ForEach-Object { $t = $null; try { $t = [datetime]::ParseExact("$($_.data) $($_.od)", 'yyyy-MM-dd HH:mm', $statIc) } catch {}; if ($t) { [pscustomobject]@{ t = $t; r = [string]$_.rodzaj; min = (ConvertTo-Liczba $_.min); lim = (ConvertTo-Liczba $_.lim); pw = (ConvertTo-Liczba $_.p50w); wm = (ConvertTo-Liczba $_.wmin) } } }) }   # v47: przycięcia w walce
     $sr = { param($l, $p, $wg) $a = 0.0; $b = 0.0; foreach ($x in @($l)) { if ($null -ne $x.$p) { $q = $(if ($wg -and $x.$wg) { [double]$x.$wg } else { 1.0 }); $a += [double]$x.$p * $q; $b += $q } }; if ($b -gt 0) { $a / $b } else { $null } }
     $licz = {
         param($od, $do)
@@ -3263,7 +3264,34 @@ function Stop-TestAB([switch]$Cofnij) {   # zostaw (wzorzec zostaje z B) albo co
 # =====================================================================================================
 # Rajd przerwany restartem gry (gra zamknięta w trakcie, nowy start i od razu ten sam rajd) – dwa wiersze historii liczone jako jeden.
 # Warunki: pierwszy rajd nowej sesji, start gry do 3 min po końcu poprzedniego, powrót do rajdu do 3 min od startu gry
-function Merge-MeczeWiersze($Wiersze) {
+# v56 (1.33.1): ZMIANA INSTANCJI – tylko DMZ: odcinek <6 min, po którym w ≤3 min zaczyna się następny, to wyjście na inną instancję mapy, nie osobny
+# rajd. Zostaje w pliku historii i na liście w raporcie, ale nie liczy się jako rajd (średnie, trend, serie, najlepszy / najsłabszy).
+$script:sesjeGraC = $null; $script:sesjeGraT = $null
+function Test-SesjaDmz([string]$Plik) {   # tryb zapisany przy sesji; starsze wpisy bez trybu („MP / WARZONE”) i sesja w toku – tryb z Ustawień
+    try {
+        $tz = $(if (Test-Path $histSesjiPath) { (Get-Item $histSesjiPath).LastWriteTimeUtc } else { [datetime]::MinValue })
+        if ($null -eq $script:sesjeGraC -or $script:sesjeGraT -ne $tz) { $h = @{}; foreach ($x in @(Read-HistoriaSesji)) { if ($x.plik_lacza) { $h[[string]$x.plik_lacza] = [string]$x.gra } }; $script:sesjeGraC = $h; $script:sesjeGraT = $tz }
+        $g = [string]$script:sesjeGraC[$Plik]
+        if ($g -match 'DMZ') { return $true }
+        if ($g -and $g -notmatch 'MP / WARZONE' -and $g -match 'MW4|WARZONE|MULTIPLAYER|BLACK OPS') { return $false }
+    } catch {}
+    return ((Get-TrybGry) -eq 'dmz')
+}
+function Test-ZmianaInstancji([double]$Min, [double]$Przerwa) { return ($Min -lt 6 -and $Przerwa -ge -1 -and $Przerwa -le 3) }   # minuty
+function Set-ZmianyInstancji($Mecze, [string]$Plik) {   # odcinki z Get-MeczeZCsv (od / do w ms): inst = 1; zwraca te same obiekty
+    $l = @($Mecze | Where-Object { $_ }); $m = @($l | Where-Object { $_.typ -eq 'mecz' })
+    if ($m.Count -ge 2 -and (Test-SesjaDmz $Plik)) { for ($i = 0; $i -lt $m.Count - 1; $i++) { if (Test-ZmianaInstancji (([double]$m[$i].do - [double]$m[$i].od) / 60000.0) (([double]$m[$i + 1].od - [double]$m[$i].do) / 60000.0)) { $m[$i].inst = 1 } } }
+    return $l
+}
+function Merge-MeczeWiersze($Wiersze) {   # wiersze historii gotowe do liczenia: rajd po restarcie gry = jeden, bez zmian instancji (DMZ)
+    $w = @(Join-MeczeRestart $Wiersze); if ($w.Count -lt 2) { return $w }
+    $czas = @(foreach ($r in $w) { $o = $null; $d = $null; try { $o = [datetime]::ParseExact("$($r.data) $($r.od)", 'yyyy-MM-dd HH:mm', $statIc); $d = [datetime]::ParseExact("$($r.data) $($r.do)", 'yyyy-MM-dd HH:mm', $statIc); if ($d -lt $o) { $d = $d.AddDays(1) } } catch {}; , @($o, $d) })
+    for ($i = 0; $i -lt $w.Count; $i++) {
+        if ($i + 1 -lt $w.Count -and $czas[$i][1] -and $czas[$i + 1][0] -and (Test-ZmianaInstancji ([double](ConvertTo-Liczba $w[$i].min)) ($czas[$i + 1][0] - $czas[$i][1]).TotalMinutes) -and (Test-SesjaDmz ([string]$w[$i].plik_lacza))) { continue }
+        $w[$i]
+    }
+}
+function Join-MeczeRestart($Wiersze) {
     $wyn = New-Object System.Collections.Generic.List[object]; $pop = $null; $popDo = $null; $popPlik = ''
     foreach ($r in @($Wiersze)) {
         if (-not $r) { continue }

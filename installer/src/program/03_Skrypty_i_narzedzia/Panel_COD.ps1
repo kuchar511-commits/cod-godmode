@@ -12,6 +12,7 @@
 #      czas na 240 Hz, kształt = lekki / ciężki, najlepszy ▲ i najsłabszy ▼, klik → raport na tym meczu); przyciski z potwierdzeniem
 #      (.potw) i opisem (.opis), dwa rzędy przy długich etykietach. Podgląd po najechaniu znika od razu po zjechaniu z ikony.
 #      Kliknięcie poza panelem (Gotowość, na żywo, koniec) zamyka go.
+# v29 (23.12.2026, 1.33.1): pasek rajdów – przygaszone zmiany instancji (DMZ).
 # v28 (22.12.2026, 1.31.2): panel wjeżdża zza prawej krawędzi i wyjeżdża w całości jak kalendarz Windows, wolniej i łagodniej (420 / 320 ms)
 # v27 (22.12.2026, 1.31.1): barwy biegną wokół ramki (osobny wątek, bez rozmycia co klatkę), okno pojawia się i znika w całości w rytmie
 #      odświeżania ekranu, kafle przebudowywane tylko po zmianie danych, akcja przycisku po zniknięciu panelu
@@ -822,7 +823,7 @@ function New-PanelMeczePasek($mm, [bool]$Nat) {
     $ft = $(if ($Nat) { $script:PanelFontText } else { 'Segoe UI' })
     $sp = New-Object System.Windows.Controls.StackPanel; $sp.Margin = '0,10,0,0'
     $h = New-Object System.Windows.Controls.TextBlock; $h.FontFamily = $ft; $h.FontSize = 11; $h.Foreground = ConvertTo-PanelBrush '#FFFFFF' 140
-    $h.Text = 'Mecze · kolor = czas na ' + (Get-PanelCel) + ' · okrągły lekki, kwadratowy ciężki'; $h.TextTrimming = 'CharacterEllipsis'
+    $h.Text = 'Mecze · kolor = czas na ' + (Get-PanelCel) + ' · okrągły lekki, kwadratowy ciężki' + $(if (@($mm | Where-Object { $_.inst }).Count) { ' · przygaszony = zmiana instancji' } else { '' }); $h.TextTrimming = 'CharacterEllipsis'
     [void]$sp.Children.Add($h)
     $wp = New-Object System.Windows.Controls.WrapPanel; $wp.Margin = '0,4,0,0'
     $n = @($mm).Count; $sz = $(if ($n -le 9) { 34 } else { [Math]::Max(22, [int](360 / $n) - 6) })
@@ -838,8 +839,9 @@ function New-PanelMeczePasek($mm, [bool]$Nat) {
         $t.Foreground = ConvertTo-PanelBrush '#000000' 225; $t.HorizontalAlignment = 'Center'; $t.VerticalAlignment = 'Center'; $b.Child = $t
         $g = New-Object System.Windows.Controls.TextBlock; $g.Text = [string]$x.od; $g.FontFamily = $ft; $g.FontSize = 9.5; $g.Foreground = ConvertTo-PanelBrush '#FFFFFF' 130; $g.HorizontalAlignment = 'Center'; $g.Margin = '0,2,0,0'
         [void]$c.Children.Add($zn); [void]$c.Children.Add($b); [void]$c.Children.Add($g)
+        if ($x.inst) { $c.Opacity = 0.4 }   # v29: zmiana instancji (DMZ)
         $c.ToolTip = ('Mecz {0} · {1}–{2} · {3} · {7} {4}{5}{6}' -f $x.nr, $x.od, $x.do, $(if ($x.ciezki) { 'ciężki' } else { 'lekki' }), $(if ($lim -ge 0) { [string][int][Math]::Round($lim) + '%' } else { '—' }),
-            $(if ($null -ne $x.lat) { ' · opóźn. ' + ([string]$x.lat).Replace('.', ',') + ' ms' } else { '' }), $(if ($x.naj -eq 'best') { ' · najlepszy' } elseif ($x.naj -eq 'worst') { ' · najsłabszy' } else { '' }), (Get-PanelCel)) + ' · klik: raport na tym meczu'
+            $(if ($null -ne $x.lat) { ' · opóźn. ' + ([string]$x.lat).Replace('.', ',') + ' ms' } else { '' }), $(if ($x.naj -eq 'best') { ' · najlepszy' } elseif ($x.naj -eq 'worst') { ' · najsłabszy' } elseif ($x.inst) { ' · zmiana instancji' } else { '' }), (Get-PanelCel)) + ' · klik: raport na tym meczu'
         $c.Tag = $x
         $c.add_MouseLeftButtonUp({ param($s, $e) $m = $s.Tag; if ($m -and $m.a) { try { & $m.a $m } catch {} }; try { [void](Close-CodPanel) } catch {} })
         [void]$wp.Children.Add($c)

@@ -673,3 +673,5 @@ WZ[:0] = [(r'^prawdziwe klatki (\d+)/s$', r'real frames $1/s'), (r'^(\d+) w (\d+
  (r'^rekord opóźnienia: (.+)$', r'latency record: $1'), (r'^rekord (\d+ Hz: .+)$', r'record $1'), (r'^najdłuższa seria bez przycięć w walce: (\d+) mecz\S*$', r'longest streak without stutters in combat: $1 matches'),
  (r'^Profil grafiki: (Opóźnienie|Balans|własny) \((.+)\)$', r'Graphics profile: $T1 ($2)')]
 DOK.setdefault('Opóźnienie', 'Latency'); DOK.setdefault('Balans', 'Balanced'); DOK.setdefault('własny', 'custom')
+# 1.33.1: zmiana instancji (DMZ)
+DOK.update({'zmiana instancji': 'instance change', 'przygaszony = zmiana instancji': 'dimmed = instance change'}); WZ[:0] = [(r'^Mecze · kolor = czas na (.+?) · okrągły lekki, kwadratowy ciężki · przygaszony = zmiana instancji$', r'Matches · color = time at $1 · round light, square heavy · dimmed = instance change'), (r'^(\d+) zmian\S* instancji$', r'instance changes: $1')]

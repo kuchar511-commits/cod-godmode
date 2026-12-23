@@ -127,6 +127,7 @@ function Get-SeriaZCsv([string]$Path, [int]$Max = 1200) {
     return $o
 }
 
+# v47 (23.12.2026, 1.33.1): zmiany instancji w DMZ osobno na liście rajdów i poza ich liczbą.
 # v46 (23.12.2026, 1.33.0): tabela „Awarie gry · co się powtarza”, słownictwo trybu (DMZ: rajd), rady tłumaczone zdanie po zdaniu,
 #      wykres po zwężeniu okna nie rozpycha strony.
 # v45 (23.12.2026, 1.32.0): zegar karty na początku i końcu rajdu (z1, z2), „Werdykty zmian”, rajd po restarcie gry = jeden w statystykach,
@@ -1069,10 +1070,11 @@ const CELN = (D && D.celN >= 30) ? D.celN : 240;   // v29: cel klatek z limitu g
       refs: hasL && s.lat != null ? [{ y: s.lat, c: 'rgba(255,111,181,.55)', l: 'ŚREDNIO ' + nf(s.lat, 1) + ' MS' }] : [],
       series: [{ n: 'Opóźnienie', c: 'var(--lat)', pts: hasL ? pts(z.lt) : [], area: true, u: 'ms' }] });
     // v17: mecze w sesji
-    const mm = lista((D.mecze || {})[s.plik]), nM = mm.filter(m => m.typ === 'mecz').length;
-    $('nMecze').textContent = mm.length ? nM + ' ' + plural(nM, 'mecz', 'mecze', 'meczów') + (mm.length > nM ? ' · ' + (mm.length - nM) + ' ' + plural(mm.length - nM, 'odcinek lobby', 'odcinki lobby', 'odcinków lobby') : '') : '';
+    const mm = lista((D.mecze || {})[s.plik]), nI = mm.filter(m => m.typ === 'mecz' && m.inst).length, nM = mm.filter(m => m.typ === 'mecz').length - nI, nL = mm.length - nM - nI;   // v47: zmiany instancji (DMZ) osobno
+    let nrL = 0; const nrW = m => m.typ === 'mecz' && !m.inst ? ++nrL : '<span class="d">–</span>';
+    $('nMecze').textContent = mm.length ? nM + ' ' + plural(nM, 'mecz', 'mecze', 'meczów') + (nI ? ' · ' + nI + ' ' + plural(nI, 'zmiana instancji', 'zmiany instancji', 'zmian instancji') : '') + (nL ? ' · ' + nL + ' ' + plural(nL, 'odcinek lobby', 'odcinki lobby', 'odcinków lobby') : '') : '';
     $('tMecze').innerHTML = mm.length ? '<thead><tr><th class="l">#</th><th class="l">GODZINY</th><th>CZAS</th><th class="l">TYP</th><th>FPS</th><th>PRAWDZIWE</th><th>240 HZ</th><th>OPÓŹN.</th><th>PRZYCIĘCIA ≥50 MS · ZBIEŻNE Z</th><th>GPU MAKS.</th><th>OBC. GPU</th><th>PING ŚR. / MAKS.</th><th>STARLINK UTRATA</th></tr></thead><tbody>' +
-      mm.map(m => `<tr class="${m.typ === 'mecz' ? '' : 'd'}" data-nr="${m.nr != null ? m.nr : ''}"><td class="l">${m.nr != null ? m.nr : '<span class="d">–</span>'}</td><td class="l">${hhmm(m.od)}–${hhmm(m.do)}</td><td>${dur(m.min)}</td><td class="l ${m.typ === 'mecz' ? '' : 'd'}">${m.typ === 'mecz' ? (m.gu95 != null ? (m.gu95 >= 30 ? 'mecz · ciężki' : 'mecz · lekki') : 'mecz') : 'lobby / oglądanie'}</td><td>${nf(m.fps)}</td><td>${nf(m.real)}</td><td class="${m.typ === 'mecz' && m.lim != null && m.lim < 40 ? 'w' : ''}">${m.lim != null ? m.lim + '%' : '—'}</td><td>${m.lat != null ? nf(m.lat, 1) + ' ms' : '—'}</td><td class="${przycWiersz(m).w ? 'w' : ''}">${przycWiersz(m).t}${m.przycz && m.p50g ? '<div class="d" style="font-size:11px;margin-top:2px">' + esc(przyczTxt(m.przycz, m.przTlo)) + '</div>' : ''}</td><td class="${m.gtMax >= 87 ? 'w' : ''}">${m.gtMax != null ? nf(m.gtMax) + ' °C' : '—'}</td><td>${m.gu != null ? nf(m.gu) + '%' : '—'}</td><td class="${cls(m.pingMax, 150)}">${m.ping != null ? nf(m.ping) + ' / ' + nf(m.pingMax) + ' ms' : '—'}</td><td class="${m.slU >= 0.5 ? 'w' : ''}">${m.slU != null ? nf(m.slU, 2) + '%' + (m.slS ? ' · ' + m.slS + ' s' : '') : '<span class="d">—</span>'}</td></tr>`).join('') + '</tbody>'
+      mm.map(m => `<tr class="${m.typ === 'mecz' && !m.inst ? '' : 'd'}" data-nr="${m.nr != null ? m.nr : ''}"><td class="l">${nrW(m)}</td><td class="l">${hhmm(m.od)}–${hhmm(m.do)}</td><td>${dur(m.min)}</td><td class="l ${m.typ === 'mecz' ? '' : 'd'}">${m.inst ? 'zmiana instancji' : m.typ === 'mecz' ? (m.gu95 != null ? (m.gu95 >= 30 ? 'mecz · ciężki' : 'mecz · lekki') : 'mecz') : 'lobby / oglądanie'}</td><td>${nf(m.fps)}</td><td>${nf(m.real)}</td><td class="${m.typ === 'mecz' && m.lim != null && m.lim < 40 ? 'w' : ''}">${m.lim != null ? m.lim + '%' : '—'}</td><td>${m.lat != null ? nf(m.lat, 1) + ' ms' : '—'}</td><td class="${przycWiersz(m).w ? 'w' : ''}">${przycWiersz(m).t}${m.przycz && m.p50g ? '<div class="d" style="font-size:11px;margin-top:2px">' + esc(przyczTxt(m.przycz, m.przTlo)) + '</div>' : ''}</td><td class="${m.gtMax >= 87 ? 'w' : ''}">${m.gtMax != null ? nf(m.gtMax) + ' °C' : '—'}</td><td>${m.gu != null ? nf(m.gu) + '%' : '—'}</td><td class="${cls(m.pingMax, 150)}">${m.ping != null ? nf(m.ping) + ' / ' + nf(m.pingMax) + ' ms' : '—'}</td><td class="${m.slU >= 0.5 ? 'w' : ''}">${m.slU != null ? nf(m.slU, 2) + '%' + (m.slS ? ' · ' + m.slS + ' s' : '') : '<span class="d">—</span>'}</td></tr>`).join('') + '</tbody>'
       : '<tbody><tr><td class="l d">Brak podziału na mecze dla tej sesji (za mało pomiarów klatek).</td></tr></tbody>';
   }
   sel.addEventListener('change', renderSesja);
@@ -1485,7 +1487,7 @@ const CELE = D && D.cel && D.cel !== '240 Hz' ? D.cel : null;
 const TRYB = D && ['dmz', 'wz', 'mp'].includes(D.tryb) ? D.tryb : null;
 const termPrzed = s => { if (!TRYB) return s; s = s.replace(/MP \/ WARZONE/g, { dmz: 'DMZ', wz: 'WARZONE', mp: 'MULTIPLAYER' }[TRYB]); const l = { dmz: 'typowe dla dużej mapy DMZ z botami', mp: 'typowe dla dużych map' }[TRYB]; return l ? s.replace('typowe dla pełnego lobby Warzone', l) : s; };
 const jakWz = (w, n) => w.length > 1 && w === w.toUpperCase() ? n.toUpperCase() : (w[0] !== w[0].toLowerCase() ? n[0].toUpperCase() + n.slice(1) : n);
-const termPo = (v, zr) => { if (TRYB !== 'dmz' || !/mecz/i.test(zr)) return v;
+const termPo = (v, zr) => { if (TRYB !== 'dmz' || !/mecz/i.test(zr) || /rajd/i.test(zr)) return v;
   if (TR) v = v.replace(/(?<![A-Za-z])match(es)?(?![A-Za-z])/gi, (w, m) => jakWz(w, m ? 'raids' : 'raid'));
   v = v.replace(/((?:(?<![A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźż])(?:w|po|o|przy|na)|[yi]m)\s+)(meczu)(?![A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźż])/gi, (_, a, w) => a + jakWz(w, 'rajdzie'));
   return v.replace(/(?<![A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźż])mecz(ami|ach|ów|om|em|u|e|y)?(?![A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźż])/gi, (w, k) => jakWz(w, { ami: 'rajdami', ach: 'rajdach', 'ów': 'rajdów', om: 'rajdom', em: 'rajdem', u: 'rajdu', e: 'rajdy', y: 'rajdów' }[(k || '').toLowerCase()] || 'rajd')); };
@@ -1609,7 +1611,7 @@ try {
         $lp = Join-Path $netLogDir $s.plik; $sl = $null
         try { $sl = Get-StarlinkSekundy $lp } catch {}
         try { $z = Get-SeriaZCsv $lp 1200; if ($z) { try { Add-StarlinkDoSerii $z $sl } catch {}; $serie[$s.plik] = $z } } catch {}
-        try { $mm = @(Get-MeczeZCsv $lp $s.fLim $sl | Where-Object { $_ }); if ($mm.Count) { $mecze[$s.plik] = $mm } } catch {}   # v24: zawsze tablica
+        try { $mm = @(Get-MeczeZCsv $lp $s.fLim $sl | Where-Object { $_ }); if ($mm.Count) { try { $mm = @(Set-ZmianyInstancji $mm ([string]$s.plik)) } catch {}; $mecze[$s.plik] = $mm } } catch {}   # v24: zawsze tablica
     }
     try { $slH = Get-StarlinkHistoria; foreach ($s in $sesje) { if ($s.plik -and $slH.ContainsKey([string]$s.plik)) { $s.sl = $slH[[string]$s.plik] } } } catch {}
 
