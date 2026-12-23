@@ -2396,6 +2396,22 @@ $script:TrDaneEN = @'
 "different FPS cap"
 ],
 [
+"inny limit FPS – bez porównania",
+"different FPS cap – not compared"
+],
+[
+"inny generator klatek – bez porównania",
+"different frame generation – not compared"
+],
+[
+"inny render – bez porównania",
+"different render – not compared"
+],
+[
+"najsłabsze klatki",
+"slowest frames"
+],
+[
 "trwa przerwa",
 "drop in progress"
 ],
@@ -4188,6 +4204,10 @@ $script:TrDaneEN = @'
 [
 "^na ekranie (.+)$",
 "on screen $1"
+],
+[
+"^najsłabsze klatki · na ekranie (.+)$",
+"slowest frames · on screen $1"
 ],
 [
 "^przywrócono (.+)$",

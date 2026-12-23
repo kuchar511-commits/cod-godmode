@@ -15,6 +15,8 @@
 # v25 (29.11.2026, 1.10.0): Get-RaportSkok – raport otwarty od razu na meczu / sekcji (plik przejściowy z przekierowaniem,
 #      bo Windows gubi #kotwicę przy otwieraniu pliku); Start-Raport -Kotwica. 1.10.1: VRAM w statystykach GPU (vMax, vTot, v95Pct),
 #      „brak zdarzeń w dzienniku” jako szum diagnostyki.
+# v53 (22.12.2026, 1.31.3): benchmarki porównywane tylko przy tym samym generatorze klatek (×2 z ×2, ×3 z ×3) – przy limicie FPS mnożnik
+#      wprost wyznacza prawdziwe klatki; podpis 1% low w panelu benchmarku mówi, że to najsłabsze klatki
 # v52 (22.12.2026, 1.31.0): karta sesji w platynie z obwódką chroma i słupkami rajdów, ustawienia chromaSila / chromaRuch.
 # v51 (21.12.2026, 1.30.0): profile grafiki (Get-/Set-ProfilGrafiki: „Opóźnienie” – DLSS Ultra Performance, „Balans” – DLSS Maximum
 #      Performance; wzorzec z kopią w _kopie_zapasowe), bez podpowiedzi o Discordzie Phoenix (tylko dla kont Nitro).
@@ -1334,7 +1336,7 @@ function Get-BenchPoZmianie {
     $po = @($b | Where-Object { $_.t -ge $zm.t } | Sort-Object t) | Select-Object -First 1
     $w = [pscustomobject]@{ zmiana = $zm; po = $po; przed = $null; dFps = $null; dLow = $null; klucz = "$($zm.sk):$($zm.w)"; dni = ((Get-Date) - $zm.t).TotalDays }
     if ($po) {
-        $w.przed = @($b | Where-Object { $_.t -lt $zm.t -and $_.mapa -eq $po.mapa -and $_.render -eq $po.render -and $_.limit -eq $po.limit } | Sort-Object t) | Select-Object -Last 1
+        $w.przed = @($b | Where-Object { $_.t -lt $zm.t -and $_.mapa -eq $po.mapa -and $_.render -eq $po.render -and $_.limit -eq $po.limit -and (Get-BenchMnoznik $_.fps $_.fg) -eq (Get-BenchMnoznik $po.fps $po.fg) } | Sort-Object t) | Select-Object -Last 1
         if ($w.przed) {
             if ($w.przed.fps) { $w.dFps = [Math]::Round(100.0 * ($po.fps - $w.przed.fps) / $w.przed.fps, 1) }
             if ($w.przed.low1) { $w.dLow = [Math]::Round(100.0 * ($po.low1 - $w.przed.low1) / $w.przed.low1, 1) }
@@ -2728,6 +2730,8 @@ function Read-Benchmark([string]$Path) {
         }
     } catch { return $null }
 }
+# v53: mnożnik generatora klatek z benchmarku (na ekranie / prawdziwe): 1 = bez generatora, 2, 3, 4
+function Get-BenchMnoznik($Fps, $Fg) { try { $f = [double]$Fps; $g = [double]$Fg; if ($f -gt 0 -and $g -gt $f * 1.2) { return [int][Math]::Round($g / $f) } } catch {}; return 1 }
 function Get-BenchRef { if (Test-Path $benchRefPath) { try { return ([IO.File]::ReadAllText($benchRefPath) | ConvertFrom-Json) } catch {} }; return $null }
 function Set-BenchRef($b) {
     try {
@@ -2748,7 +2752,7 @@ function Format-RefData($ref) {
 function Get-BenchRefDla($b) {
     $ref = Get-BenchRef
     if (-not $b -or -not $b.render) { return $ref }
-    if ($ref -and (-not $ref.render -or [string]$ref.render -eq [string]$b.render) -and (-not $ref.limit -or -not $b.limit -or [string]$ref.limit -eq [string]$b.limit)) { return $ref }
+    if ($ref -and (-not $ref.render -or [string]$ref.render -eq [string]$b.render) -and (-not $ref.limit -or -not $b.limit -or [string]$ref.limit -eq [string]$b.limit) -and (Get-BenchMnoznik $ref.fps $ref.fg) -eq (Get-BenchMnoznik $b.fps $b.fg)) { return $ref }
     $kand = $null
     try {
         if (Test-Path $histBenchPath) {
@@ -2759,6 +2763,7 @@ function Get-BenchRefDla($b) {
                 if ($b.mapa -and $r.mapa -and [string]$r.mapa -ne [string]$b.mapa) { continue }
                 $f = ConvertTo-Liczba $r.fps; $l = ConvertTo-Liczba $r.low1
                 if ($f -eq $null -or $l -eq $null -or $f -lt 30) { continue }
+                if ((Get-BenchMnoznik $f (ConvertTo-Liczba $r.fg)) -ne (Get-BenchMnoznik $b.fps $b.fg)) { continue }   # v53
                 try { if ([datetime]::ParseExact([string]$r.data, 'yyyy-MM-dd HH:mm', $statIc) -ge $bd) { continue } } catch { continue }
                 $kand = $r
             }
@@ -2777,6 +2782,7 @@ function Compare-Benchmark($b, $ref) {
     if ($ref.mapa -and $b.mapa -and $ref.mapa -ne $b.mapa) { return [pscustomobject]@{ inna = $true; powod = 'mapa'; dFps = $null; dLow = $null; poprz = $false } }
     if ($ref.render -and $b.render -and [string]$ref.render -ne [string]$b.render) { return [pscustomobject]@{ inna = $true; powod = 'render'; dFps = $null; dLow = $null; poprz = $false } }
     if ($ref.limit -and $b.limit -and [string]$ref.limit -ne [string]$b.limit) { return [pscustomobject]@{ inna = $true; powod = 'limit'; dFps = $null; dLow = $null; poprz = $false } }
+    if ((Get-BenchMnoznik $ref.fps $ref.fg) -ne (Get-BenchMnoznik $b.fps $b.fg)) { return [pscustomobject]@{ inna = $true; powod = 'fg'; dFps = $null; dLow = $null; poprz = $false } }   # v53
     $dF = $null; $dL = $null
     if ($ref.fps -and $b.fps -ne $null)   { $dF = [Math]::Round(100.0 * ($b.fps - $ref.fps) / $ref.fps, 1) }
     if ($ref.low1 -and $b.low1 -ne $null) { $dL = [Math]::Round(100.0 * ($b.low1 - $ref.low1) / $ref.low1, 1) }
@@ -2786,7 +2792,7 @@ function Get-BenchOpis($b, $c) {
     $fpsTxt = if ($b.fg) { "$($b.fg)/$($b.fps) FPS" } else { "$($b.fps) FPS" }
     $t = $fpsTxt + $(if ($b.low1 -ne $null) { " · 1% $($b.low1)" } else { '' })
     $stan = 'ok'
-    if ($c -and $c.inna) { $t += $(switch ($c.powod) { 'render' { ' · INNY RENDER' } 'limit' { ' · INNY LIMIT FPS' } default { ' · INNA MAPA' } }) }
+    if ($c -and $c.inna) { $t += $(switch ($c.powod) { 'render' { ' · INNY RENDER' } 'limit' { ' · INNY LIMIT FPS' } 'fg' { ' · INNY GENERATOR KLATEK' } default { ' · INNA MAPA' } }) }
     elseif ($c -and $c.dLow -ne $null) {
         $t += ' · ' + (Format-Proc $c.dLow)
         if ($c.dLow -lt -2 -or ($c.dFps -ne $null -and $c.dFps -lt -2)) { $stan = 'warn' }
@@ -2863,7 +2869,7 @@ function Get-LiniaBench {
 }
 function Get-PanelBenchModel($lb, $ref, [string]$chip) {
     $b = $lb.b; $c = $lb.c
-    $porown = if ($c -and $c.inna) { $(switch ($c.powod) { 'render' { 'inny render – bez porównania' } 'limit' { 'inny limit FPS – bez porównania' } default { 'inna mapa – bez porównania' } }) } elseif ($c -and $c.dLow -ne $null) { ('1% low {0} · śr. {1}' -f (Format-Proc $c.dLow), (Format-Proc $c.dFps)) } else { 'brak wzorca' }
+    $porown = if ($c -and $c.inna) { $(switch ($c.powod) { 'render' { 'inny render – bez porównania' } 'limit' { 'inny limit FPS – bez porównania' } 'fg' { 'inny generator klatek – bez porównania' } default { 'inna mapa – bez porównania' } }) } elseif ($c -and $c.dLow -ne $null) { ('1% low {0} · śr. {1}' -f (Format-Proc $c.dLow), (Format-Proc $c.dFps)) } else { 'brak wzorca' }
     $renderProc = if ($b.render -match '\((\d+)%\)') { $matches[1] } else { '—' }
     $renderPx = ($b.render -replace '\s*\(.*$', '')
     $stan = if ($lb.opis.stan -eq 'warn') { 'warn' } else { 'ok' }
@@ -2873,7 +2879,7 @@ function Get-PanelBenchModel($lb, $ref, [string]$chip) {
         hero = $(if ($b.fg) { "$($b.fg) / $($b.fps)" } else { "$($b.fps)" }); heroOpis = $(if ($b.fg) { 'FPS średnio · na ekranie / prawdziwe' } else { 'FPS średnio' })
         prawo1 = $porown; prawo2 = 'zapisano w benchmarkach'   # v12: krótko – mieści się obok wyniku
         kafle = @(
-            @{ l = '1% low'; v = "$($b.low1)"; u = 'fps'; s = $(if ($b.fgLow1) { "na ekranie $($b.fgLow1)" } else { 'prawdziwe klatki' }); st = $stan },
+            @{ l = '1% low'; v = "$($b.low1)"; u = 'fps'; s = $(if ($b.fgLow1) { "najsłabsze klatki · na ekranie $($b.fgLow1)" } else { 'najsłabsze klatki' }); st = $stan },
             @{ l = 'CPU'; v = "$($b.cpu)"; u = 'fps'; s = "1% low $($b.cpuLow1)"; st = 'ok' },
             @{ l = 'GPU'; v = "$($b.gpu)"; u = 'fps'; s = "1% low $($b.gpuLow1)"; st = 'ok' },
             @{ l = 'Opóźnienie gry'; v = "$($b.lat)"; u = 'ms'; s = 'bez generatora i ekranu'; st = $(if ($b.lat -gt 15) { 'warn' } else { 'ok' }) },
@@ -2894,7 +2900,7 @@ function Show-BenchHud([string]$RenderTo) {
     $lines += ,@('CPU · GPU', "$($b.cpu) · $($b.gpu) FPS", 'ok')
     if ($b.lat -ne $null)  { $lines += ,@('OPÓŹNIENIE', "$($b.lat) MS", 'ok') }
     if ($b.gpuT -ne $null) { $lines += ,@('GPU', "$($b.gpuT)°C · MAKS. $($b.gpuTMax)°C", 'ok') }
-    $lines += ,@('PORÓWNANIE', $(if ($c -and $c.inna) { $(switch ($c.powod) { 'render' { 'INNY RENDER – BEZ PORÓWNANIA' } 'limit' { 'INNY LIMIT FPS – BEZ PORÓWNANIA' } default { 'INNA MAPA – BEZ PORÓWNANIA' } }) } elseif ($ref) { Format-RefData $ref } else { 'BRAK WZORCA' }), 'dim')
+    $lines += ,@('PORÓWNANIE', $(if ($c -and $c.inna) { $(switch ($c.powod) { 'render' { 'INNY RENDER – BEZ PORÓWNANIA' } 'limit' { 'INNY LIMIT FPS – BEZ PORÓWNANIA' } 'fg' { 'INNY GENERATOR KLATEK – BEZ PORÓWNANIA' } default { 'INNA MAPA – BEZ PORÓWNANIA' } }) } elseif ($ref) { Format-RefData $ref } else { 'BRAK WZORCA' }), 'dim')
     $chip = if ($lb.opis.stan -eq 'warn') { 'SPADEK' } elseif ($c -and $c.dLow -ne $null -and $c.dLow -ge 2) { 'POPRAWA' } else { 'BENCHMARK' }
     $footer = 'ZAPISANO · 07_CALL_OF_DUTY_MW4\BENCHMARKI'
     if (Get-Command -Name Show-CodPanel -CommandType Function -ErrorAction SilentlyContinue) {   # v7: nowa nakładka

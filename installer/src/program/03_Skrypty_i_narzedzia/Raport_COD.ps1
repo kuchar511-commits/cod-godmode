@@ -127,6 +127,7 @@ function Get-SeriaZCsv([string]$Path, [int]$Max = 1200) {
     return $o
 }
 
+# v44 (22.12.2026, 1.31.3): benchmarki porównywane tylko przy tym samym generatorze klatek
 # v43 (22.12.2026, 1.31.0): platynowy akcent z delikatną chromą, większy tekst; sesja: 4 główne liczby i 6 pomiarów, reszta pod
 #      „Pokaż wszystkie pomiary”; ping i 240 Hz na osobnych wykresach (jedna skala na wykres), opisy progów nad przebiegami, zmiany wersji
 #      jako znaczniki z dymkiem; tabele skrócone do 10 wierszy.
@@ -754,11 +755,12 @@ const CELN = (D && D.celN >= 30) ? D.celN : 240;   // v29: cel klatek z limitu g
   // Porównanie: wzorzec, gdy ta sama mapa i ten sam render (DLSS); inny render → poprzedni benchmark z tym samym renderem
   const refB = ref ? ((D.bench || []).find(x => x.plik === ref.plik) || {}) : {};
   const refR = ref ? (ref.render || refB.render || null) : null, refL = ref ? (ref.limit || refB.limit || null) : null;
+  const mn = x => x && x.fps && x.fg > x.fps * 1.2 ? Math.round(x.fg / x.fps) : 1;   // v44: mnożnik generatora klatek
   const bench = (D.bench || []).map((b, i, all) => {
     const sameMap = x => !x.mapa || !b.mapa || x.mapa === b.mapa;
     let base = null, poprz = false;
-    if (ref && sameMap(ref) && (!refR || !b.render || refR === b.render) && (!refL || !b.limit || refL === b.limit)) base = ref;
-    else if (ref) { for (let j = i - 1; j >= 0; j--) { const x = all[j]; if (x.render === b.render && (!b.limit || !x.limit || x.limit === b.limit) && sameMap(x) && x.fps >= 30 && x.low1 != null) { base = x; poprz = true; break; } } }
+    if (ref && sameMap(ref) && (!refR || !b.render || refR === b.render) && (!refL || !b.limit || refL === b.limit) && mn(ref) === mn(b)) base = ref;
+    else if (ref) { for (let j = i - 1; j >= 0; j--) { const x = all[j]; if (x.render === b.render && (!b.limit || !x.limit || x.limit === b.limit) && sameMap(x) && mn(x) === mn(b) && x.fps >= 30 && x.low1 != null) { base = x; poprz = true; break; } } }
     const fg = b.fg && b.fps && b.fg > b.fps * 1.2 ? b.fg : null;
     return Object.assign({}, b, { fg: fg, poprz: poprz,
       dF: base && base.fps && b.fps != null ? (b.fps - base.fps) / base.fps * 100 : null,

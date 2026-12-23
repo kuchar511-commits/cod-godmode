@@ -13,6 +13,7 @@
 #      panelu i powiadomień przez krótki zegar akcji) – mniej CPU w spoczynku; gra wykrywana z migawki systemu (Initialize-Migawka,
 #      bez otwierania procesów), Get-Process tylko gdy gra jest; tryb diagnostyczny (Save-BledyCiche co 5 min); porządek w kopiach
 #      zapasowych raz na uruchomienie (5 najnowszych wersji, starsze do archiwum ZIP); tryby testowe piszą do %TEMP%.
+# v38 (22.12.2026, 1.31.3): sesja z samym benchmarkiem nie jest „ostatnią sesją” w widżecie i panelu gotowości
 # v37 (22.12.2026, 1.31.2): okno Ustawień pokazuje się dopiero po narysowaniu treści
 # v36 (22.12.2026, 1.31.1): okno Ustawień pojawia się i znika płynnie; chroma przygotowana przy starcie
 # v35 (22.12.2026, 1.31.0): platyna i chroma (Ustawienia → Ogólne: siła i ruch), krótsze opisy, przełączniki bez napisu, kafel
@@ -260,7 +261,7 @@ $skryptTla = {
     } catch {}
     try { $wt = Get-WersjeTeraz $(if ($w.kps) { $w.kps.sterownik } else { $null }); $w.gra = $(if ($wt.gra) { $wt.gra.w } else { $null }); $w.windows = $(if ($wt.windows) { $wt.windows.w } else { $null }) } catch {}
     try {
-        $hWsz = @(Read-HistoriaSesji | Where-Object { $_.fps_limit_proc -and (ConvertTo-Liczba $_.minuty) -ge 10 }); $h = $hWsz | Select-Object -Last 1
+        $hWsz = @(Read-HistoriaSesji | Where-Object { $_.fps_limit_proc -and (ConvertTo-Liczba $_.minuty) -ge 10 -and -not ([string]$_.benchmark -and (ConvertTo-Liczba $_.mecze_min) -eq 0) }); $h = $hWsz | Select-Object -Last 1   # v38: sam benchmark to nie sesja gry
         try { if ($h -and [string]$h.plik_lacza) { $rkS = Get-NoweRekordy ([string]$h.plik_lacza); if ($rkS) { $w.seria = @{ m = [int]$rkS.seriaM; mMax = [int]$rkS.seriaMMax } } } } catch {}   # v33: seria w widżecie
         $w.sesje = @($hWsz | Select-Object -Last 8 | ForEach-Object { $wM2 = ConvertTo-Liczba $_.walka_min; $wP2 = ConvertTo-Liczba $_.przyc50_walka; $dt = [string]$_.data
             @{ d = $(if ($dt.Length -ge 10) { $dt.Substring(8, 2) + '.' + $dt.Substring(5, 2) } else { $dt }); lim = (ConvertTo-Liczba $_.fps_limit_proc); pw = $(if ($null -ne $wP2 -and $wM2 -ge 5) { [Math]::Round($wP2 * 60.0 / $wM2, 1) } else { $null }) } })   # v32: mini wykres w panelu gotowości
