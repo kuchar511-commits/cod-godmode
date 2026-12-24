@@ -13,6 +13,8 @@
 #      panelu i powiadomień przez krótki zegar akcji) – mniej CPU w spoczynku; gra wykrywana z migawki systemu (Initialize-Migawka,
 #      bez otwierania procesów), Get-Process tylko gdy gra jest; tryb diagnostyczny (Save-BledyCiche co 5 min); porządek w kopiach
 #      zapasowych raz na uruchomienie (5 najnowszych wersji, starsze do archiwum ZIP); tryby testowe piszą do %TEMP%.
+# v41 (24.12.2026, 1.34.0): „Tylko najważniejsze” powiadomienia (domyślnie) – bez rekordów, raportów, werdyktów, benchmarków, tygodnia
+#      i kroków aktualizacji; to samo powiadomienie z nocy najwyżej raz.
 # v40 (24.12.2026, 1.33.3): po starcie Windows domyka sesję przerwaną wyłączeniem komputera; uwaga o awariach z prawdziwą przyczyną.
 # v39 (23.12.2026, 1.33.0): Ustawienia → Ogólne → W co grasz (DMZ / Warzone / Multiplayer); awarie z raportów gry w gotowości;
 #      opis nowej wersji tylko w wybranym języku.
@@ -592,7 +594,7 @@ function Get-PrzyciskiToastu([string]$Rodzaj) {
         '^steam$' { $l += @{ t = 'Otwórz Steam'; uri = 'steam://nav/downloads' } }
         '^(restart|windows)$' { $l += @{ t = 'Windows Update'; uri = 'ms-settings:windowsupdate' }; $l += @{ drzemka = $true } }
         '^program$' { $l += @{ t = 'Zainstaluj'; uri = (& $u $aktLnk) }; if ($script:akt.info -and $script:akt.info.url) { $l += @{ t = 'Co nowego'; uri = [string]$script:akt.info.url } }; $l += @{ drzemka = $true } }   # v9
-        '^programok$' { if ($script:akt.info -and $script:akt.info.url) { $l += @{ t = 'Co nowego'; uri = [string]$script:akt.info.url } } }
+        '^program(ok|info)$' { if ($script:akt.info -and $script:akt.info.url) { $l += @{ t = 'Co nowego'; uri = [string]$script:akt.info.url } } }
         '^(awaria|test)$' { $l += @{ t = 'Dziennik sesji'; uri = (& $u $logG) }; if ($Rodzaj -eq 'test') { $l += @{ drzemka = $true } } }
     }
     return @($l | Where-Object { $_.drzemka -or $_.uri })
@@ -634,6 +636,7 @@ function Receive-KlikniecieToast {
 # Powiadomienie: najpierw powiadomienie Windows z nazwą i ikoną COD Godmode, a gdy niedostępne – dymek z ikony przy zegarze
 # (w trakcie gry pełnoekranowej Windows sam je wycisza)
 function Show-Balon([string]$Tytul, [string]$Tekst, [string]$Stan = 'info', [string]$Akcja = '', [string]$Rodzaj = '') {
+    if ($Rodzaj -and @('programinfo', 'raport', 'akt', 'bench', 'benchwyn', 'tydz', 'restart') -contains $Rodzaj -and (Test-TylkoWazne)) { LogZ ('Powiadomienie pominięte (tylko najważniejsze): ' + $Tytul); return }   # v41
     $Tytul = Tr $Tytul; $Tekst = Tr $Tekst   # v11: język
     if (Show-Toast $Tytul $Tekst $Stan $Akcja $Rodzaj) { LogZ ('Powiadomienie: ' + $Tytul + $(if ($Tekst) { ' – ' + $Tekst } else { '' })); return }
     try {
@@ -645,13 +648,22 @@ function Show-Balon([string]$Tytul, [string]$Tekst, [string]$Stan = 'info', [str
         LogZ ('Powiadomienie: ' + $Tytul + $(if ($Tekst) { ' – ' + $Tekst } else { '' }))
     } catch {}
 }
+function Select-PowiadomieniaWazne($Linie) {   # v41: z trybu gry tylko oznaczone jako ważne; z tym samym tytułem – tylko ostatnie
+    $tw = Test-TylkoWazne; $ost = [ordered]@{}
+    foreach ($x in @($Linie | Where-Object { $_ -and $_.Trim() })) {
+        $o = $null; try { $o = $x | ConvertFrom-Json } catch {}; if (-not $o) { continue }
+        if ($tw -and -not $o.w) { LogZ ('Powiadomienie pominięte (tylko najważniejsze): ' + [string]$o.t); continue }
+        if ($ost.Contains([string]$o.t)) { $ost.Remove([string]$o.t) }; $ost[[string]$o.t] = $x
+    }
+    return @($ost.Values)
+}
 function Show-PowiadomieniaZKolejki {
     try { Show-PowiadomieniaOdlozone } catch {}   # v33
     try {
         if (-not (Test-Path $powiadomieniaPath)) { return }
         if ((Get-Item $powiadomieniaPath).Length -eq 0) { return }
         $l = @([IO.File]::ReadAllLines($powiadomieniaPath, $utf8)); [IO.File]::WriteAllText($powiadomieniaPath, '', $utf8)
-        $l = @($l | Where-Object { $_ -and $_.Trim() -and -not (Add-PowiadomienieOdlozone $_) })   # v33: w ciszy nocnej – odłożone, nie pominięte
+        $l = @(Select-PowiadomieniaWazne $l); $l = @($l | Where-Object { $_ -and $_.Trim() -and -not (Add-PowiadomienieOdlozone $_) })   # v33: w ciszy nocnej – odłożone, nie pominięte
         foreach ($x in $l) { if ($x.Trim()) { try { $o = $x | ConvertFrom-Json; $typ = $(if ([string]$o.t -match '(?i)awari|wywali') { 'awaria' } else { 'tryb' }); $wl = 'ok'; try { $wl = Test-PowiadomienieWl $typ ([string]$o.s) } catch {}; if ($wl -eq 'ok') { Show-Balon ([string]$o.t) ([string]$o.x) ([string]$o.s) ([string]$o.a) $typ } else { LogZ ('Powiadomienie pominięte (' + $wl + '): ' + [string]$o.t) } } catch {} } }   # v5: rodzaj + cisza nocna
     } catch {}
 }
@@ -673,7 +685,7 @@ function Show-PowiadomieniaOdlozone {
     $o0 = $null; try { $o0 = $l[0] | ConvertFrom-Json } catch {}
     $wl = 'ok'; if ($o0) { try { $wl = Test-PowiadomienieWl 'tryb' ([string]$o0.s) } catch {} }
     if ($wl -eq 'cisza') { return }   # cisza trwa – czekamy
-    [IO.File]::WriteAllText($script:powOdlozPath, '', $utf8)
+    [IO.File]::WriteAllText($script:powOdlozPath, '', $utf8); $l = @(Select-PowiadomieniaWazne $l)   # v41
     foreach ($x in $l) {
         try {
             $o = $x | ConvertFrom-Json
@@ -963,7 +975,7 @@ function Start-AktInstalacja([switch]$Wymus) {   # przycisk Zainstaluj (powiadom
 }
 function Start-AktPobranie {
     LogZ ('Aktualizacje: pobieram ' + $script:akt.info.tag)
-    Show-Balon ('Pobieram COD Godmode ' + $script:akt.info.wersja) 'Po pobraniu i sprawdzeniu pliku instalacja ruszy sama (przy zamkniętej grze) – ikona przy zegarze zniknie na kilkanaście sekund.' 'info' '' 'programok'
+    Show-Balon ('Pobieram COD Godmode ' + $script:akt.info.wersja) 'Po pobraniu i sprawdzeniu pliku instalacja ruszy sama (przy zamkniętej grze) – ikona przy zegarze zniknie na kilkanaście sekund.' 'info' '' 'programinfo'
     if (-not (Start-AktZadanie 'pobierz')) { $script:akt.instaluj = $false; Show-Balon 'Aktualizacja nie powiodła się' ([string]$script:akt.blad) 'warn' '' 'programblad' }
 }
 function Complete-AktPobranie($W) {
@@ -1009,7 +1021,7 @@ function Show-AktWynikInstalacji {   # po ponownym starcie: „Zaktualizowano do
     $w = $null; try { $w = [IO.File]::ReadAllText($aktWynikPath) | ConvertFrom-Json } catch {}
     try { Remove-Item $aktWynikPath -Force } catch {}
     if (-not $w) { return }
-    if ($w.wynik -eq 'ok') { LogZ ('Aktualizacje: zainstalowano ' + $w.na + ' (było ' + $w.z + ')'); Show-Balon ('Zaktualizowano do ' + $w.na) ('COD Godmode ' + $w.z + ' → ' + $w.na + '. ' + (Get-AktOpisKrotki 150)) 'info' '' 'programok' }
+    if ($w.wynik -eq 'ok') { LogZ ('Aktualizacje: zainstalowano ' + $w.na + ' (było ' + $w.z + ')'); Show-Balon ('Zaktualizowano do ' + $w.na) ('COD Godmode ' + $w.z + ' → ' + $w.na + '. ' + (Get-AktOpisKrotki 150)) 'info' '' 'programinfo' }
     else { LogZ ('Aktualizacje: instalacja nieudana – ' + $w.blad); Show-Balon 'Aktualizacja nie powiodła się' ([string]$w.blad + ' – działa wersja ' + (Get-WersjaZainstalowana) + '.') 'warn' '' 'programblad' }
 }
 function Receive-AktFlaga {   # przycisk „Zainstaluj” z powiadomienia (skrót -Aktualizuj zostawia plik-sygnał); v16: także plik w folderze programu (wdrożenie)
@@ -1754,6 +1766,10 @@ function New-UstawieniaUI {
         </StackPanel>
         <StackPanel x:Name="Str_Pow" Visibility="Collapsed">
           <TextBlock Text="Powiadomienia" Style="{StaticResource Tytul}"/>
+          <Border Style="{StaticResource Wiersz}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Style="{StaticResource Ik}" Text="&#xE7ED;"/>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Style="{StaticResource WTytul}" Text="Tylko najważniejsze"/><TextBlock Style="{StaticResource WOpis}" Text="Karta zwalnia z gorąca, awaria przez sterownik lub obcy program, gra czeka na aktualizację, sterownik zmienił ustawienie, nowa wersja programu albo jej nieudana instalacja. Reszta czeka w raporcie i panelu."/></StackPanel>
+            <CheckBox x:Name="PowWazne" Grid.Column="2" Margin="16,0,0,0"/></Grid></Border>
+          <StackPanel x:Name="PowRodzaje">
           <TextBlock Text="Rodzaje" Style="{StaticResource Grupa}"/>
           <Border Style="{StaticResource Wiersz}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Style="{StaticResource Ik}" Text="&#xE8A5;"/>
             <TextBlock Grid.Column="1" Style="{StaticResource WTytul}" VerticalAlignment="Center" Text="Raport sesji gotowy"/><CheckBox x:Name="Pow_raport" Grid.Column="2" Margin="16,0,0,0"/></Grid></Border>
@@ -1771,6 +1787,7 @@ function New-UstawieniaUI {
             <TextBlock Grid.Column="1" Style="{StaticResource WTytul}" VerticalAlignment="Center" Text="Komunikaty trybu gry (już działa, gra się zamyka, przerwana sesja)"/><CheckBox x:Name="Pow_tryb" Grid.Column="2" Margin="16,0,0,0"/></Grid></Border>
           <Border Style="{StaticResource Wiersz}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Style="{StaticResource Ik}" Text="&#xE896;"/>
             <TextBlock Grid.Column="1" Style="{StaticResource WTytul}" VerticalAlignment="Center" Text="Nowa wersja COD Godmode (raz na dobę, z przyciskiem Zainstaluj)"/><CheckBox x:Name="Pow_program" Grid.Column="2" Margin="16,0,0,0"/></Grid></Border>
+          </StackPanel>
           <TextBlock Text="Cisza nocna" Style="{StaticResource Grupa}"/>
           <Border Style="{StaticResource Wiersz}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
             <TextBlock Style="{StaticResource Ik}" Text="&#xE708;"/>
@@ -1998,6 +2015,8 @@ function Initialize-UstawieniaV5($ui) {
     try { $ui.FindName('OptStan').Text = Get-OptStanTekst } catch {}
     $ui.FindName('OptSystem').add_Click({ try { foreach ($it in $script:uiUst.FindName('Nav').Items) { if ([string]$it.Tag -eq 'System') { $it.IsSelected = $true } } } catch {} })
     foreach ($k in @($u.powiadomienia.Keys)) { $cb = $ui.FindName('Pow_' + $k); if ($cb) { $cb.IsChecked = [bool]$u.powiadomienia[$k] } }
+    $pwC = $ui.FindName('PowWazne'); $pwC.IsChecked = [bool]$u.powWazne; $ui.FindName('PowRodzaje').Visibility = $(if ($u.powWazne) { 'Collapsed' } else { 'Visible' })   # v41: rodzaje tylko, gdy przełącznik wyłączony
+    $pwC.add_Click({ param($s, $e) try { $script:uiUst.FindName('PowRodzaje').Visibility = $(if ($s.IsChecked) { 'Collapsed' } else { 'Visible' }) } catch {} })
     $ui.FindName('CiszaNocna').IsChecked = [bool]$u.ciszaNocna
     $ui.FindName('Diagnostyka').IsChecked = [bool]$u.diagnostyka
     New-Krok $ui 'PanelKoniecSek' 6 60 2 ([int]$u.panelKoniecSek) 's'
@@ -2124,6 +2143,7 @@ function Save-UstawieniaZOkna($ui) {
         $optTlEc = [bool]$ui.FindName('OptTloE').IsChecked   # v27
         if ($optTl -ne [bool]$u.optTlo -or $optSk -ne [bool]$u.skanDzwiek -or $optTlEc -ne [bool]$u.optTloE) { $u.optTlo = $optTl; $u.skanDzwiek = $optSk; $u.optTloE = $optTlEc; $zm += 'programy w tle' }
         foreach ($k in @($u.powiadomienia.Keys)) { $cb = $ui.FindName('Pow_' + $k); if ($cb) { $u.powiadomienia[$k] = [bool]$cb.IsChecked } }
+        $u.powWazne = [bool]$ui.FindName('PowWazne').IsChecked   # v41
         $u.ciszaNocna = [bool]$ui.FindName('CiszaNocna').IsChecked; $u.diagnostyka = [bool]$ui.FindName('Diagnostyka').IsChecked
         $u.aktualizacjeAuto = [bool]$ui.FindName('AktAuto').IsChecked; $script:aktAuto = [bool]$u.aktualizacjeAuto   # v9
         $u.jezyk = $(if ($ui.FindName('JezykPl').IsChecked) { 'pl' } elseif ($ui.FindName('JezykEn').IsChecked) { 'en' } else { 'auto' })   # v11
@@ -2811,7 +2831,7 @@ function Invoke-TickGlowny {
         if (-not $script:sesja -and -not $script:graDziala -and ($teraz - $script:tTestAB).TotalSeconds -ge 30) { $script:tTestAB = $teraz; try { Test-WynikTestuAB } catch {} }   # v18
         if (-not $script:akt.wynikSpr -and ($teraz - $script:startZ).TotalSeconds -ge 4) { Show-AktWynikInstalacji }
         if ($script:akt.gotowa) {
-            if ($script:sesja -or $script:graDziala) { if (-not $script:akt.czekaInfo) { $script:akt.czekaInfo = $true; LogZ 'Aktualizacje: instalacja po zamknięciu gry'; Show-Balon ('COD Godmode ' + $script:akt.info.wersja + ' pobrany') 'Zainstaluję go sam po zamknięciu gry.' 'info' '' 'programok' } }
+            if ($script:sesja -or $script:graDziala) { if (-not $script:akt.czekaInfo) { $script:akt.czekaInfo = $true; LogZ 'Aktualizacje: instalacja po zamknięciu gry'; Show-Balon ('COD Godmode ' + $script:akt.info.wersja + ' pobrany') 'Zainstaluję go sam po zamknięciu gry.' 'info' '' 'programinfo' } }
             else { Invoke-AktInstalator }
         }
         if (($teraz - $script:tTydz).TotalMinutes -ge 5 -and ($teraz - $script:startZ).TotalSeconds -ge 60) { $script:tTydz = $teraz; Test-Tydzien }   # v3

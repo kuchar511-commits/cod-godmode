@@ -15,6 +15,7 @@
 # v25 (29.11.2026, 1.10.0): Get-RaportSkok – raport otwarty od razu na meczu / sekcji (plik przejściowy z przekierowaniem,
 #      bo Windows gubi #kotwicę przy otwieraniu pliku); Start-Raport -Kotwica. 1.10.1: VRAM w statystykach GPU (vMax, vTot, v95Pct),
 #      „brak zdarzeń w dzienniku” jako szum diagnostyki.
+# v58 (24.12.2026, 1.34.0): powWazne – tylko najważniejsze powiadomienia (domyślnie), Send-PowiadomienieGodmode -Wazne.
 # v57 (24.12.2026, 1.33.3): awaria na mapie „frontend” = lobby; wspólna przyczyna tylko dla tej samej awarii; Reset-PomocnikSesja.
 # v56 (23.12.2026, 1.33.1): zmiana instancji w DMZ (odcinek <6 min tuż przed następnym) nie liczy się jako rajd.
 # v55 (23.12.2026, 1.33.0): tryb gry (trybGry: dmz | wz | mp) w nazwach i poradach; awarie z raportów gry (crash_reports\*.zip): sygnatura,
@@ -1660,6 +1661,7 @@ $script:UstawieniaDomyslne = [ordered]@{
     progPing       = 100                    # ikona „uwaga” od tylu ms pingu
     progTemp       = 87                     # ikona „uwaga” od tylu °C karty
     powiadomienia  = [ordered]@{ raport = $true; aktualizacja = $true; bench = $true; tydzien = $true; windows = $true; awaria = $true; tryb = $true; program = $true }   # v29: program = nowa wersja COD Godmode
+    powWazne       = $true                  # v58 (1.34.0): tylko najważniejsze powiadomienia – statystyki, rekordy i werdykty czekają w raporcie i panelu
     ciszaNocna     = $false; ciszaOd = 23; ciszaDo = 8
     kopieIle       = 5                      # kopie zapasowe: tyle najnowszych na plik
     startNatychmiast = $false               # start ikony przy zegarze z Harmonogramu zadań (od razu po zalogowaniu)
@@ -1759,6 +1761,7 @@ function Initialize-Migawka {
 }
 # v23 (1.9.0): czy pokazać powiadomienie – rodzaj włączony w Ustawieniach i nie trwa cisza nocna (krytyczne zawsze).
 # Zwraca 'ok' | 'wylaczone' (nie pokazywać nigdy) | 'cisza' (pokazać później).
+function Test-TylkoWazne { try { return [bool](Get-UstawieniaTrybu).powWazne } catch { return $true } }   # v58
 function Test-PowiadomienieWl([string]$Typ, [string]$Stan) {
     $u = $null; try { $u = Get-UstawieniaTrybu } catch { return 'ok' }
     if ($Typ -and $u.powiadomienia -and $null -ne $u.powiadomienia[$Typ] -and -not [bool]$u.powiadomienia[$Typ]) { return 'wylaczone' }
@@ -1835,11 +1838,11 @@ function Test-ZasobnikDziala {
     try { if ([System.Threading.Mutex]::TryOpenExisting('Local\COD_Godmode_Zasobnik', [ref]$m)) { $m.Dispose(); return $true } } catch {}
     return $false
 }
-function Send-PowiadomienieGodmode([string]$Tytul, [string]$Tekst, [string]$Akcja = '', [string]$Stan = 'info') {
+function Send-PowiadomienieGodmode([string]$Tytul, [string]$Tekst, [string]$Akcja = '', [string]$Stan = 'info', [switch]$Wazne) {   # v58: -Wazne = wymaga reakcji użytkownika; reszta znika przy „Tylko najważniejsze”
     if (-not (Test-ZasobnikDziala)) { return $false }
     try {
         if (-not (Test-Path $godmodeLocal)) { New-Item -ItemType Directory -Force -Path $godmodeLocal | Out-Null }
-        $l = (@{ t = $Tytul; x = $Tekst; a = $Akcja; s = $Stan; czas = (Get-Date).ToString('s') } | ConvertTo-Json -Compress)
+        $l = (@{ t = $Tytul; x = $Tekst; a = $Akcja; s = $Stan; w = [int][bool]$Wazne; czas = (Get-Date).ToString('s') } | ConvertTo-Json -Compress)
         [IO.File]::AppendAllText($powiadomieniaPath, $l + "`r`n", $statUtf8)
         return $true
     } catch { return $false }

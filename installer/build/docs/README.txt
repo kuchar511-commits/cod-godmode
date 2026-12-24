@@ -1,8 +1,9 @@
-﻿COD Godmode v1.33.3 (24.12.2026)   (do wersji 1.6.7: COD_goodmode)
+﻿COD Godmode v1.34.0 (24.12.2026)   (do wersji 1.6.7: COD_goodmode)
 Nakładka i tracker trybu gry dla Call of Duty (Call of Duty HQ – MW4 / Warzone: Steam, Battle.net albo aplikacja Xbox / PC Game Pass)
 Autor: Marcin · skrypty: claude-opus-5-5
 
 CO ROBI
+• Nowe w 1.34.0: wyskakują tylko najważniejsze powiadomienia, statystyki zostają w raporcie (Ustawienia → Powiadomienia).
 • Nowe w 1.33.3: sesja przerwana wyłączeniem komputera domyka się po starcie Windows; awaria w lobby opisana jako lobby.
 • Nowe w 1.33.2: w DMZ zmiana instancji nie liczy się już jako rajd.
 • Nowe w 1.33.0: wybór trybu (DMZ, Warzone, Multiplayer), przyczyny awarii z raportów gry, poprawki tłumaczenia i układu raportu.

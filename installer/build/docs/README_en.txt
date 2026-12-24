@@ -1,8 +1,9 @@
-﻿COD Godmode v1.33.3 (24.12.2026)
+﻿COD Godmode v1.34.0 (24.12.2026)
 Game mode, overlay and performance tracker for Call of Duty (Call of Duty HQ – Modern Warfare / Warzone: Steam, Battle.net or the Xbox app / PC Game Pass)
 Author: Marcin · scripts: claude-opus-5-5 · github.com/kuchar511-commits/cod-godmode
 
 WHAT IT DOES
+• New in 1.34.0: only important notifications pop up; statistics stay in the report (Settings → Notifications).
 • New in 1.33.3: sessions cut off by a shutdown are closed after the next start; crashes in the lobby are described correctly.
 • New in 1.33.2: in DMZ, a change of instance no longer counts as a raid.
 • New in 1.33.0: choose what you play (DMZ, Warzone, Multiplayer), causes of game crashes from the game reports, translation and report layout fixes.

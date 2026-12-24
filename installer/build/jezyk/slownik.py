@@ -677,3 +677,5 @@ DOK.setdefault('Opóźnienie', 'Latency'); DOK.setdefault('Balans', 'Balanced');
 DOK.update({'zmiana instancji': 'instance change', 'przygaszony = zmiana instancji': 'dimmed = instance change'}); WZ[:0] = [(r'^Mecze · kolor = czas na (.+?) · okrągły lekki, kwadratowy ciężki · przygaszony = zmiana instancji$', r'Matches · color = time at $1 · round light, square heavy · dimmed = instance change'), (r'^(\d+) zmian\S* instancji$', r'instance changes: $1')]
 # 1.33.3
 DOK.update({'w lobby': 'in the lobby', 'różne przyczyny, szczegóły w raporcie': 'different causes, details in the report'})
+# 1.34.0
+DOK.update({'Tylko najważniejsze': 'Important only', 'Karta zwalnia z gorąca, awaria przez sterownik lub obcy program, gra czeka na aktualizację, sterownik zmienił ustawienie, nowa wersja programu albo jej nieudana instalacja. Reszta czeka w raporcie i panelu.': 'GPU slows down from heat, a crash caused by the driver or another program, the game waits for an update, the driver changed a setting, a new version of this program or its failed installation. The rest waits in the report and panel.'})

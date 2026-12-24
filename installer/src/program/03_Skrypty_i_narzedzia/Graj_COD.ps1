@@ -27,7 +27,7 @@ function Hud($chip, $state, $lines, $footer, $sec = 5, [switch]$closeOnGame) {
         try {
             $mk = Get-PanelKomunikatModel $chip $state
             $tx = (@($mk.podtytul, $mk.prawo1, $mk.prawo2) | Where-Object { $_ }) -join ' · '
-            if (Send-PowiadomienieGodmode ([string]$mk.tytul) $tx '' ([string]$state)) { Log ('Powiadomienie Windows: ' + $mk.tytul); return }
+            if (Send-PowiadomienieGodmode ([string]$mk.tytul) $tx '' ([string]$state) -Wazne:(@('warn', 'crit') -contains [string]$state)) { Log ('Powiadomienie Windows: ' + $mk.tytul); return }
         } catch {}
     }
     if ($script:panelOk) {   # v12: komunikaty też w nowej nakładce – stary HUD tylko, gdy panel zawiedzie
@@ -262,6 +262,7 @@ function Show-PytanieZamknijGre {
         Log ("Wyjście z gry z panelu trybu gry (jak Alt+F4; okien: $n)")
     }
 }
+# v65 (24.12.2026, COD Godmode 1.34.0): ważne powiadomienia oznaczone (karta zwalnia, awaria nie z winy gry, komunikaty trybu gry).
 # v64 (24.12.2026, COD Godmode 1.33.3): sesja domknięta przed czekaniem na pomocnika; po przerwanej sesji pomocnik zaczyna od nowa.
 # v63 (23.12.2026, COD Godmode 1.33.1): zmiany instancji w DMZ osobno – nie liczą się jako rajdy.
 # v62 (23.12.2026, COD Godmode 1.33.0): awaria z raportu gry w Doradcy, dzienniku i powiadomieniu; awaria naprawiona aktualizacją gry.
@@ -1931,7 +1932,7 @@ finally {
             }
         } catch {}
         try {   # v61: karta zwalnia (zamiast ogólnego „cieplejsza niż zwykle”) i nowe werdykty zmian
-            if ($script:zwalnia) { $zT = [string]$script:zwalnia.tekst; $zR = [string]$script:zwalnia.rada; [void](Send-PowiadomienieGodmode ([string]$script:zwalnia.tytul) ($zT.Substring(0, 1).ToUpper() + $zT.Substring(1) + '. ' + $zR.Substring(0, 1).ToUpper() + $zR.Substring(1) + '.') 'raport' 'warn') }
+            if ($script:zwalnia) { $zT = [string]$script:zwalnia.tekst; $zR = [string]$script:zwalnia.rada; [void](Send-PowiadomienieGodmode ([string]$script:zwalnia.tytul) ($zT.Substring(0, 1).ToUpper() + $zT.Substring(1) + '. ' + $zR.Substring(0, 1).ToUpper() + $zR.Substring(1) + '.') 'raport' 'warn' -Wazne) }
             foreach ($wz in @($script:werdyktyNowe | Where-Object { $_ } | Select-Object -Last 2)) { [void](Send-PowiadomienieGodmode ('Wynik zmiany: ' + $script:WerdyktNazwy[$wz.ocena]) ((Format-Werdykt $wz) + '.') 'raport' $(if ($wz.ocena -eq 'gorzej') { 'warn' } else { 'info' })) }
         } catch {}
         try { if ($script:trendKarty -and $script:trendKarty.st -ne 'ok' -and -not ($script:zwalnia -and $script:trendKarty.rodzaj -eq 'temp')) { $tkTx = [string]$script:trendKarty.tekst; $tr2 = [string]$script:trendKarty.rada; [void](Send-PowiadomienieGodmode ([string]$script:trendKarty.tytul) ($tkTx.Substring(0, 1).ToUpper() + $tkTx.Substring(1) + '. ' + $tr2.Substring(0, 1).ToUpper() + $tr2.Substring(1) + '.') 'raport' ([string]$script:trendKarty.st)) } } catch {}   # v59: tytuł i stan według przyczyny
@@ -1966,7 +1967,7 @@ finally {
     try { Save-AwariaHistoria } catch {}   # v36: historia awarii (moment, sterownik, gra)
     if ($script:statOk -and $sessionStart) {   # v62: raport gry bywa gotowy dopiero kilkadziesiąt sekund po awarii; do tego: awaria, która zniknęła po aktualizacji
         try { if (-not $script:awRaport) { [void](Update-AwarieZRaportow); $script:awRaport = Get-AwariaSesji $sessionStart }
-            if ($script:awRaport) { $aT = Format-AwariaKrotko $script:awRaport; [void](Send-PowiadomienieGodmode 'Awaria gry' ($aT.Substring(0, 1).ToUpper() + $aT.Substring(1) + '. ' + $(if ($script:awRaport.winny -eq 'sterownik') { 'Sprawdź w raporcie, czy powtarza się na tym sterowniku.' } else { 'Szczegóły w raporcie.' })) 'stabilnosc' 'warn') }
+            if ($script:awRaport) { $aT = Format-AwariaKrotko $script:awRaport; [void](Send-PowiadomienieGodmode 'Awaria gry' ($aT.Substring(0, 1).ToUpper() + $aT.Substring(1) + '. ' + $(if ($script:awRaport.winny -eq 'sterownik') { 'Sprawdź w raporcie, czy powtarza się na tym sterowniku.' } else { 'Szczegóły w raporcie.' })) 'stabilnosc' 'warn' -Wazne:(@('sterownik', 'program') -contains [string]$script:awRaport.winny)) }
             foreach ($aN in @(Get-AwarieNaprawione)) { [void](Send-PowiadomienieGodmode 'Awaria gry naprawiona' ('Awaria, która wywaliła grę {0} razy, nie wróciła po aktualizacji gry ({1} h grania).' -f $aN.n, ([string][Math]::Round($aN.hPo))) 'stabilnosc' 'ok') } } catch {}
     }
     $tray.Visible = $false
