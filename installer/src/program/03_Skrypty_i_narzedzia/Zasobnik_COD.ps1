@@ -13,6 +13,7 @@
 #      panelu i powiadomień przez krótki zegar akcji) – mniej CPU w spoczynku; gra wykrywana z migawki systemu (Initialize-Migawka,
 #      bez otwierania procesów), Get-Process tylko gdy gra jest; tryb diagnostyczny (Save-BledyCiche co 5 min); porządek w kopiach
 #      zapasowych raz na uruchomienie (5 najnowszych wersji, starsze do archiwum ZIP); tryby testowe piszą do %TEMP%.
+# v40 (24.12.2026, 1.33.3): po starcie Windows domyka sesję przerwaną wyłączeniem komputera; uwaga o awariach z prawdziwą przyczyną.
 # v39 (23.12.2026, 1.33.0): Ustawienia → Ogólne → W co grasz (DMZ / Warzone / Multiplayer); awarie z raportów gry w gotowości;
 #      opis nowej wersji tylko w wybranym języku.
 # v38 (22.12.2026, 1.31.3): sesja z samym benchmarkiem nie jest „ostatnią sesją” w widżecie i panelu gotowości
@@ -270,7 +271,7 @@ $skryptTla = {
         if ($h) { $w.ostatnia = @{ data = [string]$h.data; start = [string]$h.start; lim = (ConvertTo-Liczba $h.fps_limit_proc); lat = (ConvertTo-Liczba $h.opozn_sr); min = (ConvertTo-Liczba $h.minuty); real = (ConvertTo-Liczba $h.fps_prawdz)
                                    pw = $(try { $wM = ConvertTo-Liczba $h.walka_min; $wP = ConvertTo-Liczba $h.przyc50_walka; if ($null -ne $wP -and $wM -ge 5) { [Math]::Round($wP * 60.0 / $wM, 1) } else { $null } } catch { $null }) } }   # v19: real – widżet; v31: pw – przycięcia w walce na godz.
     } catch {}
-    try { [void](Update-AwarieZRaportow); $w.awarieMecz = Get-AwarieOstatnie 7 'mecz'; if ($w.awarieMecz -ge 2) { $w.awariaGl = @(Get-AwarieGrupy | Where-Object { $_.moment -eq 'mecz' -and $_.n -ge 2 -and $_.ost -gt (Get-Date).AddDays(-7) })[0] } } catch {}   # v8: awarie gry w meczu z 7 dni; v39: też z raportów gry
+    try { [void](Update-AwarieZRaportow); $w.awarieMecz = Get-AwarieOstatnie 7 'mecz'; if ($w.awarieMecz -ge 2) { $w.awariaGl = Get-PrzyczynaAwariiMeczu 7 } } catch {}   # v8: awarie gry w meczu z 7 dni; v39: też z raportów gry
     try { $w.bench = Get-BenchPoZmianie } catch {}   # v3: benchmark po ostatniej zmianie sterownika / gry
     try {
         $hw = Join-Path $dir 'historia_wersji.csv'
@@ -313,7 +314,7 @@ function Get-UwagiGotowosci {
         if ($g.kontrola.brakWzorca) { $u.Add('brak wzorca ustawień gry – Ustawienia → Ustawienia gry → „Zapisz obecne ustawienia gry jako wzorzec”') }
     }
     try { if ($script:statOk) { $pst = Get-PomocnikStan; if ($pst -and [int]$pst.wersja -lt (Get-PomocnikWersjaZrodla)) { $u.Add('pomocnik systemowy do aktualizacji – Ustawienia → System → Zaktualizuj pomocnika (programy administratora w tle na rdzenie oszczędne)') } } } catch {}   # v23.2; v27: opis v5
-    if ($g.awarieMecz -ge 2) { $u.Add("gra wywaliła się w meczu $($g.awarieMecz) razy w 7 dni – " + $(if ($g.awariaGl) { Format-WinnyAwarii $g.awariaGl } else { 'w raporcie stabilność gry na wersję sterownika' })) }   # v8
+    if ($g.awarieMecz -ge 2) { $u.Add("gra wywaliła się w meczu $($g.awarieMecz) razy w 7 dni – " + $(if ($g.awariaGl) { [string]$g.awariaGl } else { 'w raporcie stabilność gry na wersję sterownika' })) }   # v8
     $optL = $true; try { $optL = [bool](Get-UstawieniaTrybu).optLegion } catch {}   # v23: tryb gry sam włącza Tryb własny na czas gry
     if ($g.legionTryb -and $g.legionTryb -ne 'godmode' -and -not $optL) { $u.Add('Legion Toolkit nie jest w trybie własnym – ustaw Tryb własny') }
     if ($g.bench -and -not $g.bench.po -and $g.bench.dni -le 14) { $u.Add('po zmianie (' + (Get-OpisZmiany $g.bench.zmiana) + ') zrób benchmark w grze przed pierwszym meczem – porównam go z poprzednią wersją') }   # v3
@@ -2797,6 +2798,10 @@ function Invoke-TickGlowny {
         if ($script:statOk) { try { Receive-PomocnikWyniki } catch {}; try { Test-PomocnikPoInstalacji } catch {} }   # v21: odpowiedzi pomocnika systemowego; v23: konfiguracja po włączeniu
         if ($script:statOk -and -not $script:pomSpr -and ($teraz - $script:startZ).TotalSeconds -ge 60 -and -not $script:sesja -and -not $script:graDziala) {   # v21: przerwana sesja zostawiła zmiany na czas gry
             $script:pomSpr = $true
+            try {   # v40: sesja przerwana wyłączeniem komputera – sprząta i zapisuje ją strażnik (ten sam co po awarii trybu gry)
+                if (Test-Path $stanPath) { $stP = [IO.File]::ReadAllText($stanPath) | ConvertFrom-Json; $ppS = $null; try { $ppS = Get-CimInstance Win32_Process -Filter "ProcessId=$([int]$stP.pid)" -ErrorAction Stop } catch {}
+                    if ([int]$stP.pid -and -not ($ppS -and [string]$ppS.CommandLine -match 'Graj_COD\.ps1')) { LogZ 'Poprzednia sesja przerwana (wyłączenie komputera) – strażnik sprząta i zapisuje ją'; Start-Process "$env:SystemRoot\System32\conhost.exe" -ArgumentList '--headless', 'powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + (Join-Path $PSScriptRoot 'Straznik_COD.ps1') + '"'), '-GlownyPid', [string][int]$stP.pid, '-PoStarcie' } }
+            } catch { LogZ ('Przerwana sesja: ' + $_.Exception.Message) }
             try { $psS = Get-PomocnikStan; if ($psS -and $psS.sesja -and $psS.sesja.aktywna -and -not (Test-Path (Join-Path $PSScriptRoot 'Graj_COD.stan.json'))) { LogZ 'Pomocnik: zmiany na czas gry zostały po przerwanej sesji – przywracam'; [void](Stop-PomocnikSesja) } } catch {}
         }
         if ($script:akt.bg) { [void](Receive-AktZadanie) }   # v9: aktualizacje

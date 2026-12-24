@@ -262,6 +262,7 @@ function Show-PytanieZamknijGre {
         Log ("Wyjście z gry z panelu trybu gry (jak Alt+F4; okien: $n)")
     }
 }
+# v64 (24.12.2026, COD Godmode 1.33.3): sesja domknięta przed czekaniem na pomocnika; po przerwanej sesji pomocnik zaczyna od nowa.
 # v63 (23.12.2026, COD Godmode 1.33.1): zmiany instancji w DMZ osobno – nie liczą się jako rajdy.
 # v62 (23.12.2026, COD Godmode 1.33.0): awaria z raportu gry w Doradcy, dzienniku i powiadomieniu; awaria naprawiona aktualizacją gry.
 # v61 (23.12.2026, COD Godmode 1.32.0): ostrzeżenie, gdy karta zwalnia z gorąca w rajdzie; werdykt „przed i po” dla wentylatorów, pola
@@ -1511,6 +1512,7 @@ if ($script:statOk) {
 }
 # 1c. v44: pomocnik systemowy – zmiany na czas gry (gdy włączony w Ustawienia → System)
 $script:pomSesja = $false
+if ($script:statOk -and $prev -and -not $prevAlive) { try { if (Reset-PomocnikSesja) { Log 'Pomocnik systemowy: cofnięte zmiany, które zostały po przerwanej sesji' } } catch {} }   # v64
 if ($script:statOk) { try { if (Start-PomocnikSesja) { $script:pomSesja = $true; Log 'Pomocnik systemowy: zmiany na czas gry (wg Ustawienia → System) – szczegóły w dzienniku ikony' } } catch {} }
 # 1d. v45: optymalizacja na czas gry – Tryb własny Legion + zasilanie Windows „Najlepsza wydajność” (wg Ustawienia → Tryb gry)
 $script:optSesja = [ordered]@{}
@@ -1888,12 +1890,13 @@ finally {
         try { $tsk = Get-TloSkoki 3; if (@($tsk).Count) { Log ('Strażnik w tle: ' + (Format-TloSkoki $tsk) + ' – ' + ((@($tsk) | ForEach-Object { $_.nazwa + ': ' + (Get-RadaPrzeszkody $_.nazwa) }) -join '; ')) } else { Log 'Strażnik w tle: bez skoków procesora i dysku w tle' } } catch {}   # v44
     }
 
+    # v64: wszystko przywrócone i sesja zapisana – plik stanu usuwany od razu (wcześniej dopiero po czekaniu do 15 s na pomocnika; wyłączenie komputera w tym czasie = „sesja przerwana”)
+    try { Remove-Item $stanPath -Force -ErrorAction SilentlyContinue } catch {}
+
     if ($script:statOk -and $sessionStart -and $script:pomSesja) {   # v49: proces System (pomocnik v3 kończy próbkowanie kilka sekund po prośbie sesja-koniec)
         try { $pst = Get-PomocnikStan; if ($pst -and [int]$pst.wersja -ge 3) { $sS = $null; for ($i = 0; $i -lt 15 -and -not $sS; $i++) { $sS = Get-SystemSterowniki $sessionStart; if (-not $sS) { Start-Sleep -Seconds 1 } }; if ($sS) { Log ('Proces System w sesji: ' + (Format-SystemSterowniki $sS)) } else { Log 'Proces System w sesji: brak podsumowania od pomocnika (dziennik pomocnika)' } } } catch {}
     }
 
-    # Sesja zakończona poprawnie → usuń plik stanu
-    try { Remove-Item $stanPath -Force -ErrorAction SilentlyContinue } catch {}
     if ($script:powerEvt) { try { Unregister-Event -SourceIdentifier 'CodPower' -ErrorAction SilentlyContinue } catch {} }
     Log 'KONIEC trybu gry'
     if ($script:statOk) { try { Save-BledyCiche 'tryb gry (koniec)' } catch {} }   # v33: dziennik cichych błędów

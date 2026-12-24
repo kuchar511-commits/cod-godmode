@@ -15,6 +15,7 @@
 # v25 (29.11.2026, 1.10.0): Get-RaportSkok – raport otwarty od razu na meczu / sekcji (plik przejściowy z przekierowaniem,
 #      bo Windows gubi #kotwicę przy otwieraniu pliku); Start-Raport -Kotwica. 1.10.1: VRAM w statystykach GPU (vMax, vTot, v95Pct),
 #      „brak zdarzeń w dzienniku” jako szum diagnostyki.
+# v57 (24.12.2026, 1.33.3): awaria na mapie „frontend” = lobby; wspólna przyczyna tylko dla tej samej awarii; Reset-PomocnikSesja.
 # v56 (23.12.2026, 1.33.1): zmiana instancji w DMZ (odcinek <6 min tuż przed następnym) nie liczy się jako rajd.
 # v55 (23.12.2026, 1.33.0): tryb gry (trybGry: dmz | wz | mp) w nazwach i poradach; awarie z raportów gry (crash_reports\*.zip): sygnatura,
 #      winny (gra / sterownik / program), powrót po aktualizacji gry; karta sesji przez Tr (język i tryb).
@@ -2220,6 +2221,12 @@ function Start-PomocnikSesja {   # tryb gry, start: wstrzymanie Windows Update /
     return (Invoke-Pomocnik 'sesja-start' $o)
 }
 function Stop-PomocnikSesja { return (Invoke-Pomocnik 'sesja-koniec' @{}) }
+function Reset-PomocnikSesja([int]$Sek = 12) {   # v57: zmiany pomocnika zostały po sesji przerwanej wyłączeniem komputera – najpierw cofnięcie, inaczej nowy start byłby pominięty
+    $ps = Get-PomocnikStan; if (-not $ps -or -not $ps.sesja -or -not $ps.sesja.aktywna) { return $false }
+    if (-not (Stop-PomocnikSesja)) { return $false }
+    for ($i = 0; $i -lt $Sek * 2; $i++) { Start-Sleep -Milliseconds 500; $ps = Get-PomocnikStan; if ($ps -and -not ($ps.sesja -and $ps.sesja.aktywna)) { Start-Sleep -Milliseconds 700; return $true } }
+    return $false
+}
 # v39 (1.25.0): proces System w sesji – podsumowanie diagnostyki pomocnika v3 (sterowniki, w których startują wątki zajmujące procesor)
 function Get-SystemSterowniki([datetime]$Od) {   # wiersz sesji, która trwała jeszcze po $Od (start gry); $null = brak
     try {
@@ -2484,7 +2491,7 @@ function Read-RaportAwarii([string]$Plik) {
         $t = (Get-Item $Plik).LastWriteTime
         if ([string]$j.crash_time -match '(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)') { $t = [datetime]::SpecifyKind([datetime]::ParseExact($matches[1], 'yyyy-MM-dd HH:mm:ss', $statIc), 'Utc').ToLocalTime() }
         $gfx = ([string]$j.gfx_error_desc + ' ' + [string]$j.gfx_error_removed_desc).Trim(); $mod = [string]$j.crashed_module_file; $kod = ([string]$j.exception_code) -replace '^0x', ''
-        $m = $(if ($j.is_bootcrash -eq $true) { 'start' } elseif ([string]$j.map -and [string]$j.map -notlike '<*' -and [double]$j.gametime_sec -gt 0) { 'mecz' } else { 'menu' })
+        $m = $(if ($j.is_bootcrash -eq $true) { 'start' } elseif ([string]$j.map -and [string]$j.map -notlike '<*' -and [string]$j.map -notlike '*frontend*' -and [double]$j.gametime_sec -gt 0) { 'mecz' } else { 'menu' })
         return @{ t = $t; moment = $m; modul = $mod; kod = $kod; sygnatura = [string]$j.crash_signature; mapa = $(if ([string]$j.map -like '<*') { '' } else { [string]$j.map }); sek = $(if ($m -eq 'mecz') { [string][int]$j.gametime_sec } else { '' }); kompilacja = [string]$j.changelist; winny = (Get-WinnyAwarii $mod $kod $gfx); raport = (Split-Path $Plik -Leaf) }
     } catch { return $null } finally { if ($zip) { $zip.Dispose() }; if ($fs) { $fs.Dispose() } }
 }
@@ -2500,7 +2507,8 @@ function Update-AwarieZRaportow {   # nowe raporty gry → historia_awarii.csv (
         try { $mam = $mx.WaitOne(5000) } catch [System.Threading.AbandonedMutexException] { $mam = $true }; if (-not $mam) { return 0 }
         $wsz = New-Object System.Collections.Generic.List[object]; foreach ($x in @(Read-Awarie)) { $wsz.Add($x) }
         $znane = @{}; foreach ($x in $wsz) { if ($x.raport) { $znane[[string]$x.raport] = 1 } }
-        $nowe = @($zipy | Where-Object { -not $znane.ContainsKey($_.Name) }); if (-not $nowe.Count) { return 0 }
+        $popr = $false; foreach ($x in $wsz) { if ($x.moment -eq 'mecz' -and [string]$x.mapa -like '*frontend*') { $x.moment = 'menu'; $x.sek = ''; $popr = $true } }   # v57: mapa „frontend” = lobby, nie mecz (24.12)
+        $nowe = @($zipy | Where-Object { -not $znane.ContainsKey($_.Name) }); if (-not $nowe.Count -and -not $popr) { return 0 }
         $hw = @(); try { if (Test-Path $histWersjiPath) { $hw = @(Import-Csv $histWersjiPath -Delimiter ';' -Encoding UTF8) } } catch {}
         $lacza = @($(if (Test-Path $netLogDir) { Get-ChildItem $netLogDir -Filter 'lacze_*.csv' -File -ErrorAction SilentlyContinue | Sort-Object Name })); $n = 0
         foreach ($f in $nowe) {
@@ -2555,8 +2563,14 @@ function Format-StanAwarii($G) {
     }
 }
 function Format-AwariaKrotko($G) {   # jedno zdanie do panelu i powiadomienia
-    $gdzie = $(if ($G.moment -eq 'mecz') { 'w meczu' + $(if (@($G.sek).Count) { ' (w {0}. minucie)' -f [Math]::Max(1, [int][Math]::Ceiling($G.sek[-1] / 60.0)) } else { '' }) } elseif ($G.moment -eq 'start') { 'przy starcie' } elseif ($G.moment -eq 'wyjscie') { 'przy wyjściu' } else { 'w menu' })
+    $gdzie = $(if ($G.moment -eq 'mecz') { 'w meczu' + $(if (@($G.sek).Count) { ' (w {0}. minucie)' -f [Math]::Max(1, [int][Math]::Ceiling($G.sek[-1] / 60.0)) } else { '' }) } elseif ($G.moment -eq 'start') { 'przy starcie' } elseif ($G.moment -eq 'wyjscie') { 'przy wyjściu' } elseif ([string]$G.mapa -like '*frontend*') { 'w lobby' } else { 'w menu' })
     return ('gra wywaliła się {0} – {1}{2}{3}' -f $gdzie, (Format-WinnyAwarii $G), $(if ($G.n -ge 2) { ', {0}. raz' -f $G.n } else { '' }), $(if ($G.stan -eq 'wrocila') { ', wróciła mimo aktualizacji gry' } else { '' }))
+}
+function Get-PrzyczynaAwariiMeczu([int]$Dni = 7) {   # v57: wspólna przyczyna awarii w meczu z ostatnich dni – tylko gdy to naprawdę ta sama awaria
+    $od = (Get-Date).Date.AddDays(-$Dni + 1); $a = @(Read-Awarie | Where-Object { $_.moment -eq 'mecz' -and $_.t -ge $od }); if ($a.Count -lt 2) { return '' }
+    $k = @($a | ForEach-Object { if ($_.sygnatura) { [string]$_.sygnatura } else { "$($_.modul) $($_.kod)" } } | Select-Object -Unique)
+    if ($k.Count -gt 1) { return 'różne przyczyny, szczegóły w raporcie' }
+    $g = @(Get-AwarieGrupy | Where-Object { $_.syg -eq $k[0] })[0]; if ($g) { return (Format-WinnyAwarii $g) }; return ''
 }
 function Get-AwariaSesji([datetime]$Od) {   # ostatnia awaria z raportu gry od podanej chwili (bez awarii przy wyjściu)
     $a = @(Read-Awarie | Where-Object { $_.raport -and $_.t -ge $Od -and $_.moment -ne 'wyjscie' }) | Select-Object -Last 1; if (-not $a) { return $null }

@@ -616,10 +616,10 @@ DOK.update({'W co grasz': 'What you play', 'Od tego zależą nazwy i porady w pa
  'w meczu': 'in a match', 'przy starcie': 'at start', 'przy wyjściu': 'on exit', 'w menu': 'in menu', 'moment nieznany': 'moment unknown', 'przyczyny w tabeli powyżej': 'causes in the table above',
  'ten sam błąd gry, nie sterownik ani karta': 'the same game bug, not the driver or GPU', 'najpewniej błąd gry': 'most likely a game bug', 'sterownik albo karta graficzna': 'graphics driver or GPU', 'przyczyna nieznana': 'cause unknown',
  'wróciła mimo aktualizacji gry': 'came back despite a game update', 'czeka na aktualizację gry': 'waiting for a game update', 'Awaria gry – przyczyna i sprzątanie': 'Game crash – cause and cleanup', 'Awaria gry': 'Game crash', 'Awaria gry naprawiona': 'Game crash fixed'})
-WZ[:0] = [(r'^[Gg]ra wywaliła się (w meczu|przy starcie|przy wyjściu|w menu)(?: \(w (\d+)\. minucie\))? – (ten sam błąd gry, nie sterownik ani karta|najpewniej błąd gry|sterownik albo karta graficzna|przyczyna nieznana), (\d+)\. raz\.?(?: Szczegóły w raporcie\.)?$', r'Game crashed $T1 (minute $2) – $T3, time no. $4.'),
- (r'^[Gg]ra wywaliła się (w meczu|przy starcie|przy wyjściu|w menu)(?: \(w (\d+)\. minucie\)) – (.+?)\.?(?: Szczegóły w raporcie\.)?$', r'Game crashed $T1 (minute $2) – $T3.'),
- (r'^[Gg]ra wywaliła się (przy starcie|przy wyjściu|w menu|w meczu) – (.+?)\.?(?: Szczegóły w raporcie\.)?$', r'Game crashed $T1 – $T2.'),
- (r'^gra wywaliła się w meczu (\d+) razy w 7 dni – (ten sam błąd gry.*|najpewniej.*|sterownik albo.*|obcy program.*|przyczyna.*)$', r'the game crashed in a match $1 times in 7 days – $T2'),
+WZ[:0] = [(r'^[Gg]ra wywaliła się (w meczu|przy starcie|przy wyjściu|w menu|w lobby)(?: \(w (\d+)\. minucie\))? – (ten sam błąd gry, nie sterownik ani karta|najpewniej błąd gry|sterownik albo karta graficzna|przyczyna nieznana), (\d+)\. raz\.?(?: Szczegóły w raporcie\.)?$', r'Game crashed $T1 (minute $2) – $T3, time no. $4.'),
+ (r'^[Gg]ra wywaliła się (w meczu|przy starcie|przy wyjściu|w menu|w lobby)(?: \(w (\d+)\. minucie\)) – (.+?)\.?(?: Szczegóły w raporcie\.)?$', r'Game crashed $T1 (minute $2) – $T3.'),
+ (r'^[Gg]ra wywaliła się (przy starcie|przy wyjściu|w menu|w meczu|w lobby) – (.+?)\.?(?: Szczegóły w raporcie\.)?$', r'Game crashed $T1 – $T2.'),
+ (r'^gra wywaliła się w meczu (\d+) razy w 7 dni – (ten sam błąd gry.*|najpewniej.*|sterownik albo.*|obcy program.*|przyczyna.*|różne.*)$', r'the game crashed in a match $1 times in 7 days – $T2'),
  (r'^obcy program w grze \((.+)\)$', r'another program inside the game ($1)'), (r'^nie wróciła po aktualizacji gry \((.+) h grania\)$', r'did not come back after a game update ($1 h played)'),
  (r'^po aktualizacji gry sprawdzam: (.+) z (.+) h grania bez niej$', r'checking after a game update: $1 of $2 h played without it'),
  (r'^Awaria, która wywaliła grę (\d+) razy, nie wróciła po aktualizacji gry \((.+) h grania\)\.$', r'The crash that closed the game $1 times did not come back after the game update ($2 h played).'),
@@ -675,3 +675,5 @@ WZ[:0] = [(r'^prawdziwe klatki (\d+)/s$', r'real frames $1/s'), (r'^(\d+) w (\d+
 DOK.setdefault('Opóźnienie', 'Latency'); DOK.setdefault('Balans', 'Balanced'); DOK.setdefault('własny', 'custom')
 # 1.33.1: zmiana instancji (DMZ)
 DOK.update({'zmiana instancji': 'instance change', 'przygaszony = zmiana instancji': 'dimmed = instance change'}); WZ[:0] = [(r'^Mecze · kolor = czas na (.+?) · okrągły lekki, kwadratowy ciężki · przygaszony = zmiana instancji$', r'Matches · color = time at $1 · round light, square heavy · dimmed = instance change'), (r'^(\d+) zmian\S* instancji$', r'instance changes: $1')]
+# 1.33.3
+DOK.update({'w lobby': 'in the lobby', 'różne przyczyny, szczegóły w raporcie': 'different causes, details in the report'})

@@ -127,6 +127,7 @@ function Get-SeriaZCsv([string]$Path, [int]$Max = 1200) {
     return $o
 }
 
+# v48 (24.12.2026, 1.33.3): uzupełnianie historii meczów po przerwanych sesjach; awaria w lobby.
 # v47 (23.12.2026, 1.33.1): zmiany instancji w DMZ osobno na liście rajdów i poza ich liczbą.
 # v46 (23.12.2026, 1.33.0): tabela „Awarie gry · co się powtarza”, słownictwo trybu (DMZ: rajd), rady tłumaczone zdanie po zdaniu,
 #      wykres po zwężeniu okna nie rozpycha strony.
@@ -1380,7 +1381,7 @@ const CELN = (D && D.celN >= 30) ? D.celN : 240;   // v29: cel klatek z limitu g
     if (!g.length) { t.innerHTML = '<tbody><tr><td class="l d">brak awarii w historii</td></tr></tbody>'; return; }
     const gd = { mecz: 'w meczu', start: 'przy starcie', wyjscie: 'przy wyjściu', menu: 'w menu' };
     t.innerHTML = '<thead><tr><th class="l">OSTATNIO</th><th>RAZY</th><th class="l">GDZIE</th><th class="l">PRZYCZYNA</th><th class="l">PO AKTUALIZACJI GRY</th><th class="l">SZCZEGÓŁY</th></tr></thead><tbody>' +
-      g.map(a => `<tr><td class="l">${esc(a.ost)}</td><td class="${a.n >= 2 && a.moment === 'mecz' ? 'w' : ''}">${a.n}</td><td class="l">${esc(gd[a.moment] || 'moment nieznany')}${lista(a.min).length ? ` <span class="d">· ${lista(a.min).slice(-5).join(', ')} min</span>` : ''}</td><td class="l">${esc(a.przyczyna)}</td><td class="l">${esc(a.stan)}</td><td class="l d">${esc(a.szczeg)}</td></tr>`).join('') + '</tbody>';
+      g.map(a => `<tr><td class="l">${esc(a.ost)}</td><td class="${a.n >= 2 && a.moment === 'mecz' ? 'w' : ''}">${a.n}</td><td class="l">${esc(a.lob ? 'w lobby' : gd[a.moment] || 'moment nieznany')}${lista(a.min).length ? ` <span class="d">· ${lista(a.min).slice(-5).join(', ')} min</span>` : ''}</td><td class="l">${esc(a.przyczyna)}</td><td class="l">${esc(a.stan)}</td><td class="l d">${esc(a.szczeg)}</td></tr>`).join('') + '</tbody>';
   }
 
   // ---------- v28: TAGI SESJI – porównanie sesji oznaczonych w panelu końcowym ----------
@@ -1529,6 +1530,32 @@ function trWezel(n) {
 </html>
 '@
 
+# v48 (1.33.3): sesje ≥20 min z ostatnich 14 dni bez wierszy w historii meczów (komputer wyłączony, zanim tryb gry je zapisał) – uzupełnienie
+# z pomiarów łącza policzonych już do raportu; wiersze w kolejności czasu, kopia poprzedniego pliku w _kopie_zapasowe
+function Add-BrakujaceMecze($Sesje, $Mecze) {
+    $hm = Join-Path $PSScriptRoot 'historia_meczow.csv'; if (-not (Test-Path $hm)) { return 0 }
+    if (@(Get-Process -Name $codProcNames -ErrorAction SilentlyContinue).Count) { return 0 }
+    $lin = @([IO.File]::ReadAllLines($hm, [Text.Encoding]::UTF8) | Where-Object { $_ }); if ($lin.Count -lt 2) { return 0 }
+    $sa = @{}; foreach ($l in ($lin | Select-Object -Skip 1)) { $sa[$l.Split(';')[0]] = 1 }
+    $od = (Get-Date).Date.AddDays(-14).ToString('yyyy-MM-dd'); $brak = @(Read-HistoriaSesji | Where-Object { $_.plik_lacza -and -not $sa.ContainsKey([string]$_.plik_lacza) -and [string]$_.data -ge $od -and (ConvertTo-Liczba $_.minuty) -ge 20 -and $Mecze[[string]$_.plik_lacza] })
+    if (-not $brak.Count) { return 0 }
+    $ag = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'Graj_COD.ps1'), [ref]$null, [ref]$null)
+    foreach ($nf in 'Get-RodzajMeczu', 'Add-MeczeHistoria') { $fn = $ag.Find({ param($a) $a -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $a.Name -eq $nf }, $true); if (-not $fn) { return 0 }; . ([scriptblock]::Create($fn.Extent.Text)) }
+    $meczeHistCols = @($lin[0].TrimStart([char]0xFEFF) -split ';'); $meczeHistPath = Join-Path $env:TEMP ('cod_brak_' + $PID + '.csv'); $nowe = New-Object System.Collections.Generic.List[string]
+    try {
+        foreach ($s in $brak) {
+            $mm = @($Mecze[[string]$s.plik_lacza] | Where-Object { $_ -and $_.typ -eq 'mecz' -and $null -ne $_.lim }); if (-not $mm.Count) { continue }
+            if (Test-Path $meczeHistPath) { Remove-Item $meczeHistPath -Force }
+            Add-MeczeHistoria ([string]$s.plik_lacza) $mm; foreach ($l in @([IO.File]::ReadAllLines($meczeHistPath, [Text.Encoding]::UTF8) | Select-Object -Skip 1)) { if ($l) { $nowe.Add($l) } }
+        }
+    } finally { if (Test-Path $meczeHistPath) { Remove-Item $meczeHistPath -Force } }
+    if (-not $nowe.Count) { return 0 }
+    $kd = Join-Path $PSScriptRoot '_kopie_zapasowe'; if (-not (Test-Path $kd)) { New-Item -ItemType Directory -Force -Path $kd | Out-Null }; Copy-Item $hm (Join-Path $kd ('historia_meczow.csv.backup_' + (Get-Date -Format 'yyyyMMdd_HHmmss'))) -Force
+    $wsz = New-Object System.Collections.Generic.List[string]; $wst = @{}; foreach ($l in $nowe) { $p = $l.Split(';')[0]; if (-not $wst[$p]) { $wst[$p] = New-Object System.Collections.Generic.List[string] }; $wst[$p].Add($l) }
+    $wsz.Add($lin[0]); foreach ($l in ($lin | Select-Object -Skip 1)) { $p = $l.Split(';')[0]; foreach ($q in @($wst.Keys | Where-Object { [string]::CompareOrdinal($_, $p) -lt 0 } | Sort-Object)) { $wsz.AddRange($wst[$q]); $wst.Remove($q) }; $wsz.Add($l) }   # nazwa pliku łącza = czas startu sesji
+    foreach ($q in @($wst.Keys | Sort-Object)) { $wsz.AddRange($wst[$q]) }
+    $wsz[0] = $wsz[0].TrimStart([char]0xFEFF); [IO.File]::WriteAllLines($hm, $wsz, (New-Object System.Text.UTF8Encoding($true))); return $nowe.Count
+}
 # v42: historia meczów i przycięcia sesji policzone od nowa z zapisanych plików łącza (po zmianie podziału na mecze)
 function Update-HistoriaPrzeliczona([string]$Znacznik) {
     $hm = Join-Path $PSScriptRoot 'historia_meczow.csv'; if (-not (Test-Path $hm)) { return 'brak historii meczów' }
@@ -1635,6 +1662,7 @@ try {
     $msZ = { param($s) try { [double]([DateTimeOffset][datetime]::ParseExact([string]$s, 'yyyy-MM-dd HH:mm', $statIc)).ToUnixTimeMilliseconds() } catch { $null } }
     $wersje = New-Object System.Collections.ArrayList; $meczeH = New-Object System.Collections.ArrayList
     try { $pW = Join-Path $PSScriptRoot 'historia_wersji.csv'; if (Test-Path $pW) { foreach ($r in @(Import-Csv $pW -Delimiter ';' -Encoding UTF8)) { [void]$wersje.Add(@{ od = $(if ($r.od) { & $msZ $r.od } else { $null }); sk = [string]$r.skladnik; w = [string]$r.wersja; p = [string]$r.poprzednia; opis = [string]$r.opis }) } } } catch {}
+    try { $nUz = Add-BrakujaceMecze $sesje $mecze; if ($nUz) { Log ('Historia meczów: uzupełniona o ' + $nUz + ' odcinków z przerwanych sesji') } } catch { Log ('Historia meczów – uzupełnienie: ' + $_.Exception.Message) }   # v48
     try { $pM = Join-Path $PSScriptRoot 'historia_meczow.csv'; if (Test-Path $pM) { foreach ($r in @(Merge-MeczeWiersze @(Import-Csv $pM -Delimiter ';' -Encoding UTF8))) { [void]$meczeH.Add(@{ t = (& $msZ ("$($r.data) $($r.od)")); r = [string]$r.rodzaj; min = (ConvertTo-Liczba $r.min); lim = (ConvertTo-Liczba $r.lim); lat = (ConvertTo-Liczba $r.lat); p50w = (ConvertTo-Liczba $r.p50w); wmin = (ConvertTo-Liczba $r.wmin) }) } } } catch {}   # v37: przycięcia w walce
     # v27: awarie gry – historia_awarii.csv (moment w meczu / przy wyjściu) + starsze z dziennika trybu gry (moment nieznany albo „przy zamykaniu”)
     try { [void](Update-AwarieZRaportow) } catch {}   # v46: raporty awarii gry
@@ -1653,7 +1681,7 @@ try {
     } catch {}
     $awGrupy = @(); try {   # v46: awarie wg sygnatury (historia + starsze z dziennika trybu gry)
         $awW = @(Read-Awarie); $awDz = @($awarie | ForEach-Object { $tA = [DateTimeOffset]::FromUnixTimeMilliseconds([long]$_.t).LocalDateTime; if ($_.mod -and -not @($awW | Where-Object { [Math]::Abs(($_.t - $tA).TotalSeconds) -le 180 }).Count) { [pscustomobject]@{ t = $tA; moment = $(if ($_.m -eq '?') { '' } else { $_.m }); modul = $_.mod; kod = $_.kod; sygnatura = ''; winny = ''; mapa = ''; sek = '' } } })
-        $awGrupy = @(Get-AwarieGrupy @($awW + $awDz) | Select-Object -First 12 | ForEach-Object { @{ ost = $_.ost.ToString('dd.MM.yyyy HH:mm'); n = $_.n; moment = $_.moment; min = @($_.sek | ForEach-Object { [Math]::Max(1, [int][Math]::Ceiling($_ / 60.0)) }); przyczyna = (Format-WinnyAwarii $_); stan = (Format-StanAwarii $_); szczeg = ((@($_.modul, $(if ($_.kod) { '0x' + $_.kod }), $(if ($_.syg -match '^([0-9A-F]{8})-') { $matches[1] })) | Where-Object { $_ }) -join ' · ') } })
+        $awGrupy = @(Get-AwarieGrupy @($awW + $awDz) | Select-Object -First 12 | ForEach-Object { @{ ost = $_.ost.ToString('dd.MM.yyyy HH:mm'); n = $_.n; moment = $_.moment; lob = $(if ([string]$_.mapa -like '*frontend*') { 1 } else { $null }); min = @($_.sek | ForEach-Object { [Math]::Max(1, [int][Math]::Ceiling($_ / 60.0)) }); przyczyna = (Format-WinnyAwarii $_); stan = (Format-StanAwarii $_); szczeg = ((@($_.modul, $(if ($_.kod) { '0x' + $_.kod }), $(if ($_.syg -match '^([0-9A-F]{8})-') { $matches[1] })) | Where-Object { $_ }) -join ' · ') } })
     } catch {}
     $trybR = ''; try { $trybR = [string](Get-TrybGry) } catch {}
     $tagi = @{}; try { $tagi = Get-TagiSesji } catch {}   # v28

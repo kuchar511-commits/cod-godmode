@@ -3,11 +3,12 @@
 # przywraca OneDrive i iCloud, zapisuje sesję w historii (z pomiarów łącza) i odnotowuje to w Graj_COD.log.
 # Uruchamiany automatycznie przez Graj_COD.ps1. Autor: claude-opus-5-5, 6.11.2026 (v6)
 # v7 (02.12.2026, 1.16.0): OneDrive przywracany z jego prawdziwej lokalizacji (profil użytkownika albo Program Files).
+# v10 (24.12.2026, 1.33.3): -PoStarcie – domyka sesję przerwaną wyłączeniem komputera (uruchamia go ikona przy zegarze po starcie Windows).
 # v9 (09.12.2026, 1.23.0): powrót trybu Legion i trybu zasilania Windows sprzed gry (optymalizacja na czas gry), gdy tryb gry zginął.
 # v10 (10.12.2026, 1.26.0): programy w tle z trybu wydajności (rdzenie E) z powrotem, gdy tryb gry zginął (tlo_oszczedne.json).
 # v8 (08.12.2026, 1.22.0): cofnięcie zmian pomocnika systemowego na czas gry (Windows Update, indeksowanie, Wi-Fi), gdy tryb gry zginął.
 
-param([int]$GlownyPid)
+param([int]$GlownyPid, [switch]$PoStarcie)
 
 try { [System.Diagnostics.Process]::GetCurrentProcess().PriorityClass = 'Idle' } catch {}
 $utf8 = New-Object System.Text.UTF8Encoding($false)
@@ -16,9 +17,11 @@ function Log($t) { try { [IO.File]::AppendAllText($log, ('{0:yyyy-MM-dd HH:mm:ss
 $stanPath = Join-Path $PSScriptRoot 'Graj_COD.stan.json'
 
 if (-not $GlownyPid) { exit }
-try { $glowny = [System.Diagnostics.Process]::GetProcessById($GlownyPid) } catch { exit }
-try { $glowny.WaitForExit() } catch {}
-Start-Sleep -Seconds 3
+if (-not $PoStarcie) {   # v10: -PoStarcie – ikona przy zegarze znalazła sesję przerwaną wyłączeniem komputera (tego procesu już nie ma)
+    try { $glowny = [System.Diagnostics.Process]::GetProcessById($GlownyPid) } catch { exit }
+    try { $glowny.WaitForExit() } catch {}
+    Start-Sleep -Seconds 3
+}
 
 # Tryb gry posprzątał sam (usunął plik stanu) albo działa już nowa sesja → nic do zrobienia
 if (-not (Test-Path $stanPath)) { exit }
@@ -49,5 +52,5 @@ try {
     Add-SesjaPrzerwana $stan
     Start-Raport
 } catch {}
-try { Remove-Item $stanPath -Force -ErrorAction SilentlyContinue } catch {}
+try { if ([int]([IO.File]::ReadAllText($stanPath) | ConvertFrom-Json).pid -eq $GlownyPid) { Remove-Item $stanPath -Force -ErrorAction SilentlyContinue } } catch {}   # v10: nie usuwa stanu nowej sesji, która ruszyła w trakcie sprzątania
 Log 'KONIEC trybu gry (posprzątał strażnik)'

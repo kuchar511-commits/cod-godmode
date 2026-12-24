@@ -4240,6 +4240,14 @@ $script:TrDaneEN = @'
 [
 "przygaszony = zmiana instancji",
 "dimmed = instance change"
+],
+[
+"w lobby",
+"in the lobby"
+],
+[
+"różne przyczyny, szczegóły w raporcie",
+"different causes, details in the report"
 ]
 ],
 "wz": [
@@ -4464,19 +4472,19 @@ $script:TrDaneEN = @'
 "update ($1) in the background – ends by itself; if it returns every session, turn off its autostart"
 ],
 [
-"^[Gg]ra wywaliła się (w meczu|przy starcie|przy wyjściu|w menu)(?: \\(w (\\d+)\\. minucie\\))? – (ten sam błąd gry, nie sterownik ani karta|najpewniej błąd gry|sterownik albo karta graficzna|przyczyna nieznana), (\\d+)\\. raz\\.?(?: Szczegóły w raporcie\\.)?$",
+"^[Gg]ra wywaliła się (w meczu|przy starcie|przy wyjściu|w menu|w lobby)(?: \\(w (\\d+)\\. minucie\\))? – (ten sam błąd gry, nie sterownik ani karta|najpewniej błąd gry|sterownik albo karta graficzna|przyczyna nieznana), (\\d+)\\. raz\\.?(?: Szczegóły w raporcie\\.)?$",
 "Game crashed $T1 (minute $2) – $T3, time no. $4."
 ],
 [
-"^[Gg]ra wywaliła się (w meczu|przy starcie|przy wyjściu|w menu)(?: \\(w (\\d+)\\. minucie\\)) – (.+?)\\.?(?: Szczegóły w raporcie\\.)?$",
+"^[Gg]ra wywaliła się (w meczu|przy starcie|przy wyjściu|w menu|w lobby)(?: \\(w (\\d+)\\. minucie\\)) – (.+?)\\.?(?: Szczegóły w raporcie\\.)?$",
 "Game crashed $T1 (minute $2) – $T3."
 ],
 [
-"^[Gg]ra wywaliła się (przy starcie|przy wyjściu|w menu|w meczu) – (.+?)\\.?(?: Szczegóły w raporcie\\.)?$",
+"^[Gg]ra wywaliła się (przy starcie|przy wyjściu|w menu|w meczu|w lobby) – (.+?)\\.?(?: Szczegóły w raporcie\\.)?$",
 "Game crashed $T1 – $T2."
 ],
 [
-"^gra wywaliła się w meczu (\\d+) razy w 7 dni – (ten sam błąd gry.*|najpewniej.*|sterownik albo.*|obcy program.*|przyczyna.*)$",
+"^gra wywaliła się w meczu (\\d+) razy w 7 dni – (ten sam błąd gry.*|najpewniej.*|sterownik albo.*|obcy program.*|przyczyna.*|różne.*)$",
 "the game crashed in a match $1 times in 7 days – $T2"
 ],
 [
