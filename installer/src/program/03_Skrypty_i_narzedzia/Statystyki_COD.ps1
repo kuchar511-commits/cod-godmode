@@ -15,6 +15,7 @@
 # v25 (29.11.2026, 1.10.0): Get-RaportSkok – raport otwarty od razu na meczu / sekcji (plik przejściowy z przekierowaniem,
 #      bo Windows gubi #kotwicę przy otwieraniu pliku); Start-Raport -Kotwica. 1.10.1: VRAM w statystykach GPU (vMax, vTot, v95Pct),
 #      „brak zdarzeń w dzienniku” jako szum diagnostyki.
+# v59 (25.12.2026, 1.34.1): wskaźniki względem normy z 10 ostatnich sesji – Get-NormaSesji, Get-StanKlatek, Get-StanOpoznienia, Test-KartaHamuje.
 # v58 (24.12.2026, 1.34.0): powWazne – tylko najważniejsze powiadomienia (domyślnie), Send-PowiadomienieGodmode -Wazne.
 # v57 (24.12.2026, 1.33.3): awaria na mapie „frontend” = lobby; wspólna przyczyna tylko dla tej samej awarii; Reset-PomocnikSesja.
 # v56 (23.12.2026, 1.33.1): zmiana instancji w DMZ (odcinek <6 min tuż przed następnym) nie liczy się jako rajd.
@@ -847,7 +848,7 @@ function Get-LiniaGpuSesji {
 # Obciążenie GPU: średnie i % czasu na pełnym obciążeniu (≥95%). ≥20% czasu = karta ogranicza FPS (np. za wysoka rozdzielczość renderu)
 function Get-LiniaObcGpu {
     $g = Get-GpuSummary; if (-not $g) { return $null }
-    @('OBCIĄŻENIE GPU', ('ŚR. {0}% · NA LIMICIE {1}% CZASU' -f $g.avgU, $g.fullPct), $(if ($g.fullPct -ge 20) { 'warn' } else { 'ok' }))
+    @('OBCIĄŻENIE GPU', ('ŚR. {0}% · NA LIMICIE {1}% CZASU' -f $g.avgU, $g.fullPct), $(if (Test-KartaHamuje $g (Get-KlatkiSummary)) { 'warn' } else { 'ok' }))   # v59
 }
 function Format-GpuSesjiMenu {
     $g = Get-GpuSummary; if (-not $g) { return '' }
@@ -1053,7 +1054,8 @@ function Get-Doradca {
     if ($Gpu) {
         if ($Gpu.fullPct -ge 20) {
             $dlss33 = $false; try { $dlss33 = [bool]([IO.File]::ReadAllText($cfgGryPath) -match '(?m)^DLSSPerfModeMP@0;[^=]*= Ultra Performance') } catch {}   # v15
-            $rady.Add(@{ w = 80; s = 'warn'; t = ('karta na limicie {0}% czasu{1}. {2}' -f $Gpu.fullPct, $(if ($null -ne $Gpu.avgT) { ' (śr. {0} °C, maks. {1} °C)' -f $Gpu.avgT, $Gpu.maxT } else { '' }), $(if ($dlss33) { 'DLSS jest już na 33% – zapas tylko w ustawieniach grafiki albo krzywej karty.' } else { 'Mniej obciąży ją DLSS 33%.' })) })
+            $hamuje = Test-KartaHamuje $Gpu $Klatki   # v59: klatki w normie = tylko informacja
+            $rady.Add(@{ w = $(if ($hamuje) { 80 } else { 28 }); s = $(if ($hamuje) { 'warn' } else { 'info' }); t = ('karta na limicie {0}% czasu{1}. {2}' -f $Gpu.fullPct, $(if ($null -ne $Gpu.avgT) { ' (śr. {0} °C, maks. {1} °C)' -f $Gpu.avgT, $Gpu.maxT } else { '' }), $(if ($dlss33) { 'DLSS jest już na 33% – zapas tylko w ustawieniach grafiki albo krzywej karty.' } else { 'Mniej obciąży ją DLSS 33%.' })) })
         } elseif ($Gpu.avgU -lt 75 -and $Gpu.fullPct -lt 5 -and $Klatki -and $Klatki.limit -gt 0 -and $Klatki.limPct -ne $null -and $Klatki.limPct -lt 50) {
             # v15: karta wolna, a gra nie dochodzi do limitu = ogranicza procesor (np. pełne lobby Warzone, 150 graczy) – grafika nic nie zmieni
             $rady.Add(@{ w = 55; s = 'info'; t = ('procesor ogranicza klatki: karta średnio {0}%, a gra tylko {1}% meczu przy limicie {2} FPS{3} – typowe dla pełnego lobby Warzone; grafika nic tu nie zmieni.' -f $Gpu.avgU, $Klatki.limPct, $Klatki.limit, $(if ($Klatki.real) { " (prawdziwe klatki $($Klatki.real))" } else { '' })) })
@@ -1071,7 +1073,7 @@ function Get-Doradca {
     if ($Bench -and $Bench.c -and -not $Bench.c.inna -and $Bench.c.dLow -ne $null -and $Bench.c.dLow -lt -2) {
         $rady.Add(@{ w = 65; s = 'warn'; t = ('benchmark: 1% low {0} względem {1}.' -f (Format-Proc $Bench.c.dLow), $(if ($Bench.c.poprz) { 'poprzedniego przy tym samym renderze' } else { 'wzorca' })) })
     }
-    if ($Roznice -gt 0) { $rady.Add(@{ w = 40; s = 'warn'; t = "gra zmieniła $Roznice $(Get-Odmiana $Roznice 'ustawienie' 'ustawienia' 'ustawień') – poprawię przy następnym starcie." }) }
+    if ($Roznice -gt 0) { $rady.Add(@{ w = 40; s = 'info'; t = "gra zmieniła $Roznice $(Get-Odmiana $Roznice 'ustawienie' 'ustawienia' 'ustawień') – poprawię przy następnym starcie." }) }
     # v8: klatki z meczu – przycięcia ≥50 ms i z czym się zbiegały (ping / karta / procesor)
     if ($Klatki) {
         $wGrze = ($Klatki.p50gh -ne $null)   # v16: przycięcia z samej gry (generator aktywny), próg 25/h; bez tego pomiaru – stary próg 6/h
@@ -2038,6 +2040,8 @@ function Get-KlatkiSummary {
         # v16: przycięcia w samej grze (okna z działającym generatorem – bez killcamów, odradzania, lobby); null = starszy pomiar
         p50g = $(if ($null -ne $s.p50g -and [double]$s.sekG -gt 0) { [int]$s.p50g } else { $null })
         p50gh = $(if ($null -ne $s.p50g -and [double]$s.sekG -ge 60) { [Math]::Round([double]$s.p50g * 3600.0 / [double]$s.sekG, 1) } else { $null })
+        fpsG = $(if ($null -ne $s.fpsG -and [double]$s.fpsG -gt 0 -and [double]$s.sekG -ge 60) { [int][Math]::Round([double]$s.fpsG) } else { $null })   # v59: sama gra
+        low1G = $(if ($null -ne $s.low1G -and [double]$s.low1G -gt 0 -and [double]$s.sekG -ge 60) { [int][Math]::Round([double]$s.low1G) } else { $null })
         graMin = $(if ($null -ne $s.sekG -and [double]$s.sekG -gt 0) { [int][Math]::Round([double]$s.sekG / 60.0) } else { $null })
         # v18: przycięcia tylko w meczach (Graj v28: podział na mecze jak w raporcie, okna z generatorem); null = brak podziału
         p50m = $(if ($script:przycMecze) { [int]$script:przycMecze.p50 } else { $null })
@@ -2050,6 +2054,47 @@ function Get-KlatkiSummary {
         wMin = $(if ($script:przycMecze -and $null -ne $script:przycMecze.p50w -and [double]$script:przycMecze.sekW -ge 60) { [int][Math]::Round([double]$script:przycMecze.sekW / 60.0) } else { $null })
         rp = $(if ($null -ne $s.rp) { [int]$s.rp } else { $null }); rk = $(if ($null -ne $s.rk) { [int]$s.rk } else { $null }); rw = $(if ($null -ne $s.rw) { [int]$s.rw } else { $null })   # v43: rodzaj przycięć w grze
     }
+}
+# v59 (1.34.1): wskaźniki względem normy użytkownika (mediana 10 ostatnich sesji ≥20 min z tym samym limitem) zamiast sztywnych progów
+$script:normaSesji = @{ klucz = ''; w = $null }
+function Get-NormaSesji([double]$Limit = 0) {
+    $pomin = $(if ($script:netCsv) { Split-Path $script:netCsv -Leaf } else { '' }); $kl = "$pomin|$Limit"
+    if ($script:normaSesji.klucz -eq $kl) { return $script:normaSesji.w }
+    $w = $null
+    try {
+        $h = @(Read-HistoriaSesji | Where-Object { [string]$_.plik_lacza -ne $pomin -and (ConvertTo-Liczba $_.minuty) -ge 20 -and $null -ne (ConvertTo-Liczba $_.fps_limit_proc) -and ($Limit -le 0 -or [Math]::Abs([double](ConvertTo-Liczba $_.fps_limit) - $Limit) -le 10) } | Select-Object -Last 10)
+        if ($h.Count -ge 5) {
+            $mO = Get-Mediana @($h | ForEach-Object { ConvertTo-Liczba $_.opozn_sr })
+            $w = [pscustomobject]@{ n = $h.Count; lim = [Math]::Round([double](Get-Mediana @($h | ForEach-Object { ConvertTo-Liczba $_.fps_limit_proc }))); lat = $(if ($null -ne $mO) { [Math]::Round([double]$mO, 1) } else { $null }) }
+        }
+    } catch {}
+    $script:normaSesji = @{ klucz = $kl; w = $w }
+    return $w
+}
+# Klatki: uwaga dopiero, gdy czas na limicie jest o ponad 15 pkt niższy niż zwykle (i niższy niż przy podobnych meczach); bez historii – poniżej 60%
+function Get-StanKlatek($Ks, [switch]$NaZywo) {
+    if (-not $Ks -or $null -eq $Ks.limPct -or [double]$Ks.limit -lt 30) { return 'ok' }
+    if ($NaZywo -and ($null -eq $Ks.graMin -or [double]$Ks.graMin -lt 5)) { return 'ok' }   # początek sesji – za mało danych
+    if ([double]$Ks.limPct -ge 85) { return 'ok' }
+    $n = Get-NormaSesji ([double]$Ks.limit)
+    if (-not $n) { if ([double]$Ks.limPct -lt 60) { return 'warn' }; return 'ok' }
+    if ([double]$Ks.limPct -ge [double]$n.lim - 15) { return 'ok' }
+    $tm = $(if ($script:trendPanel) { $script:trendPanel.tm } else { $null })
+    if ($tm -and $null -ne $tm.limM -and $null -ne $tm.lim -and [double]$tm.limM -ge [double]$tm.lim - 15) { return 'ok' }
+    return 'warn'
+}
+# Opóźnienie: uwaga od 2 ms powyżej normy, alarm od 8 ms; bez historii – dotychczasowe progi 26 / 35 ms
+function Get-StanOpoznienia($Ms, [double]$Limit = 0) {
+    if ($null -eq $Ms) { return 'ok' }
+    $m = [double]$Ms; $n = Get-NormaSesji $Limit
+    if ($n -and $null -ne $n.lat) { if ($m -le [double]$n.lat + 2) { return 'ok' }; if ($m -le [double]$n.lat + 8) { return 'warn' }; return 'crit' }
+    if ($m -le 26) { return 'ok' }; if ($m -le 35) { return 'warn' }; return 'crit'
+}
+# Karta na 95–100% to problem tylko wtedy, gdy zabiera klatki (bez limitu klatek – jak dotąd od 20% czasu)
+function Test-KartaHamuje($Gpu, $Ks) {
+    if (-not $Gpu -or $Gpu.fullPct -lt 20) { return $false }
+    if (-not $Ks -or $null -eq $Ks.limPct -or [double]$Ks.limit -lt 30) { return $true }
+    return ([double]$Ks.limPct -lt 60 -or (Get-StanKlatek $Ks) -ne 'ok')
 }
 # v18: jedna ocena przycięć ≥50 ms – w meczach (gdy jest podział), inaczej w samej grze (generator), inaczej wszystkie okna (stary próg 6/h)
 function Get-PrzycOcena($k) {
@@ -2071,9 +2116,9 @@ function Get-PoprzedniaSesja([string]$PominPlik) {
 function Get-WerdyktPriorytetow([string]$PlikLacza) {
     $k = Get-KlatkiSummary; if (-not $k) { return $null }
     $p = Get-PoprzedniaSesja $PlikLacza
-    $okCel = ($k.limPct -ne $null -and $k.limPct -ge 90)
+    $okCel = ($k.limPct -ne $null -and (Get-StanKlatek $k) -eq 'ok')   # v59
     $dLat = if ($k.lat -ne $null -and $p -and $p.lat -ne $null) { [Math]::Round($k.lat - $p.lat, 1) } else { $null }
-    $okLat = ($dLat -eq $null -or $dLat -le 0.5)
+    $okLat = ((Get-StanOpoznienia $k.lat ([double]$k.limit)) -eq 'ok')   # v59
     [pscustomobject]@{
         cel = $(if ($k.limPct -ne $null) { "$(Get-EtykietaCelu $k.limit): $($k.limPct)% meczu" } else { $null })
         lat = $(if ($k.lat -ne $null) { "opóźn. $(Format-Ms $k.lat) ms" + $(if ($p -and $p.lat -ne $null) { " · poprz. $(Format-Ms $p.lat)" } else { '' }) } else { $null })

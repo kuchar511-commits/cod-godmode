@@ -5650,6 +5650,10 @@ $script:TrDaneEN = @'
 "short"
 ],
 [
+"zwykle",
+"usual"
+],
+[
 "lekki",
 "light"
 ],

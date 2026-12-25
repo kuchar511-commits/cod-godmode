@@ -679,3 +679,5 @@ DOK.update({'zmiana instancji': 'instance change', 'przygaszony = zmiana instanc
 DOK.update({'w lobby': 'in the lobby', 'różne przyczyny, szczegóły w raporcie': 'different causes, details in the report'})
 # 1.34.0
 DOK.update({'Tylko najważniejsze': 'Important only', 'Karta zwalnia z gorąca, awaria przez sterownik lub obcy program, gra czeka na aktualizację, sterownik zmienił ustawienie, nowa wersja programu albo jej nieudana instalacja. Reszta czeka w raporcie i panelu.': 'GPU slows down from heat, a crash caused by the driver or another program, the game waits for an update, the driver changed a setting, a new version of this program or its failed installation. The rest waits in the report and panel.'})
+# 1.34.1
+FR.append(('zwykle', 'usual'))

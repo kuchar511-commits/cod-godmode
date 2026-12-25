@@ -262,6 +262,7 @@ function Show-PytanieZamknijGre {
         Log ("Wyjście z gry z panelu trybu gry (jak Alt+F4; okien: $n)")
     }
 }
+# v66 (25.12.2026, COD Godmode 1.34.1): kafle i plakietka względem normy z ostatnich sesji, klatki z samej gry, temperatura bez fałszywych alarmów.
 # v65 (24.12.2026, COD Godmode 1.34.0): ważne powiadomienia oznaczone (karta zwalnia, awaria nie z winy gry, komunikaty trybu gry).
 # v64 (24.12.2026, COD Godmode 1.33.3): sesja domknięta przed czekaniem na pomocnika; po przerwanej sesji pomocnik zaczyna od nowa.
 # v63 (23.12.2026, COD Godmode 1.33.1): zmiany instancji w DMZ osobno – nie liczą się jako rajdy.
@@ -451,7 +452,8 @@ function Get-TrendMeczy($Mecze, [string]$PominPlik) {
     $oczek = { param($p) $v = 0.0; foreach ($q in @(@('lekki', $minL), @('ciezki', $minC))) { if ($q[1] -gt 0) { if ($null -eq $srd[$q[0]][$p]) { return $null }; $v += $q[1] / $suma * [double]$srd[$q[0]][$p] } }; return $v }
     $teraz = { param($rodz) $mm = @(@($Mecze) | Where-Object { (Get-RodzajMeczu $_) -eq $rodz }); if (-not $mm.Count) { return $null }; $w = 0.0; $s = 0.0; foreach ($x in $mm) { $w += [double]$x.min; $s += [double]$x.min * [double]$x.lim }; if ($w -gt 0) { [Math]::Round($s / $w) } else { $null } }
     $oL = & $oczek 'lim'; $oO = & $oczek 'lat'
-    [pscustomobject]@{ lim = $(if ($null -ne $oL) { [Math]::Round($oL, 1) } else { $null }); lat = $(if ($null -ne $oO) { [Math]::Round($oO, 1) } else { $null }); nL = $nL; nC = $nC
+    $sM = 0.0; foreach ($m in @($Mecze)) { $sM += [double]$m.min * [double]$m.lim }   # v66: limM – ten sam pomiar co „oczekiwane” (same mecze)
+    [pscustomobject]@{ limM = [Math]::Round($sM / $suma, 1); lim = $(if ($null -ne $oL) { [Math]::Round($oL, 1) } else { $null }); lat = $(if ($null -ne $oO) { [Math]::Round($oO, 1) } else { $null }); nL = $nL; nC = $nC
         limL = (& $teraz 'lekki'); limC = (& $teraz 'ciezki')
         srL = $(if ($srd['lekki']) { [Math]::Round($srd['lekki'].lim) } else { $null }); srC = $(if ($srd['ciezki']) { [Math]::Round($srd['ciezki'].lim) } else { $null }) }
 }
@@ -861,7 +863,8 @@ function Probe-Net {
         $script:tloLicz++; if (($script:tloLicz % 4) -eq 1) { try { Add-TloSample ([bool]($gS -and $gS.u -ge 50)) } catch {} }   # v8: procesor w tle; v44: co ~20 s (skoki)
     }
     $przycTeraz = ($script:statOk -and $script:klatki.wl -and (-not $script:przycMecze -or ((Get-Date) - $script:przycMecze.t).TotalSeconds -ge 180))   # v28: po zapisie wiersza
-    try { Set-IkonaStanu $(if ($net.downStart -or $null -eq $in) { 'brak' } elseif (($in -gt $script:progPing) -or ($gS -and $gS.t -ge $script:progTemp)) { 'uwaga' } else { 'sesja' }) } catch {}   # v30; v34: progi z Ustawień
+    $script:goraco = $(if ($gS -and $gS.t -ge $script:progTemp) { [int]$script:goraco + 1 } else { 0 })   # v66: uwaga dopiero po 3 odczytach z rzędu (15 s)
+    try { Set-IkonaStanu $(if ($net.downStart -or $null -eq $in) { 'brak' } elseif (($in -gt $script:progPing) -or $script:goraco -ge 3) { 'uwaga' } else { 'sesja' }) } catch {}   # v30; v34: progi z Ustawień
     if (-not $script:CodPodgladWl) { try { $tray.Text = ('COD Godmode · {0} · ping {1}' -f $(if ($sessionStart) { '{0:hh\:mm}' -f ((Get-Date) - $sessionStart) } else { '--' }), $(if ($in -ne $null) { "$in ms" } else { 'BRAK' })) } catch {} }   # v34: przy podglądzie bez natywnego dymka
     if ($gw -ne $null) { $net.gwOk++; $net.gwSum += $gw; if ($gw -gt $net.gwMax) { $net.gwMax = $gw } }
     if ($in -ne $null) { $net.inOk++; $net.inSum += $in; if ($in -gt $net.inMax) { $net.inMax = $in }; if ($in -gt 150) { $net.spikes++ } }
@@ -1029,8 +1032,8 @@ function Get-KafelSzosty {
               s = ("$($p7.sesje) $(Get-Odmiana $p7.sesje 'sesja' 'sesje' 'sesji')" + $(if ($p7.ping) { " · ping $($p7.ping) ms" } else { '' })) }
 }
 # v35: próg w przebiegu klatek = limit 240 Hz (poza progiem = poniżej limitu) i krótki powód do plakietki
-function Get-ProgKlatek($Ks) { if ($Ks -and $Ks.limit -ge 30) { return @{ v = [double]$Ks.limit; kier = 'dol' } }; return $null }
-function Get-PowodKlatek($Ks) { if ($Ks -and $Ks.limit -ge 30 -and $null -ne $Ks.limPct -and $Ks.limPct -lt 90) { return "$(Get-EtykietaCelu $Ks.limit) $($Ks.limPct)%" }; return 'Przycięcia' }
+function Get-ProgKlatek($Ks) { if ($Ks -and $Ks.limit -ge 30) { return @{ v = [Math]::Floor([double]$Ks.limit * 0.93); kier = 'dol' } }; return $null }
+function Get-PowodKlatek($Ks) { if ($Ks -and (Get-StanKlatek $Ks) -ne 'ok') { return "$(Get-EtykietaCelu $Ks.limit) $($Ks.limPct)%" }; return 'Przycięcia' }
 # v35: powody z kafli w stanie uwagi (pole p) – plakietka pokazuje pierwszy, podtytuł pozostałe
 function Get-PowodyKafli($Kafle) { return @(@($Kafle) | Where-Object { $_ -and @('warn', 'crit') -contains [string]$_.st -and $_.p } | ForEach-Object { [string]$_.p }) }
 # v8: kafel „Klatki” (PresentMon) – na żywo: ostatnie 5 s; po sesji: cały mecz
@@ -1040,15 +1043,15 @@ function Get-KafelKlatki([switch]$NaZywo) {
         $fo = $script:klatki.ost
         return @{ l = 'Klatki'; v = (Get-Wart $fo.fps); u = 'fps'; c = '#2EE66B'; spark = (Get-Spark 'fps' 120); prog = (Get-ProgKlatek $ks); p = (Get-PowodKlatek $ks)
                   s = ($(if ([double]$fo.real -gt 0) { "prawdziwe $([int][Math]::Round([double]$fo.real)) · " } else { '' }) + "1% low $([int][Math]::Round([double]$fo.low1))" + $(if ($ks) { $oP = Get-PrzycOcena $ks; " · przyc. $(if ($oP.gdzie) { $oP.gdzie + ' ' } else { '' })$($oP.n)" } else { '' }) + $(if ($ks -and $ks.limPct -ne $null -and $ks.limit -ge 30) { " · $(Get-EtykietaCelu $ks.limit) $($ks.limPct)%" } else { '' }))
-                  st = $(if ($ks -and ((Get-PrzycOcena $ks).warn -or ($ks.limit -ge 30 -and $ks.limPct -ne $null -and $ks.limPct -lt 90))) { 'warn' } else { 'ok' }) }
+                  st = $(if ($ks -and ((Get-PrzycOcena $ks).warn -or (Get-StanKlatek $ks -NaZywo) -ne 'ok')) { 'warn' } else { 'ok' }) }   # v66
     }
     if (-not $ks) { return $null }
-    @{ l = 'Klatki'; v = "$($ks.fps)"; u = 'fps'; c = '#2EE66B'; spark = (Get-Spark 'fps' 0); prog = (Get-ProgKlatek $ks); p = (Get-PowodKlatek $ks)
-       s = ($(if ($ks.real -ne $null) { "prawdziwe $($ks.real) · " } else { '' }) + "1% low $($ks.low1) · " + $($oP = Get-PrzycOcena $ks; "przyc. $(if ($oP.gdzie) { $oP.gdzie + ' ' } else { '' })$($oP.n)") + $(if ($ks.limPct -ne $null -and $ks.limit -ge 30) { " · $(Get-EtykietaCelu $ks.limit) $($ks.limPct)%" } elseif ($ks.lat -ne $null) { " · opóźn. $(Format-Ms $ks.lat) ms" } else { '' }))
-       st = $(if ((Get-PrzycOcena $ks).warn -or ($ks.limit -ge 30 -and $ks.limPct -ne $null -and $ks.limPct -lt 90)) { 'warn' } else { 'ok' }) }
+    @{ l = 'Klatki'; v = "$(if ($null -ne $ks.fpsG) { $ks.fpsG } else { $ks.fps })"; u = 'fps'; c = '#2EE66B'; spark = (Get-Spark 'fps' 0); prog = (Get-ProgKlatek $ks); p = (Get-PowodKlatek $ks)
+       s = ($(if ($ks.real -ne $null) { "prawdziwe $($ks.real) · " } else { '' }) + "1% low $(if ($null -ne $ks.low1G) { $ks.low1G } else { $ks.low1 }) · " + $($oP = Get-PrzycOcena $ks; "przyc. $(if ($oP.gdzie) { $oP.gdzie + ' ' } else { '' })$($oP.n)") + $(if ($ks.limPct -ne $null -and $ks.limit -ge 30) { " · $(Get-EtykietaCelu $ks.limit) $($ks.limPct)%" } elseif ($ks.lat -ne $null) { " · opóźn. $(Format-Ms $ks.lat) ms" } else { '' }))
+       st = $(if ((Get-PrzycOcena $ks).warn -or (Get-StanKlatek $ks) -ne 'ok') { 'warn' } else { 'ok' }) }   # v66: norma z ostatnich sesji
 }
 # v13: kafel „Opóźnienie” (Reflex przez PresentMon) – PRIORYTET: jak najniżej. Na żywo: ostatnie 5 s; po sesji: cały mecz vs poprzednia sesja
-function Get-StanOpozn($ms) { if ($null -eq $ms) { return 'ok' }; if ([double]$ms -le 26) { return 'ok' }; if ([double]$ms -le 35) { return 'warn' }; return 'crit' }
+function Get-StanOpozn($ms, $Ks) { return (Get-StanOpoznienia $ms $(if ($Ks) { [double]$Ks.limit } else { 0 })) }   # v66
 function Get-KafelOpoznienie([switch]$NaZywo) {
     $ks = Get-KlatkiSummary
     if ($NaZywo) {
@@ -1056,13 +1059,13 @@ function Get-KafelOpoznienie([switch]$NaZywo) {
         if (-not $fo -or [double]$fo.latN -le 0) { return $null }
         return @{ l = 'Opóźnienie'; v = "$([int][Math]::Round([double]$fo.lat))"; u = 'ms'; c = '#FF6FB5'; spark = (Get-Spark 'lat' 120); p = "Opóźnienie $([int][Math]::Round([double]$fo.lat)) ms"
                   s = $(if ($ks -and $ks.lat -ne $null) { "śr. $(Format-Ms $ks.lat) · najgorszy 1% $([int][Math]::Round([double]$ks.lat99))" } elseif ([double]$fo.latWe -gt [double]$fo.latN / 2) { 'od myszy do obrazu' } else { 'od pada do obrazu' })   # v40: bez Reflexa – mysz / klawiatura
-                  st = (Get-StanOpozn $(if ($ks -and $ks.lat -ne $null) { $ks.lat } else { [double]$fo.lat })) }
+                  st = (Get-StanOpozn $(if ($ks -and $ks.lat -ne $null) { $ks.lat } else { [double]$fo.lat }) $ks) }
     }
     if (-not $ks -or $null -eq $ks.lat) { return $null }
     $p = $null; try { $p = Get-PoprzedniaSesja $(if ($script:netCsv) { Split-Path $script:netCsv -Leaf } else { '' }) } catch {}
     @{ l = 'Opóźnienie'; v = (Format-Ms $ks.lat); u = 'ms'; c = '#FF6FB5'; spark = (Get-Spark 'lat' 0); p = "Opóźnienie $(Format-Ms $ks.lat) ms"
        s = ("najgorszy 1% $([int][Math]::Round([double]$ks.lat99))" + $(if ($p -and $null -ne $p.lat) { " · poprz. $(Format-Ms $p.lat)" } else { '' }))
-       st = $(if ($p -and $null -ne $p.lat -and $ks.lat -gt $p.lat + 0.5) { 'warn' } else { Get-StanOpozn $ks.lat }) }
+       st = (Get-StanOpozn $ks.lat $ks) }   # v66: względem normy, nie jednej poprzedniej sesji
 }
 function Get-PanelStatusModel {
     $gs = $null; $cs = $null; $gNow = $null; $cNow = $null
@@ -1078,9 +1081,9 @@ function Get-PanelStatusModel {
            s = ($(if ($inAvg -ne $null) { "śr. $inAvg · " } else { '' }) + $(if ($przerwyN) { (Get-Przerwy $przerwyN).ToLower() } else { 'bez przerw' }))
            st = $(if ($net.downStart) { 'crit' } elseif ($przerwyN) { 'warn' } else { 'ok' }) },
         @{ l = 'GPU temp.'; v = (Get-Wart $gNow.t); u = '°C'; c = '#FF7A45'; spark = (Get-Spark 'gt' 120); prog = @{ v = $script:progTemp }; p = "Karta $(Get-Wart $gNow.t) °C"
-           s = $(if ($gs -and $null -ne $gs.avgT) { "śr. $($gs.avgT) · maks. $($gs.maxT)" } elseif ($gs) { 'brak odczytu' } else { 'w trakcie gry' }); st = $(if ($gNow -and $gNow.t -ge 86) { 'warn' } else { 'ok' }) },
+           s = $(if ($gs -and $null -ne $gs.avgT) { "śr. $($gs.avgT) · maks. $($gs.maxT)" } elseif ($gs) { 'brak odczytu' } else { 'w trakcie gry' }); st = $(if ([int]$script:goraco -ge 3) { 'warn' } else { 'ok' }) },
         @{ l = 'GPU obciąż.'; v = (Get-Wart $gNow.u); u = '%'; c = '#4FC3F7'; spark = (Get-Spark 'gu' 120); p = 'Karta na limicie'
-           s = $(if ($gs) { "na limicie $($gs.fullPct)% sesji" } else { 'w trakcie gry' }); st = $(if ($gs -and $gs.fullPct -ge 20) { 'warn' } else { 'ok' }) },
+           s = $(if ($gs) { "na limicie $($gs.fullPct)% sesji" } else { 'w trakcie gry' }); st = $(if ($gs -and (Test-KartaHamuje $gs (Get-KlatkiSummary))) { 'warn' } else { 'ok' }) },
         @{ l = 'CPU'; v = (Get-Wart $cNow.tot); u = '%'; c = '#B39DFF'; spark = (Get-Spark 'cm' 120); p = 'Procesor 90%+'
            s = $(if ($cNow) { "rdzeń $([int]$cNow.maks)% · $(Format-GhzMale $cNow.mhz)" } else { 'w trakcie gry' }); st = $(if ($cs -and $cs.hotPct -ge 30) { 'warn' } else { 'ok' }) },
         $(if ($script:statOk -and $script:klatki.ost) { Get-KafelKlatki -NaZywo } else {
@@ -1153,9 +1156,9 @@ function Get-PanelKoniecModel([string]$Stan, [string]$StanTekst, $Rada, [int]$Ro
         @{ l = 'Ping'; v = (Get-Wart $inAvg); u = 'ms'; c = '#FFC400'; spark = (Get-Spark 'ping' 0); prog = @{ v = 45 }; p = ('Przerwy łącza: ' + $net.outages)
            s = ("maks. $($net.inMax) · " + $(if ($net.outages) { (Get-Przerwy $net.outages).ToLower() } else { 'bez przerw' })); st = $(if ($net.outages) { 'warn' } else { 'ok' }) },
         @{ l = 'GPU temp.'; v = $(if ($gs -and $null -ne $gs.avgT) { "$($gs.avgT)" } else { '—' }); u = '°C'; c = '#FF7A45'; spark = (Get-Spark 'gt' 0); prog = @{ v = $script:progTemp }; p = $(if ($gs -and $null -ne $gs.maxT) { "Karta $($gs.maxT) °C" } else { 'Karta' })   # v40: null = karta nie podaje
-           s = $(if ($gs -and $null -ne $gs.maxT) { "maks. $($gs.maxT)" + $(if ($gs.maxT -ge 87) { ' = limit' } else { ' °C' }) } else { 'brak odczytu' }); st = $(if ($gs -and $null -ne $gs.maxT -and $gs.maxT -ge 87 -and $gs.fullPct -ge 20) { 'warn' } else { 'ok' }) },
+           s = $(if ($gs -and $null -ne $gs.maxT) { "maks. $($gs.maxT)" + ' °C' } else { 'brak odczytu' }); st = $(if ($gs -and (($null -ne $gs.thermPct -and $gs.thermPct -ge 5) -or ($script:trendKarty -and $script:trendKarty.rodzaj -eq 'temp'))) { 'warn' } else { 'ok' }) },
         @{ l = 'GPU obciąż.'; v = $(if ($gs) { "$($gs.avgU)" } else { '—' }); u = '%'; c = '#4FC3F7'; spark = (Get-Spark 'gu' 0); p = 'Karta na limicie'
-           s = $(if ($gs) { "$($gs.fullPct)% na limicie" } else { '' }); st = $(if ($gs -and $gs.fullPct -ge 20) { 'warn' } else { 'ok' }) },
+           s = $(if ($gs) { "$($gs.fullPct)% na limicie" } else { '' }); st = $(if ($gs -and (Test-KartaHamuje $gs (Get-KlatkiSummary))) { 'warn' } else { 'ok' }) },
         @{ l = 'CPU'; v = $(if ($cs) { "$($cs.avgTot)" } else { '—' }); u = '%'; c = '#B39DFF'; spark = (Get-Spark 'cm' 0); p = 'Procesor 90%+'
            s = $(if ($cs) { "rdzeń $($cs.avgMax)% · $(Format-GhzMale $cs.avgMhz)" } else { 'brak odczytu' }); st = $(if ($cs -and $cs.hotPct -ge 30) { 'warn' } else { 'ok' }) },
         $(if ($script:statOk -and (Get-KlatkiSummary)) { Get-KafelKlatki } else {
@@ -1190,10 +1193,12 @@ function Get-PanelKoniecModel([string]$Stan, [string]$StanTekst, $Rada, [int]$Ro
         if ($script:statOk -and $ksT -and $null -ne $ksT.limPct) {
             $tmW = $script:trendPanel.tm; $trW = $script:trendPanel.t
             $ref = if ($tmW -and $null -ne $tmW.lim) { @{ v = [double]$tmW.lim; n = 'oczek.' } } elseif ($trW -and $null -ne $trW.lim) { @{ v = [double]$trW.lim; n = 'śr.' } } else { $null }
-            $strz = if ($ref) { Get-Strzalka $ksT.limPct $ref.v 3 } else { '' }
+            $nS = Get-NormaSesji ([double]$ksT.limit); if ($nS) { $ref = @{ v = [double]$nS.lim; n = 'zwykle' } }   # v66: sesja do sesji
+            $strz = if ($ref) { Get-Strzalka $ksT.limPct $ref.v 5 } else { '' }
             $m.hero = "$($ksT.limPct)%"
             $m.heroOpis = 'czas na ' + (Get-EtykietaCelu) + $(if ($ref) { ' · {0} {1}% {2}' -f $ref.n, [int][Math]::Round($ref.v), $strz } else { '' })
-            $m.heroOpisStan = switch ($strz) { '▲' { 'ok' } '▼' { 'warn' } default { $null } }
+            $m.heroOpisStan = switch ($strz) { '▲' { 'ok' } '▼' { $(if ((Get-StanKlatek $ksT) -ne 'ok') { 'warn' } else { $null }) } default { $null } }
+            if ($nS -and $null -ne $nS.lat -and $null -ne $ksT.lat) { $p2 = 'opóźn. {0} ms {1} zwykle {2}' -f (Format-Ms $ksT.lat), (Get-Strzalka $ksT.lat $nS.lat 0.5), (Format-Ms $nS.lat) }
             $m.prawo1 = $(if ($Roznice -gt 0) { "$Roznice $(Get-Odmiana $Roznice 'zmiana' 'zmiany' 'zmian') – poprawię" } elseif ($p2) { $p2 } elseif ($werdykt -and $werdykt.lat) { $werdykt.lat } else { 'Ustawienia zgodne' })
             $m.prawo2 = 'czas gry ' + (Format-CzasSesji)
             $oP = Get-PrzycOcena $ksT

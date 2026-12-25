@@ -127,6 +127,7 @@ function Get-SeriaZCsv([string]$Path, [int]$Max = 1200) {
     return $o
 }
 
+# v49 (25.12.2026, 1.34.1): plakietka 240 Hz żółta poniżej 70% (jak kafle), karta na limicie przy klatkach w normie = informacja.
 # v48 (24.12.2026, 1.33.3): uzupełnianie historii meczów po przerwanych sesjach; awaria w lobby.
 # v47 (23.12.2026, 1.33.1): zmiany instancji w DMZ osobno na liście rajdów i poza ich liczbą.
 # v46 (23.12.2026, 1.33.0): tabela „Awarie gry · co się powtarza”, słownictwo trybu (DMZ: rajd), rady tłumaczone zdanie po zdaniu,
@@ -938,7 +939,7 @@ const CELN = (D && D.celN >= 30) ? D.celN : 240;   // v29: cel klatek z limitu g
     else if (s.ping != null && s.ping > 45) r.push({ w: 70, s: 'warn', t: `ping średnio ${s.ping} ms – powyżej 45 ms.` });
     else if (s.skoki >= 3) r.push({ w: 50, s: 'warn', t: `${s.skoki} skoki pingu powyżej 150 ms.` });
     const naLim = s.fLimP != null && s.fLimP >= 50;   // gra stoi na limicie FPS – wtedy ani CPU, ani karta nie ograniczają
-    if (s.gFull != null && s.gFull >= 20) r.push({ w: 80, s: 'warn', t: `karta na limicie ${s.gFull}% czasu${s.gT != null ? ` (śr. ${s.gT} °C, maks. ${s.gTMax} °C)` : ''}.` });
+    if (s.gFull != null && s.gFull >= 20) r.push({ w: s.fLimP >= 60 ? 28 : 80, s: s.fLimP >= 60 ? 'info' : 'warn', t: `karta na limicie ${s.gFull}% czasu${s.gT != null ? ` (śr. ${s.gT} °C, maks. ${s.gTMax} °C)` : ''}.` });
     else if (s.gU != null && s.gU < 75 && (s.gFull || 0) < 5 && s.fLim && s.fLimP != null && s.fLimP < 50) r.push({ w: 55, s: 'info', t: `procesor ogranicza klatki: karta średnio ${s.gU}%, a gra tylko ${s.fLimP}% meczu przy limicie ${s.fLim} FPS${s.fReal != null ? ' (prawdziwe klatki ' + s.fReal + ')' : ''} – typowe dla pełnego lobby Warzone; grafika nic tu nie zmieni.` });   // v15
     else if (s.gU != null && s.gU < 75 && (s.gFull || 0) < 5 && !naLim) r.push({ w: 30, s: 'info', t: `karta ma zapas (średnio ${s.gU}%, na limicie ${s.gFull || 0}% czasu) – można podnieść jakość obrazu.` });
     { const mz = lista((D.mecze || {})[s.plik]).filter(m => m.typ === 'mecz' && m.z1 != null && m.z2 != null && m.zt >= 85 && m.z1 - m.z2 >= 80).sort((a, b) => (b.z1 - b.z2) - (a.z1 - a.z2))[0];   // v45
@@ -1014,7 +1015,7 @@ const CELN = (D && D.celN >= 30) ? D.celN : 240;   // v29: cel klatek z limitu g
       const d = pp ? s.lat - pp.lat : null;
       chips.push(['OPÓŹNIENIE PC', nf(s.lat, 1) + ' ms · najgorszy 1% ' + nf(s.lat99, 1) + ' ms' + (pp ? ' · poprz. ' + nf(pp.lat, 1) : ''), d != null && d > 0.5 ? 'w' : 'o']);
     }
-    if (s.fLim) chips.push(s.fLim >= CELN - 10 ? [String((D && D.cel) || '240 Hz').toUpperCase(), 'cel ' + nf(s.fLim) + (s.fLimP != null ? ' · ' + s.fLimP + '% meczu' : ''), s.fLimP != null && s.fLimP < 90 ? 'w' : 'o'] : ['LIMIT FPS', nf(s.fLim) + (s.fLimP != null ? ' · na limicie ' + s.fLimP + '% meczu' : '')]);   // v13: cel 240 Hz
+    if (s.fLim) chips.push(s.fLim >= CELN - 10 ? [String((D && D.cel) || '240 Hz').toUpperCase(), 'cel ' + nf(s.fLim) + (s.fLimP != null ? ' · ' + s.fLimP + '% meczu' : ''), s.fLimP != null && s.fLimP < 70 ? 'w' : 'o'] : ['LIMIT FPS', nf(s.fLim) + (s.fLimP != null ? ' · na limicie ' + s.fLimP + '% meczu' : '')]);   // v13: cel 240 Hz
     if (s.tlo) chips.push(['CPU W TLE', s.tlo]);
     if (s.tloSk) chips.push(['PRZESZKODY W TLE', s.tloSk, 'w']);   // v32: strażnik w trakcie gry
     if (s.sl) chips.push(['STARLINK', 'utrata ' + nf(s.sl.utr, 2) + '% · przerwy ' + nf(s.sl.prz) + (s.sl.zasl != null ? ' · przeszkody ' + nf(s.sl.zasl, 2) + '%' : '') + (s.sl.al ? ' · ALARM: ' + s.sl.al : ''), (s.sl.utr >= 0.5 || s.sl.al) ? 'w' : 'o']);   // v17

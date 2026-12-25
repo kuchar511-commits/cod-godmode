@@ -20,6 +20,7 @@
 # v17 (04.12.2026, 1.19.0): -Wejscie 1 (karta AMD / Intel – bez NVIDIA Reflex): PresentMon śledzi mysz i klawiaturę, a opóźnienie
 #      to MsAllInputToPhotonLatency (od ruchu myszy / klawisza do obrazu) w klatkach bez znaczników Reflex; latWe = ile takich
 #      pomiarów (okno i sesja). Z NVIDIA (-Wejscie 0) PresentMon uruchamiany jak dotąd (--no_track_input).
+# v20 (25.12.2026, 1.34.1): fpsG / low1G – średnia i 1% low z samej gry (okna z działającym generatorem, bez mapy, ładowania i menu).
 # v19 (11.12.2026, 1.27.0): rodzaj każdego przycięcia ≥50 ms – po najbliższej klatce gry (MsBetweenSimulationStart, MsCPUBusy,
 #      MsGPUBusy): „silnik gry” (gra liczyła klatkę ≥40 ms, procesor dłużej niż karta), „karta” (to samo, karta dłużej), „wyświetlanie”
 #      (gra policzyła klatkę na czas, a obraz przyszedł późno – sterownik / system). Okno: rp / rk / rw, sesja (sama gra) tak samo.
@@ -61,7 +62,7 @@ public static class CodKlatki
     static Dictionary<string, List<double>> oknoSim = new Dictionary<string, List<double>>();   // v13: odstępy prawdziwych klatek
     static long nSim; static double sumSim, lReal; static int iSim = -1;
     static long nKl, h25, h50, okien, okienLim, okienWszystkie, okienCel; static int fg;
-    static long h25g, h50g; static double sumMsG;   // v16: przycięcia i czas w samej grze (generator aktywny)
+    static long h25g, h50g, nKlG; static double sumMsG; static long[] histG = new long[2001];   // v16: przycięcia i czas w samej grze (generator aktywny)
     static int iCpuB = -1, iGpuB = -1, lRp, lRk, lRw; static long sRp, sRk, sRw;   // v19: rodzaj przycięć (silnik gry / karta / wyświetlanie)
     static Dictionary<string, double[]> ostKl = new Dictionary<string, double[]>();          // ostatnia klatka gry: procesor, karta (ms)
     static Dictionary<string, List<double>> czekaPrz = new Dictionary<string, List<double>>();   // przycięcia czekające na klatkę gry
@@ -279,7 +280,7 @@ public static class CodKlatki
                 foreach (double ms in best) { int b = (int)(ms * 10); if (b > 2000) b = 2000; hist[b]++; }
                 nKl += best.Count; sumMs += suma; if (mx > maxMs) maxMs = mx; h25 += c25; h50 += c50; okien++;
                 bool bezFG = fg > 0 && lReal > 0 && lFps < lReal * 1.8;   // v15: generator nieaktywny w tym oknie – poza „240 Hz”
-                if (!bezFG) { okienCel++; if (limit > 0 && lFps >= limit * 0.93) okienLim++; h25g += c25; h50g += c50; sumMsG += suma; sRp += lRp; sRk += lRk; sRw += lRw; }   // v16: sama gra; v19: rodzaj przycięć
+                if (!bezFG) { okienCel++; if (limit > 0 && lFps >= limit * 0.93) okienLim++; h25g += c25; h50g += c50; sumMsG += suma; nKlG += best.Count; foreach (double ms in best) { int bG = (int)(ms * 10); if (bG > 2000) bG = 2000; histG[bG]++; } sRp += lRp; sRk += lRk; sRw += lRw; }   // v16: sama gra; v19: rodzaj przycięć
                 if (lat != null && lLat <= 80) { foreach (double v in lat) { int b = (int)(v * 10); if (b > 2000) b = 2000; histLat[b]++; } nLat += cLat; sumLat += sLat; nWe += cWe; }   // v17: nWe – pomiary od myszy / klawiatury   // v14: okno ze średnim opóźnieniem >80 ms = ładowanie / przejście (np. start benchmarku) – poza statystyką opóźnienia
                 if (cSim >= 5) { nSim += cSim; sumSim += sSim; }
             }
@@ -288,7 +289,8 @@ public static class CodKlatki
         }
     }
 
-    static double Low(double q)
+    static double Low(double q) { return LowH(hist, q); }
+    static double LowH(long[] hist, double q)   // v20: także z samej gry (histG)
     {
         long tot = 0; foreach (long v in hist) tot += v;
         if (tot == 0) return 0;
@@ -326,6 +328,7 @@ public static class CodKlatki
             sb.Append(",\"lat\":").Append(F(nLat > 0 ? sumLat / nLat : 0)).Append(",\"lat99\":").Append(F(LatQ(0.99))).Append(",\"latN\":").Append(nLat).Append(",\"latWe\":").Append(nWe);   // v17
             sb.Append(",\"real\":").Append(F(nSim > 0 && sumSim > 0 ? nSim * 1000.0 / sumSim : 0)).Append(",\"realN\":").Append(nSim)
               .Append(",\"p25g\":").Append(h25g).Append(",\"p50g\":").Append(h50g).Append(",\"sekG\":").Append(F(sumMsG / 1000.0))   // v16
+              .Append(",\"fpsG\":").Append(F(sumMsG > 0 ? nKlG * 1000.0 / sumMsG : 0)).Append(",\"low1G\":").Append(F(LowH(histG, 0.99)))   // v20: klatki z samej gry
               .Append(",\"rp\":").Append(sRp).Append(",\"rk\":").Append(sRk).Append(",\"rw\":").Append(sRw).Append("}}");   // v19
             string tmp = wyjscie + ".tmp";
             File.WriteAllText(tmp, sb.ToString(), new UTF8Encoding(false));
