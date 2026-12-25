@@ -15,6 +15,7 @@
 # v25 (29.11.2026, 1.10.0): Get-RaportSkok – raport otwarty od razu na meczu / sekcji (plik przejściowy z przekierowaniem,
 #      bo Windows gubi #kotwicę przy otwieraniu pliku); Start-Raport -Kotwica. 1.10.1: VRAM w statystykach GPU (vMax, vTot, v95Pct),
 #      „brak zdarzeń w dzienniku” jako szum diagnostyki.
+# v60 (25.12.2026, 1.34.2): słabszy sygnał anteny przy dobrym łączu = informacja.
 # v59 (25.12.2026, 1.34.1): wskaźniki względem normy z 10 ostatnich sesji – Get-NormaSesji, Get-StanKlatek, Get-StanOpoznienia, Test-KartaHamuje.
 # v58 (24.12.2026, 1.34.0): powWazne – tylko najważniejsze powiadomienia (domyślnie), Send-PowiadomienieGodmode -Wazne.
 # v57 (24.12.2026, 1.33.3): awaria na mapie „frontend” = lobby; wspólna przyczyna tylko dla tej samej awarii; Reset-PomocnikSesja.
@@ -1611,7 +1612,10 @@ function Invoke-KontrolaPrzedStartem([switch]$TylkoOdczyt, $SeriaPingow) {   # v
             if ($slS) {
                 $sn.starlink = $slS
                 if ($slS.przeszkody -ge 0.5) { $uw.Add(('antena Starlink zasłonięta {0}% czasu – sprawdź przeszkody w aplikacji Starlink' -f $slS.przeszkody.ToString('0.0', [Globalization.CultureInfo]::GetCultureInfo('pl-PL')))) }
-                if (@($slS.alarmy).Count) { $uw.Add('alarm anteny Starlink: ' + (@($slS.alarmy) -join ', ')) }
+                if (@($slS.alarmy).Count) {   # v60: sam „słabszy sygnał” przy dobrym łączu = informacja, nie uwaga
+                    $alT = 'alarm anteny Starlink: ' + (@($slS.alarmy) -join ', ')
+                    if (-not @(@($slS.alarmy) | Where-Object { $_ -ne 'słabszy sygnał niż zwykle' }).Count -and $str -lt 3 -and [int]$sn.wahania -lt 15) { $inf.Add($alT) } else { $uw.Add($alT) }
+                }
                 if ($slS.aktualizacja -and $slS.aktualizacja -ne 'IDLE') { $inf.Add("antena Starlink: aktualizacja oprogramowania ($($slS.aktualizacja))") }
             }
         }

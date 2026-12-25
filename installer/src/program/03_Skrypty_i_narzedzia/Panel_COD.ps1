@@ -12,6 +12,7 @@
 #      czas na 240 Hz, kształt = lekki / ciężki, najlepszy ▲ i najsłabszy ▼, klik → raport na tym meczu); przyciski z potwierdzeniem
 #      (.potw) i opisem (.opis), dwa rzędy przy długich etykietach. Podgląd po najechaniu znika od razu po zjechaniu z ikony.
 #      Kliknięcie poza panelem (Gotowość, na żywo, koniec) zamyka go.
+# v30 (25.12.2026, 1.34.2): krzyżyk przy uwadze (model .uwagi: zamknij).
 # v29 (23.12.2026, 1.33.1): pasek rajdów – przygaszone zmiany instancji (DMZ).
 # v28 (22.12.2026, 1.31.2): panel wjeżdża zza prawej krawędzi i wyjeżdża w całości jak kalendarz Windows, wolniej i łagodniej (420 / 320 ms)
 # v27 (22.12.2026, 1.31.1): barwy biegną wokół ramki (osobny wątek, bez rozmycia co klatkę), okno pojawia się i znika w całości w rytmie
@@ -784,7 +785,7 @@ function New-PanelUwagaWiersz($u, $root, [bool]$Nat) {
     $kol = $(if ($Nat) { $script:PanelNatKolory } else { $script:PanelKolory })
     $st = if ($u.st) { [string]$u.st } else { 'warn' }
     $g = New-Object System.Windows.Controls.Grid; $g.Margin = '0,3,0,3'
-    foreach ($w in 'Auto', '*', 'Auto') { $cd = New-Object System.Windows.Controls.ColumnDefinition; $cd.Width = $w; [void]$g.ColumnDefinitions.Add($cd) }
+    foreach ($w in 'Auto', '*', 'Auto', 'Auto') { $cd = New-Object System.Windows.Controls.ColumnDefinition; $cd.Width = $w; [void]$g.ColumnDefinitions.Add($cd) }
     $dot = New-Object System.Windows.Shapes.Ellipse; $dot.Width = 6; $dot.Height = 6; $dot.Margin = '0,6,8,0'; $dot.VerticalAlignment = 'Top'
     $dot.Fill = ConvertTo-PanelBrush $(if ($kol[$st]) { $kol[$st] } else { $kol.warn }); [void]$g.Children.Add($dot)
     $tb = New-Object System.Windows.Controls.TextBlock; $tb.Text = (Format-PanelTekst ([string]$u.t)); $tb.FontSize = 12; $tb.TextWrapping = 'Wrap'; $tb.LineHeight = 17; $tb.VerticalAlignment = 'Center'
@@ -813,6 +814,14 @@ function New-PanelUwagaWiersz($u, $root, [bool]$Nat) {
             try { $wyn = & $x.a $x; $s.Content = $(if ($wyn -is [string] -and $wyn) { Tr $wyn } else { '✓' }) } catch { $s.Content = (Tr 'Błąd') }
         })
         [System.Windows.Controls.Grid]::SetColumn($bt, 2); [void]$g.Children.Add($bt)
+    }
+    if ($u.zamknij) {   # v30: krzyżyk – zamknięcie uwagi
+        $bz = New-Object System.Windows.Controls.Button; $sz = $root.TryFindResource('Btn'); if ($sz) { $bz.Style = $sz }
+        $bz.Content = '✕'; $bz.FontFamily = 'Segoe UI Symbol'; $bz.FontSize = 11; $bz.Padding = '6,3'; $bz.MinHeight = 26; $bz.MinWidth = 28; $bz.Margin = '4,0,0,0'; $bz.VerticalAlignment = 'Center'
+        $bz.Background = ConvertTo-PanelBrush '#FFFFFF' 1; $bz.BorderBrush = ConvertTo-PanelBrush '#FFFFFF' 0; $bz.Foreground = ConvertTo-PanelBrush '#FFFFFF' 160
+        $bz.ToolTip = (Tr 'Zamknij'); $bz.Tag = @{ u = $u; g = $g }
+        $bz.add_Click({ param($s, $e) $q = $s.Tag; $s.IsEnabled = $false; try { [void](& $q.u.zamknij $q.u); $q.g.Visibility = 'Collapsed' } catch { $s.IsEnabled = $true } })
+        [System.Windows.Controls.Grid]::SetColumn($bz, 3); [void]$g.Children.Add($bz)
     }
     return $g
 }

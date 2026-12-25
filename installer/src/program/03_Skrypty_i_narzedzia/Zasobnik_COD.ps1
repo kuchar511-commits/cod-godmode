@@ -13,6 +13,7 @@
 #      panelu i powiadomień przez krótki zegar akcji) – mniej CPU w spoczynku; gra wykrywana z migawki systemu (Initialize-Migawka,
 #      bez otwierania procesów), Get-Process tylko gdy gra jest; tryb diagnostyczny (Save-BledyCiche co 5 min); porządek w kopiach
 #      zapasowych raz na uruchomienie (5 najnowszych wersji, starsze do archiwum ZIP); tryby testowe piszą do %TEMP%.
+# v42 (25.12.2026, 1.34.2): uwagi w Gotowości zamykane krzyżykiem (uwagi_ukryte.json); powtarzający się błąd gry = informacja.
 # v41 (24.12.2026, 1.34.0): „Tylko najważniejsze” powiadomienia (domyślnie) – bez rekordów, raportów, werdyktów, benchmarków, tygodnia
 #      i kroków aktualizacji; to samo powiadomienie z nocy najwyżej raz.
 # v40 (24.12.2026, 1.33.3): po starcie Windows domyka sesję przerwaną wyłączeniem komputera; uwaga o awariach z prawdziwą przyczyną.
@@ -273,7 +274,7 @@ $skryptTla = {
         if ($h) { $w.ostatnia = @{ data = [string]$h.data; start = [string]$h.start; lim = (ConvertTo-Liczba $h.fps_limit_proc); lat = (ConvertTo-Liczba $h.opozn_sr); min = (ConvertTo-Liczba $h.minuty); real = (ConvertTo-Liczba $h.fps_prawdz)
                                    pw = $(try { $wM = ConvertTo-Liczba $h.walka_min; $wP = ConvertTo-Liczba $h.przyc50_walka; if ($null -ne $wP -and $wM -ge 5) { [Math]::Round($wP * 60.0 / $wM, 1) } else { $null } } catch { $null }) } }   # v19: real – widżet; v31: pw – przycięcia w walce na godz.
     } catch {}
-    try { [void](Update-AwarieZRaportow); $w.awarieMecz = Get-AwarieOstatnie 7 'mecz'; if ($w.awarieMecz -ge 2) { $w.awariaGl = Get-PrzyczynaAwariiMeczu 7 } } catch {}   # v8: awarie gry w meczu z 7 dni; v39: też z raportów gry
+    try { [void](Update-AwarieZRaportow); $w.awarieMecz = Get-AwarieOstatnie 7 'mecz'; if ($w.awarieMecz -ge 2) { $w.awariaGl = Get-PrzyczynaAwariiMeczu 7; $w.awariaOst = [string](@(Read-Awarie | Where-Object { $_.moment -eq 'mecz' } | Sort-Object t | Select-Object -Last 1) | ForEach-Object { $_.t.ToString('s') }) } } catch {}   # v8: awarie gry w meczu z 7 dni; v39: też z raportów gry
     try { $w.bench = Get-BenchPoZmianie } catch {}   # v3: benchmark po ostatniej zmianie sterownika / gry
     try {
         $hw = Join-Path $dir 'historia_wersji.csv'
@@ -305,8 +306,35 @@ function Receive-Sprawdzenie {
     return $true
 }
 
+# v42: uwagę i informację można zamknąć krzyżykiem – awaria wraca przy nowej awarii, sygnał anteny po 7 dniach, reszta po dobie
+$script:ukrytePath = Join-Path $godmodeLocal 'uwagi_ukryte.json'; $script:ukryte = $null
+function Get-UkryteUwagi {
+    if ($null -eq $script:ukryte) {
+        $script:ukryte = @{}
+        try { if (Test-Path $script:ukrytePath) { $jU = [IO.File]::ReadAllText($script:ukrytePath) | ConvertFrom-Json; foreach ($pU in @($jU.PSObject.Properties)) { $script:ukryte[$pU.Name] = $(if ($pU.Value -is [datetime]) { $pU.Value.ToString('s') } else { [string]$pU.Value }) } } } catch {}
+    }
+    return $script:ukryte
+}
+function Get-KluczUwagi([string]$U) {   # bez liczb – „2 z 10” i „3 z 10” to ta sama uwaga
+    if ($U -match 'wywaliła się w meczu') { return ('awaria ' + $(if ($script:got) { [string]$script:got.awariaOst } else { '' })) }
+    return ($U.ToLower() -replace '\d+([.,]\d+)*', '#')
+}
+function Test-UwagaUkryta([string]$U) {
+    $k = Get-KluczUwagi $U; $h = Get-UkryteUwagi; if (-not $h.ContainsKey($k)) { return $false }
+    if ($k -like 'awaria *') { return $true }
+    try { $t = [datetime]::ParseExact([string]$h[$k], 's', [Globalization.CultureInfo]::InvariantCulture) } catch { return $false }
+    return (((Get-Date) - $t).TotalHours -lt $(if ($k -like 'alarm anteny*') { 168 } else { 24 }))
+}
+function Hide-Uwaga([string]$U) {
+    $h = Get-UkryteUwagi; $h[(Get-KluczUwagi $U)] = (Get-Date).ToString('s')
+    foreach ($k in @($h.Keys)) { $t = [datetime]::MinValue; if (-not [datetime]::TryParse([string]$h[$k], [ref]$t) -or ((Get-Date) - $t).TotalDays -gt 30) { $h.Remove($k) } }
+    try { [IO.File]::WriteAllText($script:ukrytePath, ([pscustomobject]$h | ConvertTo-Json -Compress), (New-Object System.Text.UTF8Encoding($false))) } catch { LogZ ('Ukryte uwagi: zapis nieudany – ' + $_.Exception.Message) }
+    LogZ ('Gotowość: zamknięto – ' + $U); try { Update-Ikona } catch {}
+}
+function Test-UwagaInfo([string]$U) { return ($U -match 'wywaliła się w meczu' -and $U -match '(ten sam błąd gry|najpewniej błąd gry)') }   # błąd gry – nic do naprawienia po stronie użytkownika
+function Get-UwagiGotowosci { return @(Get-UwagiWszystkie | Where-Object { $_ -and -not (Test-UwagaInfo $_) -and -not (Test-UwagaUkryta $_) }) }
 # Uwagi do gotowości (krótko, dla panelu i ikony)
-function Get-UwagiGotowosci {
+function Get-UwagiWszystkie {
     $g = $script:got; $u = New-Object System.Collections.Generic.List[string]
     if (-not $g) { return @() }
     if ($g.kps) { foreach ($x in @($g.kps.uwagi)) { if ($x) { $u.Add([string]$x) } } }
@@ -1159,7 +1187,7 @@ function Get-NaprawaUwagi([string]$U) {
 function Get-UwagiZNaprawa {
     $w = @()
     foreach ($u in @(Get-UwagiGotowosci)) {
-        $r = @{ t = $u.Substring(0, 1).ToUpper() + $u.Substring(1); st = 'warn' }
+        $r = @{ t = $u.Substring(0, 1).ToUpper() + $u.Substring(1); st = 'warn'; zr = $u; zamknij = { param($x) Hide-Uwaga ([string]$x.zr) } }   # v42
         $n = Get-NaprawaUwagi $u; if ($n) { $r.b = $n.b; $r.a = $n.a; $r.opis = $n.opis }
         $w += $r
     }
@@ -1171,6 +1199,8 @@ function Get-UwagiZNaprawa {
         $w += @{ t = 'Zmieniłeś je celowo? Obecne ustawienia gry mogą zostać nowym wzorcem'; st = 'info'; b = 'Zapisz jako wzorzec'; potw = 'Na pewno?'; opis = 'Obecne ustawienia gry (i sterownika NVIDIA) stają się wzorcem – Graj przestanie je cofać. Poprzedni wzorzec trafia do kopii zapasowych.'; a = { Invoke-NaprawWzorzec -Zapisz } }   # v20.2
     }
     foreach ($x in @(Get-InfoGotowosci)) { $w += @{ t = $x; st = 'info' } }   # v21
+    $inU = @(Get-UwagiWszystkie | Where-Object { Test-UwagaInfo $_ }); if ($script:got -and $script:got.kps) { $inU += @(@($script:got.kps.info) | Where-Object { [string]$_ -like 'alarm anteny*' }) }   # v42
+    foreach ($x in $inU) { if (Test-UwagaUkryta $x) { continue }; $r = @{ t = $x.Substring(0, 1).ToUpper() + $x.Substring(1); st = 'info'; zr = [string]$x; zamknij = { param($x) Hide-Uwaga ([string]$x.zr) } }; if (Test-UwagaInfo $x) { $n = Get-NaprawaUwagi $x; if ($n) { $r.b = $n.b; $r.a = $n.a; $r.opis = $n.opis } }; $w += $r }
     return $w
 }
 function Invoke-NaprawLegion {
