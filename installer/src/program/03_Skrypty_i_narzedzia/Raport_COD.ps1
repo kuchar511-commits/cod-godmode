@@ -127,6 +127,7 @@ function Get-SeriaZCsv([string]$Path, [int]$Max = 1200) {
     return $o
 }
 
+# v50 (27.12.2026, 1.34.3): ponowienie zapisu raportu, gdy plik jest chwilowo zajęty.
 # v49 (25.12.2026, 1.34.1): plakietka 240 Hz żółta poniżej 70% (jak kafle), karta na limicie przy klatkach w normie = informacja.
 # v48 (24.12.2026, 1.33.3): uzupełnianie historii meczów po przerwanych sesjach; awaria w lobby.
 # v47 (23.12.2026, 1.33.1): zmiany instancji w DMZ osobno na liście rajdów i poza ich liczbą.
@@ -1715,7 +1716,7 @@ try {
     try { $ikP = Join-Path $PSScriptRoot 'ikony\godmode_64.png'; if (Test-Path $ikP) { $ikU = 'data:image/png;base64,' + [Convert]::ToBase64String([IO.File]::ReadAllBytes($ikP)) } } catch {}
     $html = $html.Replace('__IKONA__', $ikU)
     if (-not (Test-Path $codDir)) { New-Item -ItemType Directory -Force -Path $codDir | Out-Null }
-    [IO.File]::WriteAllText($raportPath, $html, $utf8)
+    for ($prZ = 0; ; $prZ++) { try { [IO.File]::WriteAllText($raportPath, $html, $utf8); break } catch [System.IO.IOException] { if ($prZ -ge 9) { throw }; Start-Sleep -Milliseconds 400 } catch { if ($prZ -ge 9 -or $_.Exception.InnerException -isnot [System.IO.IOException]) { throw }; Start-Sleep -Milliseconds 400 } }   # v50: plik chwilowo zajęty (drugi raport, antywirus)
     if ($Otworz) { if ($Kotwica) { Start-Process (Get-RaportSkok $Kotwica) } else { Start-Process $raportPath } }   # v26
 } catch {
     Log ('Raport: błąd – ' + $_.Exception.Message)

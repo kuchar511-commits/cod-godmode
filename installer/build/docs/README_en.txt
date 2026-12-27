@@ -1,8 +1,9 @@
-﻿COD Godmode v1.34.2 (25.12.2026)
+﻿COD Godmode v1.34.3 (27.12.2026)
 Game mode, overlay and performance tracker for Call of Duty (Call of Duty HQ – Modern Warfare / Warzone: Steam, Battle.net or the Xbox app / PC Game Pass)
 Author: Marcin · scripts: claude-opus-5-5 · github.com/kuchar511-commits/cod-godmode
 
 WHAT IT DOES
+• New in 1.34.3: small charts in the session panel stay in one color while the tile is fine.
 • New in 1.34.2: notes in the Ready panel can be closed; they return only when something new happens.
 • New in 1.34.1: tiles are judged against your own recent sessions, so no more false yellow; the Frames tile shows gameplay only.
 • New in 1.34.0: only important notifications pop up; statistics stay in the report (Settings → Notifications).

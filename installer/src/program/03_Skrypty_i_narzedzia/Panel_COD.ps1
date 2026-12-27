@@ -12,6 +12,7 @@
 #      czas na 240 Hz, kształt = lekki / ciężki, najlepszy ▲ i najsłabszy ▼, klik → raport na tym meczu); przyciski z potwierdzeniem
 #      (.potw) i opisem (.opis), dwa rzędy przy długich etykietach. Podgląd po najechaniu znika od razu po zjechaniu z ikony.
 #      Kliknięcie poza panelem (Gotowość, na żywo, koniec) zamyka go.
+# v31 (27.12.2026, 1.34.3): wykres w kaflu w normie ma jeden kolor – odcinki poza progiem wyróżnione tylko przy uwadze.
 # v30 (25.12.2026, 1.34.2): krzyżyk przy uwadze (model .uwagi: zamknij).
 # v29 (23.12.2026, 1.33.1): pasek rajdów – przygaszone zmiany instancji (DMZ).
 # v28 (22.12.2026, 1.31.2): panel wjeżdża zza prawej krawędzi i wyjeżdża w całości jak kalendarz Windows, wolniej i łagodniej (420 / 320 ms)
@@ -144,7 +145,7 @@ function New-PanelKafel($k) {
     $t3 = New-Object System.Windows.Controls.TextBlock; $t3.Text = (Format-PanelTekst ([string]$k.s)); $t3.FontFamily = 'Segoe UI'; $t3.FontSize = 10.5
     $t3.Foreground = ConvertTo-PanelBrush '#8D939D'; $t3.TextWrapping = 'Wrap'; $t3.MaxHeight = 30; $t3.Margin = '0,1,0,0'
     [void]$sp.Children.Add($r1); [void]$sp.Children.Add($t2); [void]$sp.Children.Add($t3)
-    if ($k.spark) { [void]$sp.Children.Add((New-PanelSpark @($k.spark) $(if ($k.c) { [string]$k.c } else { $script:PanelAkcent }) 96 20 $k.prog $script:PanelKolory.warn ([string]$k.u))) }   # v16: próg
+    if ($k.spark) { [void]$sp.Children.Add((New-PanelSpark @($k.spark) $(if ($k.c) { [string]$k.c } else { $script:PanelAkcent }) 96 20 $k.prog $(if (@('warn', 'crit') -contains $st) { $script:PanelKolory.warn } else { '' }) ([string]$k.u))) }   # v16: próg; v31
     $b.Child = $sp
     return $b
 }
@@ -535,7 +536,7 @@ function New-PanelKafelNat($k) {
     [void]$sp.Children.Add($r1); [void]$sp.Children.Add($t2); [void]$sp.Children.Add($t3)
     if ($k.spark) {
         $kw = if (@('warn', 'crit') -contains $st) { $kol } else { $script:PanelAkcentSys.jasny2 }
-        [void]$sp.Children.Add((New-PanelSpark @($k.spark) $kw 92 20 $k.prog $(if (@('warn', 'crit') -contains $st) { $script:PanelNatKolory.crit } else { $script:PanelNatKolory.warn }) ([string]$k.u)))   # v16: próg
+        [void]$sp.Children.Add((New-PanelSpark @($k.spark) $kw 92 20 $k.prog $(if (@('warn', 'crit') -contains $st) { $script:PanelNatKolory.crit } else { '' }) ([string]$k.u)))   # v16: próg; v31: kafel w normie = wykres w jednym kolorze
     }
     $b.Child = $sp
     return $b
