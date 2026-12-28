@@ -1,8 +1,9 @@
-﻿COD Godmode v2.0.0 (28.12.2026)
+﻿COD Godmode v2.0.1 (28.12.2026)
 Game mode, overlay and performance tracker for Call of Duty (Call of Duty HQ – Modern Warfare / Warzone: Steam, Battle.net or the Xbox app / PC Game Pass)
 Author: Marcin · scripts: claude-opus-5-5 · github.com/kuchar511-commits/cod-godmode
 
 WHAT IT DOES
+• New in 2.0.1: Settings open instantly, the main window fits small screens, one note for an unplugged headset.
 • New in 2.0.0: one main window (Home, Autopilot, Report, Diagnosis, Settings); Autopilot tests one graphics change at a time on your matches (off until you turn it on); Diagnosis shows what went wrong and why.
 • New in 1.34.3: small charts in the session panel stay in one color while the tile is fine.
 • New in 1.34.2: notes in the Ready panel can be closed; they return only when something new happens.

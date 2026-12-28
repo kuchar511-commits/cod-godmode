@@ -337,12 +337,13 @@ function Test-UwagaInfo([string]$U) { return ($U -match 'wywaliła się w meczu'
 function Get-UwagiGotowosci { return @(Get-UwagiWszystkie | Where-Object { $_ -and -not (Test-UwagaInfo $_) -and -not (Test-UwagaUkryta $_) }) }
 # Uwagi do gotowości (krótko, dla panelu i ikony)
 function Get-UwagiWszystkie {
-    $g = $script:got; $u = New-Object System.Collections.Generic.List[string]
+    $g = $script:got; $u = New-Object System.Collections.Generic.List[string]; $uSl = $false; $uMik = $false
     if (-not $g) { return @() }
     if ($g.kps) { foreach ($x in @($g.kps.uwagi)) { if ($x) { $u.Add([string]$x) } } }
     if ($g.kps -and $g.kps.aktualizacja) { foreach ($cz in @(([string]$g.kps.aktualizacja) -split '; (?=zmienione ustawienia grafiki)')) { if ($cz -and $cz -notlike 'zmienione ustawienia grafiki*') { $u.Add(($cz -replace ' – pierwsze uruchomienie.*$', ' – przed pierwszym meczem poczekaj ok. 2 min w menu')) } } }   # v21: zmiana grafiki = informacja (Get-InfoGotowosci)
     if ($g.kontrola) {
-        foreach ($x in @($g.kontrola.uwagi)) { if ($x -match 'NVIDIA') { $u.Add(([string]$x -replace '^UWAGA: ', '' -replace ' - zmienione w sterowniku.*$', ' – zmienione w sterowniku NVIDIA')) } elseif ($x -match 'dzwiek') { $u.Add('słuchawki niepodłączone – dźwięk w grze bez zmian') } }
+        foreach ($x in @($g.kontrola.uwagi)) { if ($x -match 'NVIDIA') { $u.Add(([string]$x -replace '^UWAGA: ', '' -replace ' - zmienione w sterowniku.*$', ' – zmienione w sterowniku NVIDIA')) } elseif ($x -match 'dzwiek - nie widze mikrofonu') { $uMik = $true } elseif ($x -match 'dzwiek - nie widze') { $uSl = $true } elseif ($x -match 'dzwiek') { $u.Add('nie udało się ustawić domyślnego mikrofonu Windows') } }
+        if ($uSl) { $u.Add('słuchawki niepodłączone – dźwięk w grze bez zmian') } elseif ($uMik) { $u.Add('mikrofon słuchawek niewidoczny – mikrofon w grze bez zmian') }   # v43.1: słuchawki i ich mikrofon = jedna uwaga
         if ($g.kontrola.brakWzorca) { $u.Add('brak wzorca ustawień gry – Ustawienia → Ustawienia gry → „Zapisz obecne ustawienia gry jako wzorzec”') }
     }
     try { if ($script:statOk) { $pst = Get-PomocnikStan; if ($pst -and [int]$pst.wersja -lt (Get-PomocnikWersjaZrodla)) { $u.Add('pomocnik systemowy do aktualizacji – Ustawienia → System → Zaktualizuj pomocnika (programy administratora w tle na rdzenie oszczędne)') } } } catch {}   # v23.2; v27: opis v5
@@ -350,7 +351,7 @@ function Get-UwagiWszystkie {
     $optL = $true; try { $optL = [bool](Get-UstawieniaTrybu).optLegion } catch {}   # v23: tryb gry sam włącza Tryb własny na czas gry
     if ($g.legionTryb -and $g.legionTryb -ne 'godmode' -and -not $optL) { $u.Add('Legion Toolkit nie jest w trybie własnym – ustaw Tryb własny') }
     if ($g.bench -and -not $g.bench.po -and $g.bench.dni -le 14) { $u.Add('po zmianie (' + (Get-OpisZmiany $g.bench.zmiana) + ') zrób benchmark w grze przed pierwszym meczem – porównam go z poprzednią wersją') }   # v3
-    return $u.ToArray()
+    return @($u.ToArray() | Select-Object -Unique)
 }
 function Get-StanGotowosci {
     $g = $script:got
@@ -2012,7 +2013,11 @@ function New-Krok($ui, [string]$Nazwa, [double]$Min, [double]$Max, [double]$Krok
     [void]$sp.Children.Add($minus); [void]$sp.Children.Add($tb); [void]$sp.Children.Add($plus)
 }
 $zadanieNazwa = 'COD Godmode - ikona przy zegarze'
-function Test-StartZadanie { try { return [bool](Get-ScheduledTask -TaskName $zadanieNazwa -ErrorAction SilentlyContinue) } catch { return $false } }
+function Test-StartZadanie {   # v43.1: bezpośrednio przez Harmonogram (COM) – moduł PowerShell wczytywał się ok. 0,4 s
+    $hz = $null
+    try { $hz = New-Object -ComObject Schedule.Service; $hz.Connect() } catch { try { return [bool](Get-ScheduledTask -TaskName $zadanieNazwa -ErrorAction SilentlyContinue) } catch { return $false } }
+    try { return [bool]($hz.GetFolder('\').GetTask($zadanieNazwa)) } catch { return $false }
+}
 function Set-StartZadanie([bool]$Wl) {   # v5: start ikony przy zegarze z Harmonogramu zadań (od razu po zalogowaniu) zamiast skrótu w Autostarcie
     if ($Wl) {
         $a = New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\conhost.exe" -Argument ('--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path $PSScriptRoot 'Zasobnik_COD.ps1') + '" -Autostart') -WorkingDirectory $PSScriptRoot

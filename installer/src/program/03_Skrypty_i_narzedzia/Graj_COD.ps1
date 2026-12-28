@@ -451,12 +451,13 @@ function Get-PorownanieWersji {
     $hw = @(Import-Csv $histWersjiPath -Delimiter ';' -Encoding UTF8 | Where-Object { $_.od -and $_.poprzednia } | ForEach-Object { $t = $null; try { $t = [datetime]::ParseExact([string]$_.od, 'yyyy-MM-dd HH:mm', $statIc) } catch {}; if ($t) { [pscustomobject]@{ t = $t; sk = [string]$_.skladnik; w = [string]$_.wersja; p = [string]$_.poprzednia; opis = [string]$_.opis } } } | Sort-Object t)
     if (-not $hw.Count) { return $null }
     $v = $hw[-1]; if (((Get-Date) - $v.t).TotalDays -gt 14) { return $null }
-    $hm = @(Merge-MeczeWiersze @(Import-Csv $meczeHistPath -Delimiter ';' -Encoding UTF8) | ForEach-Object { $t = $null; try { $t = [datetime]::ParseExact("$($_.data) $($_.od)", 'yyyy-MM-dd HH:mm', $statIc) } catch {}; if ($t) { [pscustomobject]@{ t = $t; r = [string]$_.rodzaj; min = (ConvertTo-Liczba $_.min); lim = (ConvertTo-Liczba $_.lim); lat = (ConvertTo-Liczba $_.lat) } } })
+    $hm = @(Merge-MeczeWiersze @(Import-Csv $meczeHistPath -Delimiter ';' -Encoding UTF8) | ForEach-Object { $t = $null; try { $t = [datetime]::ParseExact("$($_.data) $($_.od)", 'yyyy-MM-dd HH:mm', $statIc) } catch {}; if ($t) { [pscustomobject]@{ t = $t; pl = [string]$_.plik_lacza; r = [string]$_.rodzaj; min = (ConvertTo-Liczba $_.min); lim = (ConvertTo-Liczba $_.lim); lat = (ConvertTo-Liczba $_.lat) } } })
     $po = @($hm | Where-Object { $_.t -ge $v.t }); if (-not $po.Count) { return $null }
     $sr = { param($l, $p) $s = 0.0; $wg = 0.0; foreach ($m in $l) { if ($null -ne $m.$p) { $q = $(if ($m.min) { [double]$m.min } else { 1.0 }); $s += [double]$m.$p * $q; $wg += $q } }; if ($wg -gt 0) { $s / $wg } else { $null } }
     $cz = @(); $czK = @()
     foreach ($q in @(, @('', 'mecze'))) {   # v67: bez podziału na lekkie i ciężkie
-        $a = @($hm | Where-Object { $_.t -lt $v.t } | Select-Object -Last 20); $b = @($po)
+        $fgT = Get-FgTeraz; $fgS = @{}; foreach ($x in @(Read-HistoriaSesji)) { if ($x.plik_lacza) { $fgS[[string]$x.plik_lacza] = Get-FgSesji $x } }; $tenFg = { param($m) $f0 = [int]$fgS[$m.pl]; $fgT -eq 0 -or $f0 -eq 0 -or $f0 -eq $fgT }   # v67.1: bez sesji na innym mnożniku (np. test ×2)
+        $a = @($hm | Where-Object { $_.t -lt $v.t -and (& $tenFg $_) } | Select-Object -Last 20); $b = @($po | Where-Object { & $tenFg $_ })
         if ($a.Count -lt 3 -or $b.Count -lt 1) { continue }
         $la = & $sr $a 'lim'; $lb = & $sr $b 'lim'; $oa = & $sr $a 'lat'; $ob = & $sr $b 'lat'
         if ($null -eq $la -or $null -eq $lb) { continue }
@@ -1116,7 +1117,7 @@ function Get-PanelKoniecModel([string]$Stan, [string]$StanTekst, $Rada, [int]$Ro
                 if ($mmT -and @($mmT).Count) { try { $script:trendPanel.tm = Get-TrendMeczy $mmT $plikL } catch {} }
                 if (-not $script:trendPanel.tm) { try { $script:trendPanel.t = Get-TrendSesji $plikL } catch {} }   # v26.2: krótkie sesje (benchmark, test) bez trendu
                 if ($mmT -and @($mmT).Count -and $script:netCsv) { try { Add-MeczeHistoria $script:netCsv $mmT } catch {} }   # v27: po wyliczeniu trendu (bez tej sesji)
-                try { $script:trendPanel.w = Get-PorownanieWersji; if ($script:trendPanel.w) { Log ('Od zmiany wersji (mecze tej samej wagi przed i po): ' + $script:trendPanel.w.tekst) } } catch {}   # v29
+                try { $script:trendPanel.w = Get-PorownanieWersji; if ($script:trendPanel.w) { Log ('Od zmiany wersji (mecze przed i po, ten sam generator klatek): ' + $script:trendPanel.w.tekst) } } catch {}   # v29
                 try {   # v61: werdykty zmian – wszystkie do dziennika, w panelu ostatnia rozstrzygnięta z ostatnich 14 dni
                     $script:werdykty = @(Get-WerdyktyZmian); foreach ($wz in $script:werdykty) { Log ('Zmiana: ' + (Format-Werdykt $wz)) }
                     $script:werdyktyNowe = @(Get-NoweWerdykty $script:werdykty)
@@ -1574,8 +1575,9 @@ try {
         $wyniki = @(& $kontrola -PomijajPid @($script:zombie.Keys | ForEach-Object { [int]$_ }))   # v20: zawieszony cod.exe po awarii nie blokuje kontroli
         foreach ($w in $wyniki) { Log ('Kontrola: ' + $w) }
         if ($script:statOk) { try { Update-TestABZastosowany } catch {} }   # v43: test A/B – wartość B już w grze
-        $korekty = @($wyniki | Where-Object { $_ -like 'Korekta*' }).Count
-        $uwagi   = @($wyniki | Where-Object { $_ -like 'UWAGA*' }).Count
+        $apK = @(); if ($script:statOk) { try { $apK = @((Get-Autopilot).wgrze | Where-Object { $_ } | ForEach-Object { [string]$_.k }) } catch {} }   # v67.1: wariant Autopilota to nie „przywrócone” ustawienie
+        $korekty = @($wyniki | Where-Object { $kw = [string]$_; $kw -like 'Korekta*' -and -not @($apK | Where-Object { $kw.Contains($_) }).Count }).Count
+        $uwagi   = @($wyniki | Where-Object { $_ -like 'UWAGA*' -and $_ -notlike '*nie widze mikrofonu*' }).Count + $(if (@($wyniki | Where-Object { $_ -like '*nie widze mikrofonu*' }).Count -and -not @($wyniki | Where-Object { $_ -like '*nie widze urzadzenia*' }).Count) { 1 } else { 0 })
         $razem = 0
         try { $wz = Get-Content (Join-Path $PSScriptRoot 'COD_wzorzec.json') -Raw | ConvertFrom-Json; foreach ($s in $wz.PSObject.Properties) { if ($s.Name -eq 'audio') { $razem += 3 + $(if ($s.Value.domyslnyMikrofonWindows) { 1 } else { 0 }); continue }; $razem += @($s.Value.PSObject.Properties).Count } } catch {}   # v26.4: audio = 3 klucze w grze
         if ($uwagi -gt 0)       { $linKontrola = @('KONTROLA USTAWIEŃ', "UWAGI: $uwagi · SPRAWDŹ DZIENNIK", 'warn') }

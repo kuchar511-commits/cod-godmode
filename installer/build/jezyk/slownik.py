@@ -74,7 +74,7 @@ DOK = {
 'Windows czeka na restart po aktualizacji.': 'Windows is waiting for a restart after an update.', 'Przełącza Legion Toolkit na Tryb własny': 'Switches Legion Toolkit to Custom mode',
 'Otwiera Windows Update – restart zrobisz tam': 'Opens Windows Update – restart there', 'Uruchamia grę w trybie gry – benchmark w ustawieniach grafiki gry': 'Starts the game in game mode – benchmark in the game graphics settings',
 'Nowe sprawdzenie łącza i gotowości': 'New connection and readiness check', 'Benchmark z tej sesji stanie się wzorcem porównań benchmarków': 'The benchmark from this session becomes the reference for comparisons',
-'panel zniknie, gdy pojawi się okno gry': 'the panel disappears when the game window appears', 'Uruchamianie gry · panel zniknie, gdy pojawi się okno gry': 'Starting game · the panel disappears when the game window appears',
+'panel zniknie, gdy pojawi się okno gry': 'the panel disappears when the game window appears', 'Uruchamianie gry · panel zniknie, gdy pojawi się okno gry': 'Starting game · closes when the game opens',
 # --- Ustawienia ---
 'START Z WINDOWS': 'START WITH WINDOWS', 'Ikona COD Godmode przy zegarze od startu Windows': 'COD Godmode tray icon from Windows startup',
 'Gotowość do gry, przycisk Graj i tryb gry także wtedy, gdy uruchomisz grę ze Steama.': 'Ready-to-play check, Play button and game mode – also when you start the game from Steam.',
@@ -735,3 +735,5 @@ WZ[:0] = _WZ20 + [(r'^Autopilot: ' + a + r': (.+ → .+)$', 'Autopilot: ' + b + 
 (r'^Przycięcia w walce – program w tle$', 'Stutters in combat – background program'), (r'^Przycięcia w walce – silnik gry albo doczytywanie mapy$', 'Stutters in combat – game engine or map streaming'), (r'^Przycięcia w walce – karta na 95–100%$', 'Stutters in combat – GPU at 95–100%'), (r'^Przycięcia w walce – procesor na 95–100%$', 'Stutters in combat – CPU at 95–100%'),
 (r'^Przycięcia w walce – limit mocy karty$', 'Stutters in combat – GPU power limit'), (r'^Przycięcia w walce – skoki pingu$', 'Stutters in combat – ping spikes'), (r'^Przycięcia w walce – sterowniki \(przerwania\)$', 'Stutters in combat – drivers (interrupts)'),
 ]
+
+DOK.update({'mikrofon słuchawek niewidoczny – mikrofon w grze bez zmian': 'headset microphone not found – in-game microphone unchanged', 'nie udało się ustawić domyślnego mikrofonu Windows': 'could not set the default Windows microphone'})

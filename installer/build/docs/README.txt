@@ -1,8 +1,9 @@
-﻿COD Godmode v2.0.0 (28.12.2026)   (do wersji 1.6.7: COD_goodmode)
+﻿COD Godmode v2.0.1 (28.12.2026)   (do wersji 1.6.7: COD_goodmode)
 Nakładka i tracker trybu gry dla Call of Duty (Call of Duty HQ – MW4 / Warzone: Steam, Battle.net albo aplikacja Xbox / PC Game Pass)
 Autor: Marcin · skrypty: claude-opus-5-5
 
 CO ROBI
+• Nowe w 2.0.1: Ustawienia otwierają się od razu, główne okno mieści się na małych ekranach, jedna uwaga o niepodłączonych słuchawkach.
 • Nowe w 2.0.0: jedno główne okno (Start, Autopilot, Raport, Diagnoza, Ustawienia); Autopilot sprawdza jedną zmianę grafiki naraz na Twoich meczach (wyłączony do Twojej zgody); Diagnoza pokazuje, co się stało i dlaczego.
 • Nowe w 1.34.3: małe wykresy w panelu po grze mają jeden kolor, dopóki kafel jest w normie.
 • Nowe w 1.34.2: uwagi w panelu gotowości zamkniesz krzyżykiem; wracają dopiero, gdy stanie się coś nowego.

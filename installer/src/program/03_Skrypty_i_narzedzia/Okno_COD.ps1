@@ -1,7 +1,7 @@
 ﻿# Okno_COD.ps1 – główne okno COD Godmode: Start, Autopilot, Raport, Diagnoza, Ustawienia (w procesie programu przy zegarze).
 # Dołączany (dot-source) przez Zasobnik_COD.ps1. Okno niemodalne: ikona i wykrywanie gry działają dalej, a start gry je zamyka.
 # Strony Start / Autopilot / Raport / Diagnoza budowane przy wejściu (tylko odczyt plików programu); Ustawienia = dotychczasowe okno osadzone w środku.
-# Autor: claude-opus-5-6, 28.12.2026 (v1, COD Godmode 2.0.0)
+# Autor: claude-opus-5-6, 28.12.2026 (v1, COD Godmode 2.0.0; v1.1, 2.0.1: okno mieści się na małym ekranie, Ustawienia gotowe zawczasu)
 
 $script:okno = $null          # @{ win; rama; strona; ui; plik }
 $script:okXmlns = 'xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"'
@@ -194,7 +194,7 @@ function New-OkUstawienia {
         $script:wzListaOdswiez = $true
     })
     $script:tWzUi = New-Object System.Windows.Threading.DispatcherTimer; $script:tWzUi.Interval = [TimeSpan]::FromMilliseconds(700)
-    $script:tWzUi.add_Tick({ try { if ($script:naprawProc -or $script:naprawSpr) { Receive-Naprawa }; [void](Receive-Sprawdzenie); Update-UstWzorzec $script:uiUst; Update-UstProfil $script:uiUst; Update-UstSystem $script:uiUst } catch {} }); $script:tWzUi.Start()
+    $script:tWzUi.add_Tick({ if ($script:okno -and $script:okno.strona -ne 'Ustawienia') { return }; try { if ($script:naprawProc -or $script:naprawSpr) { Receive-Naprawa }; [void](Receive-Sprawdzenie); Update-UstWzorzec $script:uiUst; Update-UstProfil $script:uiUst; Update-UstSystem $script:uiUst } catch {} }); $script:tWzUi.Start()
     return $ui0
 }
 function Close-OkUstawienia {   # sprzątanie po stronie Ustawienia (zegary, drzewo kontrolek, podgląd chromy bez Zapisz)
@@ -282,6 +282,7 @@ function Show-Okno([string]$Strona = 'Start') {
     $script:okno = @{ win = $win0; rama = $null; strona = ''; plik = ''; cicho = $false; ruch = @{ w = $null; start = $false } }
     try {
         $r = New-OkRama; $script:okno.rama = $r; $win0.Content = $r
+        $wa = [System.Windows.SystemParameters]::WorkArea; $skO = [Math]::Min(1.0, [Math]::Min(($wa.Width - 24) / 1252.0, ($wa.Height - 24) / 806.0)); if ($skO -lt 1 -and $skO -gt 0.3) { $r.LayoutTransform = New-Object System.Windows.Media.ScaleTransform($skO, $skO) }   # v1.1: mały ekran – całe okno pomniejszone zamiast ucięte
         try { $wi = Get-PanelIkona 64; if ($wi) { $win0.Icon = $wi } } catch {}
         foreach ($q in $script:okStrony) { $r.FindName('N' + $q[0]).add_Checked({ param($s1, $e1) if ($script:okno -and -not $script:okno.cicho) { Show-OkStrona ([string]$s1.Tag) } }) }
         foreach ($n in 'Marka', 'Uchwyt') { $r.FindName($n).add_MouseLeftButtonDown({ param($s1, $e1) try { if ($e1.ClickCount -eq 1) { $script:okno.win.DragMove() } } catch {} }) }
@@ -309,7 +310,7 @@ function Show-Okno([string]$Strona = 'Start') {
         $win0.add_ContentRendered({ $q = $script:okno.ruch; if ($q.w -and -not $q.start) { $q.start = $true; $q.w.Animuj(1, 0, 1, $null) } })
         $tO = New-Object System.Windows.Threading.DispatcherTimer; $tO.Interval = [TimeSpan]::FromMilliseconds(700); $tO.add_Tick({ param($s1, $e1) $s1.Stop(); if ($script:okno) { $q = $script:okno.ruch; if ($q.w -and -not $q.start) { $q.start = $true; $q.w.Animuj(1, 0, 1, $null) } } }); $tO.Start()   # zapasowo, gdy okno nie zgłosi narysowania
         $tP = New-Object System.Windows.Threading.DispatcherTimer([System.Windows.Threading.DispatcherPriority]::ApplicationIdle); $tP.Interval = [TimeSpan]::FromMilliseconds(350)   # pozostałe strony gotowe zawczasu, po jednej
-        $tP.add_Tick({ param($s1, $e1) try { $br = @('Autopilot', 'Raport', 'Diagnoza', 'Start' | Where-Object { $script:okno -and -not ($script:okno.pam -and $script:okno.pam[$_]) }); if (-not $br.Count) { $s1.Stop(); return }; [void](Get-OkStrona $br[0]) } catch { $s1.Stop() } }); $tP.Start()
+        $tP.add_Tick({ param($s1, $e1) try { $br = @('Autopilot', 'Raport', 'Diagnoza', 'Start' | Where-Object { $script:okno -and -not ($script:okno.pam -and $script:okno.pam[$_]) }); if (-not $br.Count) { $s1.Stop(); if (-not $script:ui -and -not $script:naprawProc) { [void](New-OkUstawienia) }; return }; [void](Get-OkStrona $br[0]) } catch { $s1.Stop() } }); $tP.Start()
         Show-OkStrona $Strona
         try { [System.Diagnostics.Process]::GetCurrentProcess().PriorityClass = 'Normal' } catch {}
         try { Add-Type -AssemblyName WindowsFormsIntegration; [System.Windows.Forms.Integration.ElementHost]::EnableModelessKeyboardInterop($win0) } catch {}   # klawiatura w oknie WPF przy pętli WinForms

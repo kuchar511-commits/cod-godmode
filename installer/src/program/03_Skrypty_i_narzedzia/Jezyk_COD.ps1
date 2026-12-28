@@ -1027,7 +1027,7 @@ $script:TrDaneEN = @'
 ],
 [
 "Uruchamianie gry · panel zniknie, gdy pojawi się okno gry",
-"Starting game · the panel disappears when the game window appears"
+"Starting game · closes when the game opens"
 ],
 [
 "START Z WINDOWS",
@@ -4664,6 +4664,14 @@ $script:TrDaneEN = @'
 [
 "więcej przycięć w walce",
 "more stutters in combat"
+],
+[
+"mikrofon słuchawek niewidoczny – mikrofon w grze bez zmian",
+"headset microphone not found – in-game microphone unchanged"
+],
+[
+"nie udało się ustawić domyślnego mikrofonu Windows",
+"could not set the default Windows microphone"
 ]
 ],
 "wz": [
