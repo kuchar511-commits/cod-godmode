@@ -1,8 +1,9 @@
-﻿COD Godmode v1.34.3 (27.12.2026)   (do wersji 1.6.7: COD_goodmode)
+﻿COD Godmode v2.0.0 (28.12.2026)   (do wersji 1.6.7: COD_goodmode)
 Nakładka i tracker trybu gry dla Call of Duty (Call of Duty HQ – MW4 / Warzone: Steam, Battle.net albo aplikacja Xbox / PC Game Pass)
 Autor: Marcin · skrypty: claude-opus-5-5
 
 CO ROBI
+• Nowe w 2.0.0: jedno główne okno (Start, Autopilot, Raport, Diagnoza, Ustawienia); Autopilot sprawdza jedną zmianę grafiki naraz na Twoich meczach (wyłączony do Twojej zgody); Diagnoza pokazuje, co się stało i dlaczego.
 • Nowe w 1.34.3: małe wykresy w panelu po grze mają jeden kolor, dopóki kafel jest w normie.
 • Nowe w 1.34.2: uwagi w panelu gotowości zamkniesz krzyżykiem; wracają dopiero, gdy stanie się coś nowego.
 • Nowe w 1.34.1: kafle porównują wynik z Twoimi ostatnimi sesjami – bez fałszywego żółtego; kafel „Klatki” pokazuje samą grę.
@@ -94,7 +95,7 @@ CO ROBI
   programy, które w meczu zajmowały procesor lub dysk – w raporcie (PRZESZKODY W TLE) z radą.
 • Ikona COD Godmode przy zegarze – działa od startu Windows. Klik: panel „Gotowość do gry” (ustawienia gry
   zgodne z wzorcem, sterownik NVIDIA, ping, Windows, aktualizacja gry, tryb Legion, wynik ostatniej sesji)
-  z przyciskami Graj, Raport, Dziennik, Ustawienia (drugie kliknięcie zamyka panel). Uwagi mają przycisk naprawy
+  z przyciskami Graj, Raport, Ustawienia (drugie kliknięcie zamyka panel; dwuklik ikony otwiera główne okno). Uwagi mają przycisk naprawy
   (Tryb własny Legion, Windows Update, Steam, Panel NVIDIA, Graj na benchmark, „Popraw teraz” – wzorzec ustawień gry). Kliknięcie poza panelem go zamyka. Po najechaniu na ikonę – podgląd na żywo
   jak w Legion Toolkit: karta graficzna, procesor, RAM, ping, tryb Legion, ostatnia sesja (w sesji: klatki, opóźnienie, ping).
   Podgląd to funkcja dodatkowa: Ustawienia → Dodatki (włącz / wyłącz, wybór sekcji). Panele i okno Ustawień – mrożona szyba
@@ -137,9 +138,12 @@ CO ROBI
 • Nakładka (przezroczysta, w stylu Windows 11): start, status na żywo i podsumowanie po meczu z werdyktem.
 • Karta wyniku (od 1.20.0): przycisk „Udostępnij” w panelu po grze – obrazek PNG z wynikiem sesji (bez nazwy komputera
   i danych osobistych) w schowku do wklejenia (Ctrl+V, np. na Discordzie) i w folderze Obrazy\COD Godmode.
-• Test A/B ustawień (od 1.21.0): menu ikony → „Test A/B ustawień…” – propozycje z Twoich meczów (np. limit klatek, model DLSS),
-  jedna zmiana naraz, po 5 meczach porównanie z 10 meczami sprzed zmiany (240 Hz, opóźnienie, prawdziwe klatki) i decyzja:
-  zostaw albo cofnij. Wyniki także w raporcie (Zmiany wersji → Testy ustawień).
+• Autopilot (od 2.0.0): główne okno → Autopilot → „Włącz Autopilota”. Między sesjami wybiera obecne ustawienia albo wersję z jedną
+  zmianą grafiki (cząsteczki, modele, teren, oświetlenie otoczenia, model DLSS), po 8 meczów na wersję, i sam decyduje: lepsze albo
+  ładniejsze bez straty zostaje, reszta wraca. Zawsze z kopią, tylko przy zamkniętej grze. Nie rusza cieni, pola widzenia, limitu
+  klatek, Reflexa, trybu DLSS ani generowania klatek. Wyniki także w raporcie (Zmiany wersji → Testy ustawień).
+• Diagnoza (od 2.0.0): awarie, przerwy łącza, karta zwalniająca z gorąca, przycięcia w walce i (za zgodą) zerwania głosu na
+  Discordzie – z przyczyną; ocena „przed i po” dla aktualizacji sterownika, gry i Windows.
 • Widżet na pulpit (od 1.21.0, wymaga programu Rainmeter): menu ikony → „Widżet na pulpit (Rainmeter)” – gotowość do gry,
   ping i wynik ostatniej sesji w stylu minimalistycznych skórek (bez tła, czcionki z Twoich innych skórek, gdy są);
   GRAJ – tryb gry, GOTOWOŚĆ – panel gotowości, RAPORT – raport sesji.
@@ -165,9 +169,9 @@ CO ROBI
   skończą się w tle; ikona w zasobniku znika zaraz po panelu końcowym.
 • Panel na żywo (klik w ikonę trybu gry): przycisk „Zamknij grę” – zamyka grę jak Alt+F4, po potwierdzeniu
   (bez przechodzenia przez menu gry).
-• Panel końcowy z werdyktem: na górze czas na 240 Hz względem oczekiwanego przy tym miksie meczów (▲ ▼ =)
-  i opóźnienie, niżej mecze lekkie / ciężkie i przycięcia w meczach; czas gry jako opis. Pasek meczów: kolor = czas
-  na 240 Hz, okrągły – lekki, kwadratowy – ciężki, ▲ najlepszy, ▼ najsłabszy; klik otwiera raport na tym meczu.
+• Panel końcowy z werdyktem: na górze czas na 240 Hz względem ostatnich 20 meczów (▲ ▼ =)
+  i opóźnienie, niżej mecze i przycięcia w meczach; czas gry jako opis. Pasek meczów: kolor = czas
+  na 240 Hz, ▲ najlepszy, ▼ najsłabszy; klik otwiera raport na tym meczu.
   Plakietka paneli pokazuje powód (np. „Karta 87 °C”), przebiegi w kaflach mają linię progu (ping 45 ms, karta, 240 Hz).
 • Panel końcowy: trend względem 5 poprzednich sesji (▲ ▼ = przy 240 Hz i opóźnieniu) oraz najlepszy
   i najsłabszy mecz sesji (240 Hz liczone tak samo jak dla całej sesji). Po awarii przy wyjściu – krótki komunikat, że wszystko posprzątane.

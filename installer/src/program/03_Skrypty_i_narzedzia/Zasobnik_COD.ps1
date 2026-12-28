@@ -13,6 +13,7 @@
 #      panelu i powiadomień przez krótki zegar akcji) – mniej CPU w spoczynku; gra wykrywana z migawki systemu (Initialize-Migawka,
 #      bez otwierania procesów), Get-Process tylko gdy gra jest; tryb diagnostyczny (Save-BledyCiche co 5 min); porządek w kopiach
 #      zapasowych raz na uruchomienie (5 najnowszych wersji, starsze do archiwum ZIP); tryby testowe piszą do %TEMP%.
+# v43 (28.12.2026, 2.0.0): główne okno (Okno_COD.ps1: Start, Autopilot, Raport, Diagnoza, Ustawienia), karta Autopilota w panelu, trzy przyciski, dwuklik ikony.
 # v42 (25.12.2026, 1.34.2): uwagi w Gotowości zamykane krzyżykiem (uwagi_ukryte.json); powtarzający się błąd gry = informacja.
 # v41 (24.12.2026, 1.34.0): „Tylko najważniejsze” powiadomienia (domyślnie) – bez rekordów, raportów, werdyktów, benchmarków, tygodnia
 #      i kroków aktualizacji; to samo powiadomienie z nocy najwyżej raz.
@@ -192,6 +193,7 @@ try { [System.Diagnostics.Process]::GetCurrentProcess().PriorityClass = 'BelowNo
 $script:statOk = $false; $script:panelOk = $false
 try { . (Join-Path $PSScriptRoot 'Statystyki_COD.ps1'); $script:statOk = $true } catch { LogZ ('Statystyki: nie załadowano – ' + $_.Exception.Message) }
 try { . (Join-Path $PSScriptRoot 'Hud_COD.ps1'); . (Join-Path $PSScriptRoot 'Panel_COD.ps1'); $script:panelOk = $true } catch { LogZ ('Panel: nie załadowano – ' + $_.Exception.Message) }
+$script:oknoOk = $false; try { . (Join-Path $PSScriptRoot 'Okno_COD.ps1'); $script:oknoOk = ($script:panelOk -and $script:statOk) } catch { LogZ ('Okno: nie załadowano – ' + $_.Exception.Message) }   # v43 (2.0.0): główne okno
 $zasobnikNatSrc = @'
 using System;
 using System.Runtime.InteropServices;
@@ -571,8 +573,9 @@ function Add-Pozycja([string]$t, [string]$a, [switch]$Gruba) {
     $i.add_Click({ param($s, $e) Set-Akcja ([string]$s.Tag) })
 }
 Add-Pozycja 'Graj' 'graj' -Gruba
+Add-Pozycja 'Otwórz COD Godmode' 'okno'   # v43
 Add-Pozycja 'Gotowość do gry' 'panel'
-Add-Pozycja 'Test A/B ustawień…' 'testab'   # v18
+Add-Pozycja 'Autopilot' 'autopilot'   # v43: dawniej „Test A/B ustawień…” (ręczny test nadal działa, gdy już trwa)
 if (Get-RainmeterExe) { Add-Pozycja 'Widżet na pulpit (Rainmeter)' 'widzet' }   # v19
 [void]$menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
 Add-Pozycja 'Raport sesji' 'raport'
@@ -585,7 +588,8 @@ Add-Pozycja 'Zgłoś problem…' 'zglos'   # v13
 Add-Pozycja 'Zamknij (do następnego startu Windows)' 'zamknij'
 $tray.ContextMenuStrip = $menu
 $menu.add_Opening({ try { Convert-TrMenu $menu.Items } catch {} })   # v11: język (także po zmianie w Ustawieniach)
-$tray.add_MouseClick({ param($s, $e) if ($e.Button -eq [System.Windows.Forms.MouseButtons]::Left) { try { Hide-CodPodglad } catch {}; $zam = $false; try { $zam = Close-CodPanel } catch {}; if (-not $zam) { Set-Akcja 'panel' } } })   # v5: drugie kliknięcie zamyka panel
+$tray.add_MouseClick({ param($s, $e) if ($e.Button -eq [System.Windows.Forms.MouseButtons]::Left) { try { Hide-CodPodglad } catch {}; $zam = $false; try { $zam = Close-CodPanel } catch {}; if (-not $zam -and -not ($script:dwuklik -and ((Get-Date) - $script:dwuklik).TotalMilliseconds -lt 700)) { Set-Akcja 'panel' } } })   # v5: drugie kliknięcie zamyka panel
+$script:dwuklik = $null; $tray.add_MouseDoubleClick({ param($s, $e) if ($e.Button -eq [System.Windows.Forms.MouseButtons]::Left) { $script:dwuklik = Get-Date; try { [void](Close-CodPanel) } catch {}; Set-Akcja 'okno' } })   # v43: dwuklik = główne okno
 $tray.add_MouseDown({ param($s, $e) if ($e.Button -eq [System.Windows.Forms.MouseButtons]::Right) { try { Hide-CodPodglad } catch {} } })
 $script:balonAkcja = $null; $script:balonUkryj = $null
 $tray.add_BalloonTipClicked({ if ($script:balonAkcja) { Set-Akcja $script:balonAkcja } })
@@ -1126,6 +1130,7 @@ function Get-PanelGotowoscModel {
     }
     if (@($g.sesje).Count -ge 2) { $m.sesjeWykres = @($g.sesje) }   # v32: mini wykres ostatnich sesji pod „ostatnio …”
     $m.uwagi = @(Get-UwagiZNaprawa)   # v6: uwagi z przyciskiem naprawy (zamiast listy tekstu)
+    if ($script:statOk) { try { $apP = Get-ApPostep; if ($apP) { $m.uwagi += @{ t = 'Autopilot: ' + $apP.nazwa; ile = "$($apP.n) z $($apP.cel) meczów"; postep = $apP.f; st = 'info'; opis = 'Szczegóły w głównym oknie'; a = { Set-Akcja 'autopilot'; try { [void](Close-CodPanel) } catch {} } } } } catch {} }   # v43
     if ($script:statOk) { try { $tt = Get-TestAB; if ($tt) { $ww = Get-WynikTestuAB $tt; $m.uwagi += @{ t = 'Test A/B: ' + $tt.nazwa + ' – ' + $(if (-not $tt.zastosowano) { 'czeka na Graj' } elseif ($ww -and $ww.gotowy) { 'wynik gotowy' } else { "$(if ($ww) { $ww.nB } else { 0 })/$($script:testAbMecze) meczów" }); st = 'info'; b = 'Szczegóły'; a = { Set-Akcja 'testab'; try { [void](Close-CodPanel) } catch {}; 'Otwieram' } } } } catch {} }   # v18
     $k = $g.kps; $kon = $g.kontrola; $k6 = @()
     # 1. ustawienia gry (wzorzec)
@@ -1269,7 +1274,7 @@ function Receive-Naprawa {   # z odświeżania panelu: koniec Kontroli → dzien
 }
 function Get-PrzyciskiGotowosci {
     return ,@(@{ t = 'Graj'; styl = 'glowny'; a = { Set-Akcja 'graj' } }, @{ t = 'Raport'; a = { Set-Akcja 'raport' } },
-              @{ t = 'Dziennik'; a = { Set-Akcja 'dziennik' } }, @{ t = 'Ustawienia'; a = { Set-Akcja 'ustawienia' } })
+              @{ t = 'Ustawienia'; a = { Set-Akcja 'ustawienia' } })   # v43: Dziennik na stronie Diagnoza
 }
 # v13: uwaga „zrób benchmark po zmianie” – od razu po nowym benchmarku (historia_benchmarkow.csv / historia_wersji.csv nowsze niż
 # ostatnie sprawdzenie), bez czekania na pełne sprawdzenie gotowości; dwa małe pliki CSV, bez sieci
@@ -2587,6 +2592,7 @@ function Update-StanGry {
     }
     if ($sesjaTeraz -and -not $script:sesja) {
         $script:sesja = $true; Set-IkonaProgramu $false   # v17
+        try { Hide-Okno } catch {}   # v43: główne okno znika na czas gry
         try { [System.Diagnostics.Process]::GetCurrentProcess().PriorityClass = 'Idle' } catch {}
         LogZ 'Sesja trybu gry – ikonę przy zegarze pokazuje teraz tryb gry'
         $script:sesjaOd = (Get-Date).ToString('HH:mm')   # v19: widżet
@@ -2653,18 +2659,21 @@ function Invoke-Akcja([string]$A) {
     switch ($A) {
         'panel' { Show-Gotowosc }
         'graj' { Start-Graj }
-        'raport' { try { [void][ZasobnikNat]::AllowSetForegroundWindow(-1) } catch {}; try { if ((Test-Path $raportPath) -and -not $script:sesja) { Start-Process $raportPath } else { Start-Raport -Otworz } } catch {} }
+        'raport' { if ($script:oknoOk) { Show-Okno 'Raport'; return }; try { [void][ZasobnikNat]::AllowSetForegroundWindow(-1) } catch {}; try { if ((Test-Path $raportPath) -and -not $script:sesja) { Start-Process $raportPath } else { Start-Raport -Otworz } } catch {} }
         'dziennik' { try { Start-Process notepad.exe -ArgumentList ('"' + (Join-Path $PSScriptRoot 'Graj_COD.log') + '"') } catch {} }
         'karta' { Open-KartaSesji }   # v32
         'stabilnosc' { try { [void][ZasobnikNat]::AllowSetForegroundWindow(-1) } catch {}; try { Start-Process (Get-RaportSkok 's-aw' 'raport_stabilnosc') } catch {} }   # v39
-        'ustawienia' { Show-Ustawienia }
+        'ustawienia' { if ($script:oknoOk) { Show-Okno 'Ustawienia' } else { Show-Ustawienia } }
+        'okno' { if ($script:oknoOk) { Show-Okno 'Start' } }   # v43: dwuklik ikony, menu
+        'autopilot' { if ($script:oknoOk) { Show-Okno 'Autopilot' } }
+        'diagnoza' { if ($script:oknoOk) { Show-Okno 'Diagnoza' } }
         'testab' { Show-TestAB }   # v18
         'wzorzec-pytaj' { Show-ZmianyUstawien }   # v21
         'widzet' { Install-Widzet }   # v19
         'aktualizacje' { $script:akt.reczne = $true; if (-not (Start-AktZadanie 'sprawdz')) { $script:akt.reczne = $false; Show-Balon 'Aktualizacje COD Godmode' ('Nie mogę sprawdzić: ' + $script:akt.blad) 'warn' '' 'programblad' } }   # v9
         'aktualizuj' { Start-AktInstalacja }
         'aktualizuj-wymus' { Start-AktInstalacja -Wymus }   # test: ta sama wersja jeszcze raz (Zasobnik_COD.ps1 -Aktualizuj -Wymus)
-        'aktinfo' { $script:ustStrona = 'Info'; Show-Ustawienia }
+        'aktinfo' { $script:ustStrona = 'Info'; if ($script:oknoOk) { Show-Okno 'Ustawienia' } else { Show-Ustawienia } }
         'zglos' { Open-ZgloszenieProblemu }   # v13
         'zamknij' { $script:koniec = $true; LogZ 'Zamknięty z menu (wróci przy następnym starcie Windows)' }
     }
@@ -2812,6 +2821,24 @@ if ($TestPanel) {
           for ($i = 0; $i -lt 10; $i++) { $mP = & $script:CodPodgladModel; $tr = New-CodPodgladTresc $mP; $tr.Measure([System.Windows.Size]::new(272, [double]::PositiveInfinity)) }
           $c1 = [System.Diagnostics.Process]::GetCurrentProcess().TotalProcessorTime; $wyn += ('podgląd: odświeżenie {0:N0} ms (CPU {1:N0} ms) – przy najechaniu ok. {2:N1}% jednego rdzenia' -f ($sw.ElapsedMilliseconds / 10), (($c1 - $c0).TotalMilliseconds / 10), (($c1 - $c0).TotalMilliseconds / 10 / 10)) } catch { $wyn += 'podgląd: ' + $_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber }
     try { $wyn += 'programy z oknem: ' + ((Get-OknaProgramow | ForEach-Object { "$($_.nazwa) ($($_.proces))" }) -join ', ') } catch {}
+    if ($script:oknoOk) {   # v43: strony głównego okna do PNG; Autopilot – stan przykładowy na prawdziwych meczach, plik stanu tylko w folderze testu
+        try {
+            $apPath = Join-Path $TestOut 'autopilot.json'; Remove-Item $apPath -Force -ErrorAction SilentlyContinue; $bl0 = $Error.Count
+            $st0 = @('Start', 'Autopilot', 'Raport', 'Diagnoza', 'Ustawienia' | ForEach-Object { $_ + ' ' + (Save-OkPodglad $_ (Join-Path $TestOut ('okno_' + $_.ToLower() + '.png'))) })
+            $pl4 = @(Read-MeczeHistoria | ForEach-Object { $_.plik } | Select-Object -Unique | Select-Object -Last 4); $sT = Get-Autopilot; $sT.wl = $true; $sT.zgoda = (Get-Date).ToString('s'); $kT = @(Get-ApKolejka 1)
+            if (-not $kT.Count) { $kT = @([pscustomobject]@{ id = 'czasteczki'; nazwa = 'Cząsteczki: low → medium'; kierunek = 'ladniej'; zmiany = @([pscustomobject]@{ k = 'ParticleQuality@0'; a = 'low'; b = 'medium' }) }) }
+            $iT = 0; $sT.test = [pscustomobject]@{ id = $kT[0].id; nazwa = $kT[0].nazwa; kierunek = $kT[0].kierunek; zmiany = @($kT[0].zmiany); start = (Get-Date).ToString('s'); kopia = ''; wersje = ''; sesje = @($pl4 | ForEach-Object { $iT++; [pscustomobject]@{ plik = $_; war = $(if ($iT % 2) { 'A' } else { 'B' }) } }) }; Save-Autopilot $sT
+            $st0 += @('Start', 'Autopilot' | ForEach-Object { $_ + '+test ' + (Save-OkPodglad $_ (Join-Path $TestOut ('okno_' + $_.ToLower() + '_test.png'))) })
+            Show-CodPanel -Model (Get-PanelGotowoscModel) -Przyciski (Get-PrzyciskiGotowosci) -RenderTo (Join-Path $TestOut 'panel_autopilot.png')
+            # prawdziwe okno (poza ekranem): otwarcie, zmiana stron w tym samym oknie, zamknięcie, pusta gotowość tuż po starcie
+            $script:okTest = $true; $gotT = $script:got; $script:got = $null; $pompa = { param($ms) $sw1 = [Diagnostics.Stopwatch]::StartNew(); while ($sw1.ElapsedMilliseconds -lt $ms) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 5 } }
+            $sw1 = [Diagnostics.Stopwatch]::StartNew(); Show-Okno 'Start'; $czO = @("otwarcie $($sw1.ElapsedMilliseconds)"); $w1 = $script:okno.win; & $pompa 2600; $script:got = $gotT
+            foreach ($sO in 'Autopilot', 'Raport', 'Diagnoza', 'Ustawienia', 'Start') { $sw1 = [Diagnostics.Stopwatch]::StartNew(); $script:okno.rama.FindName('N' + $sO).IsChecked = $true; $czO += "$sO $($sw1.ElapsedMilliseconds)" + $(if ($script:okno.strona -ne $sO) { ' NIE' } else { '' }); & $pompa 120 }
+            Show-Okno 'Raport'; $toSamo = [object]::ReferenceEquals($w1, $script:okno.win); $wid = $w1.IsVisible; $script:okno.rama.FindName('X').RaiseEvent((New-Object System.Windows.RoutedEventArgs([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent))); & $pompa 100
+            $wyn += 'okno na żywo (ms): ' + ($czO -join ' · ') + " · jedno okno $toSamo · widoczne $wid · zamknięte $($null -eq $script:okno -and $null -eq $script:ui)"; $script:okTest = $false
+            $wyn += 'okno: ' + ($st0 -join ' · ') + ' · błędy ' + ($Error.Count - $bl0); for ($iE = 0; $iE -lt [Math]::Min(6, $Error.Count - $bl0); $iE++) { $wyn += '  okno – ' + $Error[$iE].Exception.Message + ' @ ' + $Error[$iE].InvocationInfo.ScriptName + ':' + $Error[$iE].InvocationInfo.ScriptLineNumber }
+        } catch { $wyn += 'okno: ' + $_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber }
+    }
     [IO.File]::WriteAllLines((Join-Path $TestOut 'zasobnik_test.txt'), [string[]]$wyn, $utf8)
     try { Save-TrBrak (Join-Path $TestOut 'brak_tlumaczenia.txt') } catch {}   # v11: teksty bez tłumaczenia (test języka)
     $wyn

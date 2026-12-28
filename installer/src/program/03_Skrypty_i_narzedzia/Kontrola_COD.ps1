@@ -280,6 +280,9 @@ if ($wzorzec.nvidia) {
     }
 }
 
+# v11 (28.12.2026, COD Godmode 2.0.0): wartosci wpisane do gry przez Autopilota (autopilot.json: wgrze) nie sa zmiana uzytkownika
+$apWgrze = @{}; try { $apP = Join-Path $PSScriptRoot 'autopilot.json'; if (Test-Path $apP) { foreach ($z in @(([IO.File]::ReadAllText($apP) | ConvertFrom-Json).wgrze)) { if ($z -and $z.k) { $apWgrze[[string]$z.k] = [string]$z.w } } } } catch {}
+
 foreach ($p in $pliki.Keys) {
     $plik = $pliki[$p]
     $sekcja = $wzorzec.$p
@@ -295,6 +298,7 @@ foreach ($p in $pliki.Keys) {
         $m = [regex]::Match($nowy, (Get-Wzor $k))
         if (-not $m.Success) { $wynik.Add("UWAGA: brak klucza $k ($p) - mogl zmienic nazwe po latce"); continue }
         $jest = $m.Groups[2].Value.Trim()
+        if ($jest -ne $chce -and $TylkoSprawdz -and $p -eq 'ustawienia' -and $apWgrze.ContainsKey($k) -and $apWgrze[$k] -ceq $jest) { continue }   # v11: wariant wpisany przez Autopilota - stare ustawienie wroci samo przy starcie gry
         if ($jest -ne $chce -and $TylkoSprawdz) { $wynik.Add("Roznica ($p): $k  $jest (wzorzec: $chce)"); continue }
         if ($jest -ne $chce) {
             $re = New-Object System.Text.RegularExpressions.Regex((Get-Wzor $k))

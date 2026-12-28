@@ -15,6 +15,7 @@
 # v25 (29.11.2026, 1.10.0): Get-RaportSkok – raport otwarty od razu na meczu / sekcji (plik przejściowy z przekierowaniem,
 #      bo Windows gubi #kotwicę przy otwieraniu pliku); Start-Raport -Kotwica. 1.10.1: VRAM w statystykach GPU (vMax, vTot, v95Pct),
 #      „brak zdarzeń w dzienniku” jako szum diagnostyki.
+# v61 (28.12.2026, 2.0.0): norma osobno dla mnożnika generatora i trybu gry, moduł Autopilot_COD.ps1 (Autopilot, Diagnoza, rady po aktualizacjach).
 # v60 (25.12.2026, 1.34.2): słabszy sygnał anteny przy dobrym łączu = informacja.
 # v59 (25.12.2026, 1.34.1): wskaźniki względem normy z 10 ostatnich sesji – Get-NormaSesji, Get-StanKlatek, Get-StanOpoznienia, Test-KartaHamuje.
 # v58 (24.12.2026, 1.34.0): powWazne – tylko najważniejsze powiadomienia (domyślnie), Send-PowiadomienieGodmode -Wazne.
@@ -1188,6 +1189,7 @@ function Get-GrafikaWzorca {
     try {
         $wz = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'COD_wzorzec.json')) | ConvertFrom-Json
         foreach ($p in @($wz.ustawienia.PSObject.Properties | Sort-Object Name)) { if ($p.Name -notmatch '(?i)volume|audio|sonic') { $o[$p.Name] = [string]$p.Value } }
+        if (Get-Command Get-Autopilot -ErrorAction SilentlyContinue) { $ap = Get-Autopilot; if ($ap.test) { foreach ($zA in @($ap.test.zmiany)) { if ($o.Contains([string]$zA.k)) { $o[[string]$zA.k] = [string]$zA.a } } } }   # v61: warianty Autopilota to nie zmiana grafiki w historii wersji
     } catch {}
     return $o
 }
@@ -1688,6 +1690,7 @@ $script:UstawieniaDomyslne = [ordered]@{
     sysWifi        = $false                 # v35: Wi-Fi wyłączone na czas gry, gdy działa kabel
     sysSiec        = $false                 # v35: karta sieciowa bez oszczędzania energii (na stałe, z cofaniem)
     sysPriorytet   = $false                 # v35: wysoki priorytet procesora i dysku dla gry (IFEO, na stałe, z cofaniem)
+    diagDiscord    = $false                 # v61 (2.0.0): Diagnoza czyta z dziennika Discorda zerwania połączenia głosowego (tylko za zgodą)
     sysDefender    = $false                 # v35: wykluczenia Defendera – folder gry i cache shaderów (na stałe, z cofaniem)
 }
 function Get-UstawieniaTrybu {
@@ -2061,12 +2064,23 @@ function Get-KlatkiSummary {
 }
 # v59 (1.34.1): wskaźniki względem normy użytkownika (mediana 10 ostatnich sesji ≥20 min z tym samym limitem) zamiast sztywnych progów
 $script:normaSesji = @{ klucz = ''; w = $null }
+# v61 (2.0.0): norma osobno dla mnożnika generatora klatek i trybu gry (×2 i ×3 dają inne wyniki – wspólna średnia myliła)
+function Get-FgTeraz { $o = Get-OpisFG; if ($o -match '×(\d)') { return [int]$matches[1] }; if ($o -eq 'bez FG') { return 1 }; return 0 }   # 0 = dynamiczny / nie wiadomo
+function Get-FgSesji($R) {   # z klatek na ekranie i prawdziwych (starsze sesje nie mają zapisanego mnożnika)
+    $f = ConvertTo-Liczba $R.fps_sr; $p = ConvertTo-Liczba $R.fps_prawdz; if (-not $f -or -not $p) { return 0 }
+    $q = $f / $p; if ($q -lt 1.3) { return 1 }; if ($q -lt 2.05) { return 2 }; if ($q -lt 3.1) { return 3 }; return 4
+}
+function Get-SesjePodobne($Sesje, [int]$Fg, [bool]$Dmz) {   # ten sam mnożnik; ten sam tryb, gdy jest go co najmniej 5
+    $w = @($Sesje | Where-Object { $x = Get-FgSesji $_; $Fg -eq 0 -or $x -eq 0 -or $x -eq $Fg })
+    $t = @($w | Where-Object { ([string]$_.gra -match 'DMZ') -eq $Dmz }); if ($t.Count -ge 5) { return $t }; return $w
+}
 function Get-NormaSesji([double]$Limit = 0) {
-    $pomin = $(if ($script:netCsv) { Split-Path $script:netCsv -Leaf } else { '' }); $kl = "$pomin|$Limit"
+    $fgT = Get-FgTeraz; $dmz = $false; try { $dmz = ((Get-TrybGry) -eq 'dmz') } catch {}
+    $pomin = $(if ($script:netCsv) { Split-Path $script:netCsv -Leaf } else { '' }); $kl = "$pomin|$Limit|$fgT|$dmz"
     if ($script:normaSesji.klucz -eq $kl) { return $script:normaSesji.w }
     $w = $null
     try {
-        $h = @(Read-HistoriaSesji | Where-Object { [string]$_.plik_lacza -ne $pomin -and (ConvertTo-Liczba $_.minuty) -ge 20 -and $null -ne (ConvertTo-Liczba $_.fps_limit_proc) -and ($Limit -le 0 -or [Math]::Abs([double](ConvertTo-Liczba $_.fps_limit) - $Limit) -le 10) } | Select-Object -Last 10)
+        $h = @(Get-SesjePodobne @(Read-HistoriaSesji | Where-Object { [string]$_.plik_lacza -ne $pomin -and (ConvertTo-Liczba $_.minuty) -ge 20 -and $null -ne (ConvertTo-Liczba $_.fps_limit_proc) -and ($Limit -le 0 -or [Math]::Abs([double](ConvertTo-Liczba $_.fps_limit) - $Limit) -le 10) }) $fgT $dmz | Select-Object -Last 10)   # v61
         if ($h.Count -ge 5) {
             $mO = Get-Mediana @($h | ForEach-Object { ConvertTo-Liczba $_.opozn_sr })
             $w = [pscustomobject]@{ n = $h.Count; lim = [Math]::Round([double](Get-Mediana @($h | ForEach-Object { ConvertTo-Liczba $_.fps_limit_proc }))); lat = $(if ($null -ne $mO) { [Math]::Round([double]$mO, 1) } else { $null }) }
@@ -3202,6 +3216,11 @@ function Get-WartoscGry([string]$Txt, [string]$Klucz) {
 }
 function Read-MeczeHistoria {   # mecze: t, min, r (lekki / ciezki), lim (% czasu na limicie), lat (ms), real (prawdziwe klatki), gu95 (% karty ≥95%)
     $mp = Join-Path $PSScriptRoot 'historia_meczow.csv'; if (-not (Test-Path $mp)) { return @() }
+    if (-not $script:meczePam) { return @(Read-MeczeHistoriaPlik $mp) }   # v61: pamięć tylko na czas budowania strony głównego okna
+    $kl = [string](Get-Item $mp).LastWriteTimeUtc.Ticks + '|' + $(if (Test-Path $histSesjiPath) { (Get-Item $histSesjiPath).LastWriteTimeUtc.Ticks }); if ($script:meczePam.kl -ne $kl) { $script:meczePam.d = @(Read-MeczeHistoriaPlik $mp); $script:meczePam.kl = $kl }
+    return $script:meczePam.d
+}
+function Read-MeczeHistoriaPlik([string]$mp) {
     return @(Merge-MeczeWiersze @(Import-Csv $mp -Delimiter ';' -Encoding UTF8) | ForEach-Object {   # v54: rajd po restarcie gry = jeden
         $t = $null; try { $t = [datetime]::ParseExact("$($_.data) $($_.od)", 'yyyy-MM-dd HH:mm', $statIc) } catch {}
         if ($t) { [pscustomobject]@{ t = $t; min = (ConvertTo-Liczba $_.min); r = [string]$_.rodzaj; lim = (ConvertTo-Liczba $_.lim); lat = (ConvertTo-Liczba $_.lat); real = (ConvertTo-Liczba $_.real); gu95 = (ConvertTo-Liczba $_.gu95); p50h = (ConvertTo-Liczba $_.p50h); p50w = (ConvertTo-Liczba $_.p50w); wmin = (ConvertTo-Liczba $_.wmin); p50p = $(if ($_.PSObject.Properties['p50p']) { ConvertTo-Liczba $_.p50p } else { $null }); plik = [string]$_.plik_lacza } } } | Sort-Object t)   # v49: p50p (mapa i menu), plik   # v47: wmin   # v46: p50w   # v45: p50h – przycięcia ≥50 ms w meczu na godzinę
@@ -3766,3 +3785,6 @@ function Set-ProfilGrafiki([string]$Id) {   # zmienia wzorzec (kopia poprzednieg
         return $pr.nazwa
     } catch { return 'Błąd' }
 }
+
+# v61 (2.0.0): Autopilot, Diagnoza, Strażnik aktualizacji
+try { $apMod = Join-Path $PSScriptRoot 'Autopilot_COD.ps1'; if (Test-Path $apMod) { . $apMod } } catch { Stat-Log ('Autopilot: moduł niedostępny – ' + $_.Exception.Message) }

@@ -1,8 +1,9 @@
-﻿COD Godmode v1.34.3 (27.12.2026)
+﻿COD Godmode v2.0.0 (28.12.2026)
 Game mode, overlay and performance tracker for Call of Duty (Call of Duty HQ – Modern Warfare / Warzone: Steam, Battle.net or the Xbox app / PC Game Pass)
 Author: Marcin · scripts: claude-opus-5-5 · github.com/kuchar511-commits/cod-godmode
 
 WHAT IT DOES
+• New in 2.0.0: one main window (Home, Autopilot, Report, Diagnosis, Settings); Autopilot tests one graphics change at a time on your matches (off until you turn it on); Diagnosis shows what went wrong and why.
 • New in 1.34.3: small charts in the session panel stay in one color while the tile is fine.
 • New in 1.34.2: notes in the Ready panel can be closed; they return only when something new happens.
 • New in 1.34.1: tiles are judged against your own recent sessions, so no more false yellow; the Frames tile shows gameplay only.
@@ -95,7 +96,7 @@ WHAT IT DOES
   (a Windows setting, the game process is not touched), Defender exclusions (game folder, shader caches). In-game watchdog:
   programs that used the CPU or disk during matches – in the report (BACKGROUND INTERFERENCE) with advice.
 • COD Godmode tray icon – runs from Windows startup. Click: "Ready to play" panel (game settings vs. your template,
-  driver, ping, Windows Update, game update, power, last session) with Play, Report, Session log and Settings buttons.
+  driver, ping, Windows Update, game update, power, last session) with Play, Report and Settings buttons; double-click opens the main window.
   Notes have one-click fix buttons. Hover the icon for a live preview (GPU, CPU, RAM, ping) – optional, Settings → Extras.
 • Game mode: launches the game through its platform (Steam, Battle.net or the Xbox app – Settings → General → Game platform;
   with Battle.net, click Play in Battle.net if the game doesn't start by itself), pauses OneDrive, iCloud, Phone Link and apps
@@ -103,13 +104,16 @@ WHAT IT DOES
 • Tracker: FPS (average, 1% low, stutters), real frames with frame generation, PC latency (Reflex; without Reflex – mouse /
   keyboard to display), time at your FPS cap (e.g. "240 Hz" = the frame limit set in the game), GPU (NVIDIA: temperature,
   power, clock; AMD and Intel: load, temperature, clock, memory – read from Windows), CPU, ping and dropouts.
-  Matches are split into light and heavy.
+  Matches are compared with your own recent ones.
 • Overlay and panels (Windows 11 style, frosted glass): session start, live status, end-of-session summary with a verdict.
 • Share card (since 1.20.0): the Share button in the end-of-session panel makes a PNG of your session result (no PC name
   or personal data) – copied to the clipboard (Ctrl+V, e.g. on Discord) and saved in Pictures\COD Godmode.
-• A/B settings test (since 1.21.0): tray menu → "A/B settings test…" – suggestions from your own matches (e.g. frame cap, DLSS
-  model), one change at a time, after 5 matches a comparison with the 10 matches before (time at cap, latency, real FPS) and a
-  keep / revert decision. Results also in the report (Version changes → Settings tests).
+• Autopilot (since 2.0.0): main window → Autopilot → "Turn on Autopilot". Between sessions it alternates your current settings with
+  one graphics change (particles, models, terrain, ambient lighting, DLSS model), 8 matches each, and decides by itself: better, or
+  prettier at no cost, stays; the rest goes back. Always with a backup, only while the game is closed. It never touches shadows,
+  field of view, frame cap, Reflex, DLSS mode or frame generation. Results also in the report (Version changes → Settings tests).
+• Diagnosis (since 2.0.0): crashes, connection outages, GPU throttling, stutters in combat and (if you allow it) Discord voice
+  drops – with the cause; a before / after verdict for driver, game and Windows updates.
 • Desktop widget (since 1.21.0, needs Rainmeter): tray menu → "Desktop widget (Rainmeter)" – readiness, ping and the last session;
   minimal style like clock skins (no background, reuses fonts from your other skins); PLAY, READINESS and REPORT links.
 • Session report – an offline HTML page: history, weeks, hour map, driver comparison (A/B), game stability, benchmarks,

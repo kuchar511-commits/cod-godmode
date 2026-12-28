@@ -2603,7 +2603,7 @@ $script:TrDaneEN = @'
 ],
 [
 "Zostaw",
-"Keep"
+"Keep it"
 ],
 [
 "Cofnij",
@@ -2671,7 +2671,7 @@ $script:TrDaneEN = @'
 ],
 [
 "ładniejszy obraz bez straty",
-"better image at no cost"
+"prettier image at no cost"
 ],
 [
 "bez wyraźnej różnicy",
@@ -4211,7 +4211,7 @@ $script:TrDaneEN = @'
 ],
 [
 "brak minut walki",
-"no combat time"
+"no combat minutes"
 ],
 [
 "mecze ≥5 min pojawią się tutaj po sesji z meczami",
@@ -4256,9 +4256,601 @@ $script:TrDaneEN = @'
 [
 "Karta zwalnia z gorąca, awaria przez sterownik lub obcy program, gra czeka na aktualizację, sterownik zmienił ustawienie, nowa wersja programu albo jej nieudana instalacja. Reszta czeka w raporcie i panelu.",
 "GPU slows down from heat, a crash caused by the driver or another program, the game waits for an update, the driver changed a setting, a new version of this program or its failed installation. The rest waits in the report and panel."
+],
+[
+"Cząsteczki",
+"Particles"
+],
+[
+"Modele",
+"Models"
+],
+[
+"Teren",
+"Terrain"
+],
+[
+"Oświetlenie otoczenia",
+"Ambient lighting"
+],
+[
+"Model DLSS",
+"DLSS model"
+],
+[
+"Diagnoza",
+"Diagnosis"
+],
+[
+"Otwórz COD Godmode",
+"Open COD Godmode"
+],
+[
+"Wszystko w normie",
+"All good"
+],
+[
+"Zobacz",
+"View"
+],
+[
+"Pusto.",
+"Empty."
+],
+[
+"Zminimalizuj",
+"Minimize"
+],
+[
+"ustawienia zgodne z wzorcem",
+"settings match the reference"
+],
+[
+"Tu pojawi się podsumowanie po pierwszej sesji zagranej przez COD Godmode.",
+"A summary appears here after the first session played through COD Godmode."
+],
+[
+"Raport pojawi się po pierwszej sesji zagranej przez COD Godmode.",
+"The report appears after the first session played through COD Godmode."
+],
+[
+"W tej sesji nie było meczu dłuższego niż 5 minut.",
+"No match longer than 5 minutes in this session."
+],
+[
+"Sam sprawdza jedną zmianę grafiki naraz i zostawia lepszą. Czeka na Twoją zgodę.",
+"Tests one graphics change at a time and keeps the better one. Waiting for your consent."
+],
+[
+"Nie ma teraz nic wartego sprawdzenia – ustawienia są dopasowane.",
+"Nothing worth testing right now – the settings fit."
+],
+[
+"Nie ma teraz nic wartego sprawdzenia – ustawienia są dopasowane albo były sprawdzane w ostatnich 60 dniach.",
+"Nothing worth testing right now – the settings fit or were tested in the last 60 days."
+],
+[
+"Test zacznie się przy następnym starcie gry.",
+"The test starts with the next game launch."
+],
+[
+"Autopilot jest wstrzymany. W grze są Twoje dotychczasowe ustawienia.",
+"Autopilot is paused. The game uses your existing settings."
+],
+[
+"ostatnie 14 dni",
+"last 14 days"
+],
+[
+"ostatnie 30 dni",
+"last 30 days"
+],
+[
+"Brak problemów z ustaloną przyczyną.",
+"No problems with a known cause."
+],
+[
+"Jedna zmiana naraz · zawsze z kopią · tylko przy zamkniętej grze",
+"One change at a time · always with a backup · only while the game is closed"
+],
+[
+"Wstrzymaj",
+"Pause"
+],
+[
+"Wznów",
+"Resume"
+],
+[
+"Jak to działa",
+"How it works"
+],
+[
+"Przed każdą sesją Autopilot wybiera wariant A (obecny) albo B (z jedną zmianą grafiki). Po 8 meczach na każdym sam decyduje: zostawia nowe ustawienie, jeśli jest lepsze albo ładniejsze bez straty, w innym razie wraca stare. Wyraźnie gorszy wariant kończy przed czasem.",
+"Before each session Autopilot picks variant A (current) or B (one graphics change). After 8 matches on each it decides by itself: the new setting stays if it is better, or prettier at no cost; otherwise the old one returns. A clearly worse variant ends early."
+],
+[
+"Zgodę dajesz raz. Możesz ją cofnąć w każdej chwili – wtedy w grze zostają stare ustawienia.",
+"You consent once. You can withdraw at any time – the game then keeps the old settings."
+],
+[
+"Włącz Autopilota",
+"Turn on Autopilot"
+],
+[
+"Teraz sprawdzam",
+"Testing now"
+],
+[
+"wstrzymane",
+"paused"
+],
+[
+"Cel: ładniejszy obraz bez straty klatek i opóźnienia.",
+"Goal: a prettier image with no loss of frames or latency."
+],
+[
+"Cel: więcej klatek albo niższe opóźnienie.",
+"Goal: more frames or lower latency."
+],
+[
+"Jeden kwadrat = jeden mecz. Wariant zmienia się tylko między sesjami.",
+"One square = one match. The variant changes only between sessions."
+],
+[
+"stare",
+"old"
+],
+[
+"nowe",
+"new"
+],
+[
+"A · obecne",
+"A · current"
+],
+[
+"B · nowe",
+"B · new"
+],
+[
+"Różnica",
+"Difference"
+],
+[
+"Wolno mi zmieniać",
+"I may change"
+],
+[
+"Nietykalne",
+"Never touched"
+],
+[
+"W kolejce",
+"Up next"
+],
+[
+"Historia",
+"History"
+],
+[
+"Tu pojawią się zakończone testy.",
+"Finished tests appear here."
+],
+[
+"Zmiana",
+"Change"
+],
+[
+"Decyzja",
+"Decision"
+],
+[
+"Wynik",
+"Result"
+],
+[
+"Rada",
+"Advice"
+],
+[
+"ładniejszy obraz, jeśli nic nie kosztuje",
+"a prettier image if it costs nothing"
+],
+[
+"lżej dla karty – więcej klatek albo niższe opóźnienie",
+"lighter for the GPU – more frames or lower latency"
+],
+[
+"zostawiony",
+"kept"
+],
+[
+"przerwany",
+"stopped"
+],
+[
+"Szczegóły w głównym oknie",
+"Details in the main window"
+],
+[
+"Pełny raport w przeglądarce",
+"Full report in browser"
+],
+[
+"przebieg sesji i meczów",
+"sessions and matches"
+],
+[
+"na ekranie",
+"on screen"
+],
+[
+"prawdziwe",
+"real"
+],
+[
+"Opóźnienie (ms)",
+"Latency (ms)"
+],
+[
+"Ping (ms)",
+"Ping (ms)"
+],
+[
+"Karta (°C)",
+"GPU (°C)"
+],
+[
+"Czas",
+"Time"
+],
+[
+"Początek",
+"Start"
+],
+[
+"brak meczów ≥5 min",
+"no matches ≥5 min"
+],
+[
+"Kto zawinił – tylko zdarzenia z ustaloną przyczyną",
+"What went wrong – only events with a known cause"
+],
+[
+"Zdarzenia",
+"Events"
+],
+[
+"Po aktualizacjach",
+"After updates"
+],
+[
+"mecze przed i po",
+"matches before and after"
+],
+[
+"W ostatnich 30 dniach nie było aktualizacji gry, sterownika ani Windows.",
+"No game, driver or Windows updates in the last 30 days."
+],
+[
+"za wcześnie",
+"too early"
+],
+[
+"Zostaw, sprawdzam dalej",
+"Keep it, still checking"
+],
+[
+"Wróć do poprzedniego sterownika",
+"Go back to the previous driver"
+],
+[
+"Rozważ odinstalowanie aktualizacji w Windows Update",
+"Consider removing the update in Windows Update"
+],
+[
+"Poczekaj na kolejną aktualizację gry",
+"Wait for the next game update"
+],
+[
+"Zerwania głosu na Discordzie",
+"Discord voice drops"
+],
+[
+"Sprawdzaj",
+"Check"
+],
+[
+"Mapa i menu bez V-Sync (237)",
+"Map and menu without V-Sync (237)"
+],
+[
+"Po sesji czytam z dziennika Discorda na tym komputerze tylko wpisy o zerwaniu połączenia głosowego. Bez wiadomości, nazw kanałów i kont, nic nie jest wysyłane.",
+"After a session, only voice disconnect entries are read from Discord's log on this PC. No messages, channel names or accounts, and nothing is sent."
+],
+[
+"Nie sterownik ani karta.",
+"Not the driver or the GPU."
+],
+[
+"Czeka na aktualizację gry.",
+"Waiting for a game update."
+],
+[
+"Wróciła mimo aktualizacji gry.",
+"Came back despite a game update."
+],
+[
+"Dźwięk na Discordzie rwał – serwer głosowy Discorda",
+"Discord audio kept cutting out – Discord voice server"
+],
+[
+"Twoje łącze było w normie.",
+"Your connection was fine."
+],
+[
+"Pomaga zmiana regionu kanału.",
+"Changing the channel region helps."
+],
+[
+"Przerwa w łączu – kabel, router lub zasilanie anteny",
+"Connection outage – cable, router or dish power"
+],
+[
+"Przerwa w łączu – po stronie dostawcy",
+"Connection outage – on the provider side"
+],
+[
+"Lokalna sieć też nie odpowiadała.",
+"The local network did not respond either."
+],
+[
+"Lokalna sieć odpowiadała.",
+"The local network was responding."
+],
+[
+"Karta zwalniała z gorąca",
+"The GPU was throttling from heat"
+],
+[
+"Nie udało się wczytać tej strony – szczegóły w dzienniku Zasobnik_COD.log.",
+"This page could not be loaded – details in Zasobnik_COD.log."
+],
+[
+"Nie udało się otworzyć okna – szczegóły w Zasobnik_COD.log",
+"The window could not be opened – details in Zasobnik_COD.log"
+],
+[
+"wyraźnie mniej czasu na limicie klatek",
+"clearly less time at the frame cap"
+],
+[
+"mniej czasu na limicie klatek",
+"less time at the frame cap"
+],
+[
+"więcej czasu na limicie klatek",
+"more time at the frame cap"
+],
+[
+"wyraźnie wyższe opóźnienie",
+"clearly higher latency"
+],
+[
+"wyższe opóźnienie",
+"higher latency"
+],
+[
+"możliwa strata – zostaje stare",
+"possible loss – the old one stays"
+],
+[
+"bez wyraźnej różnicy – zostaje stare",
+"no clear difference – the old one stays"
+],
+[
+"ustawienie zmienione ręcznie",
+"setting changed by hand"
+],
+[
+"ustawienie zmienione ręcznie – zostaje Twoje",
+"setting changed by hand – yours stays"
+],
+[
+"ustawienie wyjęte z listy",
+"setting removed from the list"
+],
+[
+"więcej przycięć w walce",
+"more stutters in combat"
 ]
 ],
 "wz": [
+[
+"^Cząsteczki: (.+ → .+)$",
+"Particles: $1"
+],
+[
+"^Modele: (.+ → .+)$",
+"Models: $1"
+],
+[
+"^Teren: (.+ → .+)$",
+"Terrain: $1"
+],
+[
+"^Oświetlenie otoczenia: (.+ → .+)$",
+"Ambient lighting: $1"
+],
+[
+"^Model DLSS: (.+ → .+)$",
+"DLSS model: $1"
+],
+[
+"^Autopilot: Cząsteczki: (.+ → .+)$",
+"Autopilot: Particles: $1"
+],
+[
+"^Autopilot: Modele: (.+ → .+)$",
+"Autopilot: Models: $1"
+],
+[
+"^Autopilot: Teren: (.+ → .+)$",
+"Autopilot: Terrain: $1"
+],
+[
+"^Autopilot: Oświetlenie otoczenia: (.+ → .+)$",
+"Autopilot: Ambient lighting: $1"
+],
+[
+"^Autopilot: Model DLSS: (.+ → .+)$",
+"Autopilot: DLSS model: $1"
+],
+[
+"^Przy następnym starcie gry: (.+)$",
+"With the next game launch: $T1"
+],
+[
+"^Ostatnio: (.+ → .+?) – (zostawiony|cofnięty|przerwany): (.+)$",
+"Last: $T1 – $T2: $T3"
+],
+[
+"^([\\d.,]+) min walki · ([\\d ]+) (?:mecz|mecze|meczów|rajd|rajdy|rajdów) bez przycięć$",
+"$1 min of combat · $2 clean matches"
+],
+[
+"^([\\d.,]+) min walki$",
+"$1 min of combat"
+],
+[
+"^zwykle ([\\d.,]+%) · prawdziwe ([\\d.,]+)/s$",
+"usually $1 · real $2/s"
+],
+[
+"^zwykle ([\\d.,]+) ms$",
+"usually $1 ms"
+],
+[
+"^prawdziwe ([\\d.,]+)/s$",
+"real $1/s"
+],
+[
+"^% na (.+)$",
+"% at $1"
+],
+[
+"^maks\\. (\\d+) °C · zwalnia z gorąca$",
+"max $1 °C · throttling from heat"
+],
+[
+"^maks\\. (\\d+) °C$",
+"max $1 °C"
+],
+[
+"^Czas na (.+) w każdym (?:meczu|match|rajdzie)$",
+"Time at $1 in each match"
+],
+[
+"^Czas na (.+)$",
+"Time at $1"
+],
+[
+"^Na (\\d+ .+)$",
+"At $1"
+],
+[
+"^(\\d+) z (\\d+) (?:mecz|mecze|meczów|rajd|rajdy|rajdów)$",
+"$1 of $2 matches"
+],
+[
+"^(\\d+) z (\\d+) (?:mecz|mecze|meczów|rajd|rajdy|rajdów) · decyzja sama po ostatnim$",
+"$1 of $2 matches · decides after the last one"
+],
+[
+"^cienie (.+) · pole widzenia · limit klatek (.+) · Reflex · tryb DLSS · generowanie klatek · podkręcanie karty$",
+"shadows $1 · field of view · frame cap $2 · Reflex · DLSS mode · frame generation · GPU overclocking"
+],
+[
+"^Gra wywaliła się (w meczu|w rajdzie|przy starcie|przy wyjściu|w lobby) – błąd gry, (\\d+)\\. raz ten sam$",
+"Game crashed $T1 – game bug, same one, time no. $2"
+],
+[
+"^Gra wywaliła się (w meczu|w rajdzie|przy starcie|przy wyjściu|w lobby) – błąd gry$",
+"Game crashed $T1 – game bug"
+],
+[
+"^Gra wywaliła się (w meczu|w rajdzie|przy starcie|przy wyjściu|w lobby) – sterownik albo karta(?:, (\\d+)\\. raz ten sam)?$",
+"Game crashed $T1 – driver or GPU"
+],
+[
+"^Gra wywaliła się (w meczu|w rajdzie|przy starcie|przy wyjściu|w lobby) – obcy program: ([^,]+)(?:, (\\d+)\\. raz ten sam)?$",
+"Game crashed $T1 – third-party program: $2"
+],
+[
+"^Gra wywaliła się (w meczu|w rajdzie|przy starcie|przy wyjściu|w lobby) – przyczyna nieznana(?:, (\\d+)\\. raz ten sam)?$",
+"Game crashed $T1 – cause unknown"
+],
+[
+"^(?:Nie sterownik ani karta\\. )?Nie wróciła po aktualizacji gry \\(([\\d.,]+) h grania\\)\\.$",
+"Not back since a game update ($1 h of play)."
+],
+[
+"^Po aktualizacji gry sprawdzam: ([\\d.,]+) z ([\\d.,]+) h grania bez niej\\.$",
+"Checking after a game update: $1 of $2 h of play without it."
+],
+[
+"^Sprawdzam: (\\d) z 5 (?:meczów|rajdów)$",
+"Checking: $1 of 5 matches"
+],
+[
+"^(\\d\\d\\.\\d\\d) · Aktualizacja gry$",
+"$1 · Game update"
+],
+[
+"^(\\d\\d\\.\\d\\d) · Sterownik (.+)$",
+"$1 · Driver $2"
+],
+[
+"^(\\d+) zerwania połączenia od ([\\d:]+) do ([\\d:]+)\\.$",
+"$1 voice drops from $2 to $3."
+],
+[
+"^(\\d+) (?:przerwa|przerwy|przerw), razem (\\d+) s\\.$",
+"$1 outages, $2 s in total."
+],
+[
+"^(\\d+) (?:przycięcie|przycięcia|przycięć) w (\\d+) min walki\\.$",
+"$1 stutters in $2 min of combat."
+],
+[
+"^Przycięcia w walce – program w tle$",
+"Stutters in combat – background program"
+],
+[
+"^Przycięcia w walce – silnik gry albo doczytywanie mapy$",
+"Stutters in combat – game engine or map streaming"
+],
+[
+"^Przycięcia w walce – karta na 95–100%$",
+"Stutters in combat – GPU at 95–100%"
+],
+[
+"^Przycięcia w walce – procesor na 95–100%$",
+"Stutters in combat – CPU at 95–100%"
+],
+[
+"^Przycięcia w walce – limit mocy karty$",
+"Stutters in combat – GPU power limit"
+],
+[
+"^Przycięcia w walce – skoki pingu$",
+"Stutters in combat – ping spikes"
+],
+[
+"^Przycięcia w walce – sterowniki \\(przerwania\\)$",
+"Stutters in combat – drivers (interrupts)"
+],
 [
 "^Mecze · kolor = czas na (.+?) · okrągły lekki, kwadratowy ciężki · przygaszony = zmiana instancji$",
 "Matches · color = time at $1 · round light, square heavy · dimmed = instance change"

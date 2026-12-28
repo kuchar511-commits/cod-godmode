@@ -262,6 +262,7 @@ function Show-PytanieZamknijGre {
         Log ("Wyjście z gry z panelu trybu gry (jak Alt+F4; okien: $n)")
     }
 }
+# v67 (28.12.2026, COD Godmode 2.0.0): Autopilot (wariant przed kontrolą ustawień, wynik po sesji), Diagnoza, trend bez podziału na mecze lekkie i ciężkie.
 # v66 (25.12.2026, COD Godmode 1.34.1): kafle i plakietka względem normy z ostatnich sesji, klatki z samej gry, temperatura bez fałszywych alarmów.
 # v65 (24.12.2026, COD Godmode 1.34.0): ważne powiadomienia oznaczone (karta zwalnia, awaria nie z winy gry, komunikaty trybu gry).
 # v64 (24.12.2026, COD Godmode 1.33.3): sesja domknięta przed czekaniem na pomocnika; po przerwanej sesji pomocnik zaczyna od nowa.
@@ -435,27 +436,14 @@ function Initialize-MeczeHistoria([string]$PominPlik, [double]$Limit) {
     foreach ($r in $ses) { $p = Join-Path $netDir $r.plik_lacza; if (Test-Path $p) { try { Add-MeczeHistoria $p (Get-MeczeZPliku $p $Limit) } catch {} } }
 }
 # v27: trend względem wyniku oczekiwanego przy tym samym miksie meczów (średnie lekkich i ciężkich z ostatnich 20 meczów każdego rodzaju)
-function Get-TrendMeczy($Mecze, [string]$PominPlik) {
+function Get-TrendMeczy($Mecze, [string]$PominPlik) {   # v67 (2.0.0): ostatnie 20 meczów z tym samym mnożnikiem generatora – bez podziału na lekkie i ciężkie
     if (-not (Test-Path $meczeHistPath) -or -not @($Mecze).Count) { return $null }
     $Mecze = @($Mecze | Where-Object { -not $_.inst }); if (-not $Mecze.Count) { return $null }   # v63: bez zmian instancji
-    $h = @(Merge-MeczeWiersze @(Import-Csv $meczeHistPath -Delimiter ';' -Encoding UTF8) | Where-Object { $_.plik_lacza -ne $PominPlik })
-    $srd = @{}
-    foreach ($rodz in 'lekki', 'ciezki') {
-        $r = @($h | Where-Object { $_.rodzaj -eq $rodz } | Select-Object -Last 20)
-        $vl = @($r | ForEach-Object { ConvertTo-Liczba $_.lim } | Where-Object { $null -ne $_ }); $vo = @($r | ForEach-Object { ConvertTo-Liczba $_.lat } | Where-Object { $null -ne $_ })
-        if ($vl.Count -ge 3) { $srd[$rodz] = @{ n = $vl.Count; lim = ($vl | Measure-Object -Average).Average; lat = $(if ($vo.Count) { ($vo | Measure-Object -Average).Average } else { $null }) } }
-    }
-    $minL = 0.0; $minC = 0.0; $nL = 0; $nC = 0
-    foreach ($m in @($Mecze)) { if ((Get-RodzajMeczu $m) -eq 'ciezki') { $minC += [double]$m.min; $nC++ } else { $minL += [double]$m.min; $nL++ } }
-    $suma = $minL + $minC; if ($suma -le 0) { return $null }
-    if (($minL -gt 0 -and -not $srd['lekki']) -or ($minC -gt 0 -and -not $srd['ciezki'])) { return $null }   # za mało historii dla któregoś rodzaju
-    $oczek = { param($p) $v = 0.0; foreach ($q in @(@('lekki', $minL), @('ciezki', $minC))) { if ($q[1] -gt 0) { if ($null -eq $srd[$q[0]][$p]) { return $null }; $v += $q[1] / $suma * [double]$srd[$q[0]][$p] } }; return $v }
-    $teraz = { param($rodz) $mm = @(@($Mecze) | Where-Object { (Get-RodzajMeczu $_) -eq $rodz }); if (-not $mm.Count) { return $null }; $w = 0.0; $s = 0.0; foreach ($x in $mm) { $w += [double]$x.min; $s += [double]$x.min * [double]$x.lim }; if ($w -gt 0) { [Math]::Round($s / $w) } else { $null } }
-    $oL = & $oczek 'lim'; $oO = & $oczek 'lat'
-    $sM = 0.0; foreach ($m in @($Mecze)) { $sM += [double]$m.min * [double]$m.lim }   # v66: limM – ten sam pomiar co „oczekiwane” (same mecze)
-    [pscustomobject]@{ limM = [Math]::Round($sM / $suma, 1); lim = $(if ($null -ne $oL) { [Math]::Round($oL, 1) } else { $null }); lat = $(if ($null -ne $oO) { [Math]::Round($oO, 1) } else { $null }); nL = $nL; nC = $nC
-        limL = (& $teraz 'lekki'); limC = (& $teraz 'ciezki')
-        srL = $(if ($srd['lekki']) { [Math]::Round($srd['lekki'].lim) } else { $null }); srC = $(if ($srd['ciezki']) { [Math]::Round($srd['ciezki'].lim) } else { $null }) }
+    $fgT = Get-FgTeraz; $fgS = @{}; foreach ($x in @(Read-HistoriaSesji)) { if ($x.plik_lacza) { $fgS[[string]$x.plik_lacza] = Get-FgSesji $x } }
+    $h = @(Merge-MeczeWiersze @(Import-Csv $meczeHistPath -Delimiter ';' -Encoding UTF8) | Where-Object { $_.plik_lacza -ne $PominPlik -and ($fgT -eq 0 -or [int]$fgS[[string]$_.plik_lacza] -eq 0 -or [int]$fgS[[string]$_.plik_lacza] -eq $fgT) } | Select-Object -Last 20)
+    $vl = @($h | ForEach-Object { ConvertTo-Liczba $_.lim } | Where-Object { $null -ne $_ }); $vo = @($h | ForEach-Object { ConvertTo-Liczba $_.lat } | Where-Object { $null -ne $_ }); if ($vl.Count -lt 3) { return $null }
+    $suma = 0.0; $sM = 0.0; foreach ($m in $Mecze) { $suma += [double]$m.min; $sM += [double]$m.min * [double]$m.lim }; if ($suma -le 0) { return $null }
+    [pscustomobject]@{ limM = [Math]::Round($sM / $suma, 1); lim = [Math]::Round(($vl | Measure-Object -Average).Average, 1); lat = $(if ($vo.Count) { [Math]::Round(($vo | Measure-Object -Average).Average, 1) } else { $null }); n = $Mecze.Count; nH = $vl.Count }
 }
 # v29: mecze lekkie / ciężkie przed (ostatnie 20 każdego rodzaju) i po ostatniej zmianie wersji – do 14 dni od zmiany (historia_wersji.csv)
 function Get-PorownanieWersji {
@@ -467,8 +455,8 @@ function Get-PorownanieWersji {
     $po = @($hm | Where-Object { $_.t -ge $v.t }); if (-not $po.Count) { return $null }
     $sr = { param($l, $p) $s = 0.0; $wg = 0.0; foreach ($m in $l) { if ($null -ne $m.$p) { $q = $(if ($m.min) { [double]$m.min } else { 1.0 }); $s += [double]$m.$p * $q; $wg += $q } }; if ($wg -gt 0) { $s / $wg } else { $null } }
     $cz = @(); $czK = @()
-    foreach ($q in @(@('ciezki', 'ciężkie'), @('lekki', 'lekkie'))) {
-        $a = @($hm | Where-Object { $_.r -eq $q[0] -and $_.t -lt $v.t } | Select-Object -Last 20); $b = @($po | Where-Object { $_.r -eq $q[0] })
+    foreach ($q in @(, @('', 'mecze'))) {   # v67: bez podziału na lekkie i ciężkie
+        $a = @($hm | Where-Object { $_.t -lt $v.t } | Select-Object -Last 20); $b = @($po)
         if ($a.Count -lt 3 -or $b.Count -lt 1) { continue }
         $la = & $sr $a 'lim'; $lb = & $sr $b 'lim'; $oa = & $sr $a 'lat'; $ob = & $sr $b 'lat'
         if ($null -eq $la -or $null -eq $lb) { continue }
@@ -488,11 +476,10 @@ function Get-MeczeSesji([double]$Limit, $Mecze = $null) {
         if (-not $m.Count) { return $null }
         $godz = { param($x) [DateTimeOffset]::FromUnixTimeMilliseconds([long]$x.od).ToLocalTime().ToString('HH:mm') }
         $opis = { param($x) "$(Get-EtykietaCelu) $($x.lim)%" + $(if ($null -ne $x.lat) { ", $(([string]$x.lat).Replace('.', ',')) ms" } else { '' }) }
-        $nC = @($m | Where-Object { (Get-RodzajMeczu $_) -eq 'ciezki' }).Count; $rodzT = $(if ($nC -eq $m.Count) { 'ciężkie' } elseif ($nC -eq 0) { 'lekkie' } else { "lekkie $($m.Count - $nC) · ciężkie $nC" })   # v27
-        if ($m.Count -eq 1) { return ('Mecz: 1 ({0}) · {1}' -f $(if ($nC) { 'ciężki' } else { 'lekki' }), (& $opis $m[0])) + $inT }
+        if ($m.Count -eq 1) { return ('Mecz: 1 · {0}' -f (& $opis $m[0])) + $inT }   # v67
         $best = $m | Sort-Object @{ e = { [double]$_.lim }; Descending = $true }, @{ e = { if ($null -ne $_.lat) { [double]$_.lat } else { 999 } } } | Select-Object -First 1
         $worst = $m | Sort-Object @{ e = { [double]$_.lim } }, @{ e = { if ($null -ne $_.lat) { -[double]$_.lat } else { 0 } } } | Select-Object -First 1
-        return ('Mecze: {0} ({5}) · najlepszy {1} – {2} · najsłabszy {3} – {4}' -f $m.Count, (& $godz $best), (& $opis $best), (& $godz $worst), (& $opis $worst), $rodzT) + $inT
+        return ('Mecze: {0} · najlepszy {1} – {2} · najsłabszy {3} – {4}' -f $m.Count, (& $godz $best), (& $opis $best), (& $godz $worst), (& $opis $worst)) + $inT
     } catch { return $null }
 }
 function Close-PoAwariiGry([string]$Etap) {
@@ -1140,7 +1127,7 @@ function Get-PanelKoniecModel([string]$Stan, [string]$StanTekst, $Rada, [int]$Ro
             if ($ksT) { try { $script:trendPanel.m = Get-MeczeSesji $limT $(if ($null -ne $mmT) { $mmT } else { $null }) } catch {} }
             $script:trendPanel.mm = $mmT   # v35: pasek meczów
             $tm = $script:trendPanel.tm
-            if ($tm -and $ksT) { Log ('Trend (mecze: lekkie {0}, ciężkie {1}; oczekiwane przy tym miksie z historii meczów): na celu klatek {2}% vs oczek. {3}% {4} · opóźnienie {5} ms vs oczek. {6} ms {7}{8}{9}' -f $tm.nL, $tm.nC, $ksT.limPct, ([string]$tm.lim).Replace('.', ','), (Get-Strzalka $ksT.limPct $tm.lim 3), (Format-Ms $ksT.lat), (Format-Ms $tm.lat), (Get-Strzalka $ksT.lat $tm.lat 0.3), $(if ($null -ne $tm.limL) { " · lekkie: $(Get-EtykietaCelu) $($tm.limL)% (śr. $($tm.srL)%)" } else { '' }), $(if ($null -ne $tm.limC) { " · ciężkie: $(Get-EtykietaCelu) $($tm.limC)% (śr. $($tm.srC)%)" } else { '' })) }
+            if ($tm -and $ksT) { Log ('Trend (mecze: {0}; zwykle = {1} ostatnich z tym samym generatorem klatek): na celu klatek {2}% vs {3}% {4} · opóźnienie {5} ms vs {6} ms {7}' -f $tm.n, $tm.nH, $ksT.limPct, ([string]$tm.lim).Replace('.', ','), (Get-Strzalka $ksT.limPct $tm.lim 3), (Format-Ms $ksT.lat), (Format-Ms $tm.lat), (Get-Strzalka $ksT.lat $tm.lat 0.3)) }   # v67
             $tr = $script:trendPanel.t
             if ($tr -and $ksT) { Log ('Trend (śr. {0} poprzednich sesji): na celu klatek {1}% vs {2}% {3} · opóźnienie {4} ms vs {5} ms {6}' -f $tr.n, $ksT.limPct, ([string]$tr.lim).Replace('.', ','), (Get-Strzalka $ksT.limPct $tr.lim 3), (Format-Ms $ksT.lat), (Format-Ms $tr.lat), (Get-Strzalka $ksT.lat $tr.lat 0.3)) }
             if ($script:trendPanel.m) { Log $script:trendPanel.m }
@@ -1293,7 +1280,7 @@ function Get-MeczePasek {
     $plik = $(if ($script:netCsv) { Split-Path $script:netCsv -Leaf } else { '' })
     $g = { param($t) [DateTimeOffset]::FromUnixTimeMilliseconds([long]$t).ToLocalTime().ToString('HH:mm') }
     return @(foreach ($x in $mm) {
-        @{ lim = $x.lim; ciezki = ((Get-RodzajMeczu $x) -eq 'ciezki'); od = (& $g $x.od); do = (& $g $x.do); lat = $x.lat; nr = $x.nr; plik = $plik; inst = [bool]$x.inst
+        @{ lim = $x.lim; ciezki = $false; od = (& $g $x.od); do = (& $g $x.do); lat = $x.lat; nr = $x.nr; plik = $plik; inst = [bool]$x.inst
            naj = $(if ($best -and [object]::ReferenceEquals($x, $best)) { 'best' } elseif ($worst -and [object]::ReferenceEquals($x, $worst)) { 'worst' } else { '' })
            a = { param($q) Open-RaportMecz $q } }
     })
@@ -1426,7 +1413,7 @@ if ($TestStatus) {
                 $net.inMax = 38; $t0 = [DateTimeOffset]::Now.AddMinutes(-42).ToUnixTimeMilliseconds()
                 $mmT = @(@(@(1, 0, 8, 86, 17.9, 12), @(2, 9, 18, 41, 22.4, 44), @(3, 19, 27, 74, 18.6, 15), @(4, 28, 39, 29, 23.1, 51)) | ForEach-Object { [pscustomobject]@{ typ = 'mecz'; nr = $_[0]; od = $t0 + $_[1] * 60000; do = $t0 + $_[2] * 60000; min = $_[2] - $_[1]; lim = $_[3]; lat = $_[4]; gu95 = $_[5] } })
                 $script:netCsv = Join-Path $env:TEMP 'lacze_20261201_2000.csv'   # v37: podgląd tagów sesji (plik nie musi istnieć)
-                $script:trendPanel = @{ t = $null; tm = $null; mm = $mmT; m = 'Mecze: 4 (lekkie 2 · ciężkie 2) · najlepszy – 240 Hz 86%, 17,9 ms · najsłabszy – 240 Hz 29%, 23,1 ms' }
+                $script:trendPanel = @{ t = $null; tm = $null; mm = $mmT; m = 'Mecze: 4 · najlepszy – 240 Hz 86%, 17,9 ms · najsłabszy – 240 Hz 29%, 23,1 ms' }
                 Show-CodPanel -Model (Get-PanelKoniecModel $(if (@('warn', 'crit') -contains $rd.stan) { $rd.stan } else { 'ok' }) $(if (@('warn', 'crit') -contains $rd.stan) { 'Uwaga' } else { 'Zakończona' }) $rd 0 'GG · sesja zapisana w historii') -Przyciski @(@{ t = 'Raport sesji'; styl = 'glowny'; a = {} }, @{ t = 'Udostępnij'; a = {} }, @{ t = 'Dziennik sesji'; a = {} }) -RenderTo (Join-Path $TestOut 'panel_koniec.png')
                 try { [void](Save-KartaWyniku (Get-PanelKoniecModel 'ok' 'Zakończona' $rd 0 'GG · sesja zapisana w historii') -Plik (Join-Path $TestOut 'karta_wyniku.png') -Test) } catch { $wynikTestu += ' | karta: ' + $_.Exception.Message }   # v41
                 try {   # v58: karta sesji w stylu widżetu na przykładowych danych
@@ -1583,6 +1570,7 @@ try {
     $linKontrola = @('KONTROLA USTAWIEŃ', 'BRAK SKRYPTU', 'warn')
     if ($Dolacz) { $linKontrola = @('KONTROLA USTAWIEŃ', 'POMINIĘTA – GRA JUŻ DZIAŁAŁA', 'dim'); Log 'Kontrola: pominięta – gra już działała (plik ustawień zmieniam tylko przy zamkniętej grze)' }   # v30
     elseif (Test-Path $kontrola) {
+        if ($script:statOk) { try { [void](Invoke-ApPrzedGra) } catch {} }   # v67: Autopilot – wariant tej sesji we wzorcu, zanim kontrola wpisze go do gry
         $wyniki = @(& $kontrola -PomijajPid @($script:zombie.Keys | ForEach-Object { [int]$_ }))   # v20: zawieszony cod.exe po awarii nie blokuje kontroli
         foreach ($w in $wyniki) { Log ('Kontrola: ' + $w) }
         if ($script:statOk) { try { Update-TestABZastosowany } catch {} }   # v43: test A/B – wartość B już w grze
@@ -1922,6 +1910,14 @@ finally {
         Hud 'ZAKOŃCZONY' 'warn' $linie 'GG  ·  SESJA ZAPISANA W DZIENNIKU' 5
     } else {
         Hud $(if ($wynikStartu -eq 'reczny') { 'ZAKOŃCZONY RĘCZNIE' } else { 'ZAKOŃCZONY' }) 'off' $linie 'GG  ·  SESJA ZAPISANA W DZIENNIKU' 5
+    }
+
+    # 7a-2. v67 (2.0.0): Diagnoza i Autopilot – po zapisaniu meczów tej sesji (panel końcowy)
+    if ($script:statOk -and $sessionStart -and $script:netCsv) {
+        $plD = Split-Path $script:netCsv -Leaf
+        try { Update-DiagnozaSesji $sessionStart (Get-Date) $plD $net (Get-KlatkiSummary) $script:zwalnia } catch {}
+        try { if ($script:przycMecze -and $script:przycMecze.koniec -and ((Get-Date) - $sessionStart).TotalMinutes -ge 20) { Add-MeczeHistoria $script:netCsv $script:przycMecze.mecze } } catch {}   # bez panelu końcowego też
+        try { Complete-ApSesja $plD } catch {}
     }
 
     # 7b. v58: karta sesji (PNG w stylu widżetu, Obrazy\COD Godmode) i powiadomienia: rekordy / czysta gra, karta cieplejsza niż zwykle

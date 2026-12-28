@@ -12,6 +12,7 @@
 #      czas na 240 Hz, kształt = lekki / ciężki, najlepszy ▲ i najsłabszy ▼, klik → raport na tym meczu); przyciski z potwierdzeniem
 #      (.potw) i opisem (.opis), dwa rzędy przy długich etykietach. Podgląd po najechaniu znika od razu po zjechaniu z ikony.
 #      Kliknięcie poza panelem (Gotowość, na żywo, koniec) zamyka go.
+# v32 (28.12.2026, 2.0.0): karta Autopilota z paskiem postępu; pasek meczów bez podziału na lekkie i ciężkie.
 # v31 (27.12.2026, 1.34.3): wykres w kaflu w normie ma jeden kolor – odcinki poza progiem wyróżnione tylko przy uwadze.
 # v30 (25.12.2026, 1.34.2): krzyżyk przy uwadze (model .uwagi: zamknij).
 # v29 (23.12.2026, 1.33.1): pasek rajdów – przygaszone zmiany instancji (DMZ).
@@ -782,7 +783,27 @@ function Set-PanelPrzyciskDane($bt, $p) {
 }
 # v16: wiersz uwagi: kropka stanu, tekst, opcjonalny przycisk naprawy (@{ t; st; b = etykieta; a = { param($u) … }; opis })
 # akcja zwraca opcjonalnie tekst na przycisku po wykonaniu (domyślnie ✓)
+# v32: Autopilot – karta z paskiem postępu (model .uwagi: postep = 0..1, t, ile, a = szczegóły po kliknięciu)
+function New-PanelPostep($u, [bool]$Nat) {
+    $ft = $(if ($Nat) { $script:PanelFontText } else { 'Segoe UI' }); $f = [Math]::Max(0.0, [Math]::Min(1.0, [double]$u.postep))
+    $b = New-Object System.Windows.Controls.Border; $b.CornerRadius = $(if ($Nat) { 6 } else { 11 }); $b.Margin = '0,-4,0,4'; $b.Padding = '12,10,12,12'
+    $b.Background = ConvertTo-PanelBrush '#FFFFFF' 10; $b.BorderBrush = ConvertTo-PanelBrush '#FFFFFF' 22; $b.BorderThickness = 1
+    if ($Nat -and (Test-PanelPrzejrzysty)) { $b.Background = $null; $b.BorderBrush = ConvertTo-PanelBrush '#FFFFFF' 30 }
+    $sp = New-Object System.Windows.Controls.StackPanel; $g = New-Object System.Windows.Controls.Grid
+    foreach ($w in '*', 'Auto') { $cd = New-Object System.Windows.Controls.ColumnDefinition; $cd.Width = $w; [void]$g.ColumnDefinitions.Add($cd) }
+    $t1 = New-Object System.Windows.Controls.TextBlock; $t1.Text = (Format-PanelTekst ([string]$u.t)); $t1.FontFamily = $ft; $t1.FontSize = 13; $t1.FontWeight = 'SemiBold'; $t1.Foreground = ConvertTo-PanelBrush '#FFFFFF' 235; $t1.TextTrimming = 'CharacterEllipsis'
+    $t2 = New-Object System.Windows.Controls.TextBlock; $t2.Text = (Format-PanelTekst ([string]$u.ile)); $t2.FontFamily = $ft; $t2.FontSize = 12; $t2.Foreground = ConvertTo-PanelBrush '#FFFFFF' 145; $t2.Margin = '10,0,0,0'; $t2.VerticalAlignment = 'Center'
+    [System.Windows.Controls.Grid]::SetColumn($t2, 1); [void]$g.Children.Add($t1); [void]$g.Children.Add($t2); [void]$sp.Children.Add($g)
+    $gp = New-Object System.Windows.Controls.Grid; $gp.Height = 6; $gp.Margin = '0,9,0,0'
+    foreach ($w in $f, (1.0 - $f)) { $cd = New-Object System.Windows.Controls.ColumnDefinition; $cd.Width = New-Object System.Windows.GridLength($w, [System.Windows.GridUnitType]::Star); [void]$gp.ColumnDefinitions.Add($cd) }
+    $tl = New-Object System.Windows.Controls.Border; $tl.CornerRadius = 3; $tl.Background = ConvertTo-PanelBrush '#FFFFFF' 28; [System.Windows.Controls.Grid]::SetColumnSpan($tl, 2); [void]$gp.Children.Add($tl)
+    $pa = New-Object System.Windows.Controls.Border; $pa.CornerRadius = 3; $pa.Background = ConvertTo-PanelBrush '#D9DCE1'; [void]$gp.Children.Add($pa)
+    [void]$sp.Children.Add($gp); $b.Child = $sp
+    if ($u.a) { $b.Cursor = 'Hand'; $b.Tag = $u; if ($u.opis) { $b.ToolTip = (Tr ([string]$u.opis)) }; $b.add_MouseLeftButtonUp({ param($s, $e) $x = $s.Tag; try { [void](& $x.a $x) } catch {}; $e.Handled = $true }) }
+    return $b
+}
 function New-PanelUwagaWiersz($u, $root, [bool]$Nat) {
+    if ($null -ne $u.postep) { return (New-PanelPostep $u $Nat) }   # v32
     $kol = $(if ($Nat) { $script:PanelNatKolory } else { $script:PanelKolory })
     $st = if ($u.st) { [string]$u.st } else { 'warn' }
     $g = New-Object System.Windows.Controls.Grid; $g.Margin = '0,3,0,3'
@@ -833,7 +854,7 @@ function New-PanelMeczePasek($mm, [bool]$Nat) {
     $ft = $(if ($Nat) { $script:PanelFontText } else { 'Segoe UI' })
     $sp = New-Object System.Windows.Controls.StackPanel; $sp.Margin = '0,10,0,0'
     $h = New-Object System.Windows.Controls.TextBlock; $h.FontFamily = $ft; $h.FontSize = 11; $h.Foreground = ConvertTo-PanelBrush '#FFFFFF' 140
-    $h.Text = 'Mecze · kolor = czas na ' + (Get-PanelCel) + ' · okrągły lekki, kwadratowy ciężki' + $(if (@($mm | Where-Object { $_.inst }).Count) { ' · przygaszony = zmiana instancji' } else { '' }); $h.TextTrimming = 'CharacterEllipsis'
+    $h.Text = 'Mecze · kolor = czas na ' + (Get-PanelCel) + $(if (@($mm | Where-Object { $_.inst }).Count) { ' · przygaszony = zmiana instancji' } else { '' }); $h.TextTrimming = 'CharacterEllipsis'
     [void]$sp.Children.Add($h)
     $wp = New-Object System.Windows.Controls.WrapPanel; $wp.Margin = '0,4,0,0'
     $n = @($mm).Count; $sz = $(if ($n -le 9) { 34 } else { [Math]::Max(22, [int](360 / $n) - 6) })
@@ -850,7 +871,7 @@ function New-PanelMeczePasek($mm, [bool]$Nat) {
         $g = New-Object System.Windows.Controls.TextBlock; $g.Text = [string]$x.od; $g.FontFamily = $ft; $g.FontSize = 9.5; $g.Foreground = ConvertTo-PanelBrush '#FFFFFF' 130; $g.HorizontalAlignment = 'Center'; $g.Margin = '0,2,0,0'
         [void]$c.Children.Add($zn); [void]$c.Children.Add($b); [void]$c.Children.Add($g)
         if ($x.inst) { $c.Opacity = 0.4 }   # v29: zmiana instancji (DMZ)
-        $c.ToolTip = ('Mecz {0} · {1}–{2} · {3} · {7} {4}{5}{6}' -f $x.nr, $x.od, $x.do, $(if ($x.ciezki) { 'ciężki' } else { 'lekki' }), $(if ($lim -ge 0) { [string][int][Math]::Round($lim) + '%' } else { '—' }),
+        $c.ToolTip = ('Mecz {0} · {1}–{2} · {7} {4}{5}{6}' -f $x.nr, $x.od, $x.do, '', $(if ($lim -ge 0) { [string][int][Math]::Round($lim) + '%' } else { '—' }),
             $(if ($null -ne $x.lat) { ' · opóźn. ' + ([string]$x.lat).Replace('.', ',') + ' ms' } else { '' }), $(if ($x.naj -eq 'best') { ' · najlepszy' } elseif ($x.naj -eq 'worst') { ' · najsłabszy' } elseif ($x.inst) { ' · zmiana instancji' } else { '' }), (Get-PanelCel)) + ' · klik: raport na tym meczu'
         $c.Tag = $x
         $c.add_MouseLeftButtonUp({ param($s, $e) $m = $s.Tag; if ($m -and $m.a) { try { & $m.a $m } catch {} }; try { [void](Close-CodPanel) } catch {} })
@@ -920,12 +941,12 @@ function Update-PanelDodatki($root, $M) {
         $d.pasekSyg = $syg
     }
     if ($M.tagi -and -not $d.tagi) { $d.tagi = New-PanelTagi $M.tagi $nat; $sp.Children.Insert($sp.Children.IndexOf($mz) + 1, $d.tagi) }   # v18: raz (stan trzyma sam wiersz)
-    $syg = (@($M.uwagi) | Where-Object { $_ } | ForEach-Object { "$($_.t)|$($_.b)|$($_.st)" }) -join '#'
+    $syg = (@($M.uwagi) | Where-Object { $_ } | ForEach-Object { "$($_.t)|$($_.b)|$($_.st)|$($_.ile)" }) -join '#'
     if ($syg -ne $d.uwagiSyg) {
         if ($d.uwagi) { $sp.Children.Remove($d.uwagi); $d.uwagi = $null }
         if ($syg) {
             $d.uwagi = New-Object System.Windows.Controls.StackPanel; $d.uwagi.Margin = '0,8,0,0'
-            foreach ($u in @($M.uwagi | Where-Object { $_ })) { [void]$d.uwagi.Children.Add((New-PanelUwagaWiersz $u $root $nat)) }
+            foreach ($u in @($M.uwagi | Where-Object { $_ })) { $elU = New-PanelUwagaWiersz $u $root $nat; if ($null -ne $u.postep -and $d.uwagi.Children.Count) { $elU.Margin = '0,8,0,4' }; [void]$d.uwagi.Children.Add($elU) }
             $sp.Children.Insert($sp.Children.IndexOf($mz) + 1, $d.uwagi)
         }
         $d.uwagiSyg = $syg
