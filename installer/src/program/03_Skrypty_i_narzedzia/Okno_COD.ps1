@@ -1,7 +1,7 @@
 ﻿# Okno_COD.ps1 – główne okno COD Godmode: Start, Autopilot, Raport, Diagnoza, Ustawienia (w procesie programu przy zegarze).
 # Dołączany (dot-source) przez Zasobnik_COD.ps1. Okno niemodalne: ikona i wykrywanie gry działają dalej, a start gry je zamyka.
 # Strony Start / Autopilot / Raport / Diagnoza budowane przy wejściu (tylko odczyt plików programu); Ustawienia = dotychczasowe okno osadzone w środku.
-# Autor: claude-opus-5-6, 28.12.2026 (v1, COD Godmode 2.0.0; v1.1, 2.0.1: okno mieści się na małym ekranie, Ustawienia gotowe zawczasu)
+# Autor: claude-opus-5-6, 28.12.2026 (v1, COD Godmode 2.0.0; v1.2, 2.0.2: ochrona przed błędami; v1.1, 2.0.1: okno mieści się na małym ekranie, Ustawienia gotowe zawczasu)
 
 $script:okno = $null          # @{ win; rama; strona; ui; plik }
 $script:okXmlns = 'xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"'
@@ -273,6 +273,7 @@ function Show-OkStrona([string]$N) {
 }
 function Hide-Okno { if ($script:okno -and $script:okno.win) { try { $script:okno.win.Close() } catch {} } }
 function Show-Okno([string]$Strona = 'Start') {
+    Initialize-OchronaOkien
     if ($script:okno) {
         $w = $script:okno.win; if ($w.WindowState -eq 'Minimized') { $w.WindowState = 'Normal' }
         Show-OkStrona $Strona; if (-not $script:okTest) { [void]$w.Activate() }; return

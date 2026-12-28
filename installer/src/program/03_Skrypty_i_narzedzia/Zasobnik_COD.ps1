@@ -564,6 +564,14 @@ $script:akcja = $null
 # v4: akcje z menu, ikony, panelu i powiadomień – krótki zegar akcji (start na żądanie), wykonanie poza obsługą kliknięcia
 $script:tAkcja = New-Object System.Windows.Forms.Timer; $script:tAkcja.Interval = 40
 function Set-Akcja([string]$A) { if (-not $A) { return }; $script:akcja = $A; try { $script:tAkcja.Interval = 40; $script:tAkcja.Start() } catch {} }
+function Invoke-TickAkcja {   # akcje z ikony, menu i paneli – po jednej, poza zagnieżdżonym panelem
+    $script:tAkcja.Stop()
+    if ($script:wTicku) { $script:tAkcja.Interval = 200; $script:tAkcja.Start(); return }   # po zamknięciu panelu
+    $a = $script:akcja; $script:akcja = $null
+    if ($a) { $script:wTicku = $true; try { Invoke-Akcja $a } catch { Write-BladZegara $_ } finally { $script:wTicku = $false } }
+    if ($script:akcja) { $script:tAkcja.Interval = 40; $script:tAkcja.Start() }   # kolejna akcja z panelu
+    if ($script:koniec) { [System.Windows.Forms.Application]::ExitThread() }
+}
 $menu = New-Object System.Windows.Forms.ContextMenuStrip
 try { $menu.Renderer = New-Object System.Windows.Forms.ToolStripProfessionalRenderer((New-Object ZasobnikKolory)) } catch {}
 $menu.ShowImageMargin = $false; $menu.BackColor = [System.Drawing.Color]::FromArgb(32, 32, 32); $menu.ForeColor = [System.Drawing.Color]::FromArgb(240, 240, 240)
@@ -589,8 +597,19 @@ Add-Pozycja 'Zgłoś problem…' 'zglos'   # v13
 Add-Pozycja 'Zamknij (do następnego startu Windows)' 'zamknij'
 $tray.ContextMenuStrip = $menu
 $menu.add_Opening({ try { Convert-TrMenu $menu.Items } catch {} })   # v11: język (także po zmianie w Ustawieniach)
-$tray.add_MouseClick({ param($s, $e) if ($e.Button -eq [System.Windows.Forms.MouseButtons]::Left) { try { Hide-CodPodglad } catch {}; $zam = $false; try { $zam = Close-CodPanel } catch {}; if (-not $zam -and -not ($script:dwuklik -and ((Get-Date) - $script:dwuklik).TotalMilliseconds -lt 700)) { Set-Akcja 'panel' } } })   # v5: drugie kliknięcie zamyka panel
-$script:dwuklik = $null; $tray.add_MouseDoubleClick({ param($s, $e) if ($e.Button -eq [System.Windows.Forms.MouseButtons]::Left) { $script:dwuklik = Get-Date; try { [void](Close-CodPanel) } catch {}; Set-Akcja 'okno' } })   # v43: dwuklik = główne okno
+# v43.2 (2.0.2): pojedyncze kliknięcie = panel (drugie go zamyka), dwuklik = główne okno. Panel czeka 0,22 s, żeby przy dwukliku w ogóle się nie pokazał;
+#      przy wolniejszym dwukliku panel się chowa i otwiera się okno.
+$script:dwuklik = $null; $script:tKlik = New-Object System.Windows.Forms.Timer; $script:tKlik.Interval = 220
+$script:tKlik.add_Tick({ $script:tKlik.Stop(); Set-Akcja 'panel' })
+function Invoke-KlikIkony {
+    try { Hide-CodPodglad } catch {}
+    if ($script:dwuklik -and ((Get-Date) - $script:dwuklik).TotalMilliseconds -lt 700) { return }
+    $zam = $false; try { $zam = Close-CodPanel } catch {}
+    if (-not $zam) { $script:tKlik.Stop(); $script:tKlik.Start() }
+}
+function Invoke-DwuklikIkony { $script:tKlik.Stop(); $script:dwuklik = Get-Date; try { Hide-CodPodglad } catch {}; try { [void](Close-CodPanel) } catch {}; Set-Akcja 'okno' }
+$tray.add_MouseClick({ param($s, $e) if ($e.Button -eq [System.Windows.Forms.MouseButtons]::Left) { Invoke-KlikIkony } })   # v5: drugie kliknięcie zamyka panel
+$tray.add_MouseDoubleClick({ param($s, $e) if ($e.Button -eq [System.Windows.Forms.MouseButtons]::Left) { Invoke-DwuklikIkony } })
 $tray.add_MouseDown({ param($s, $e) if ($e.Button -eq [System.Windows.Forms.MouseButtons]::Right) { try { Hide-CodPodglad } catch {} } })
 $script:balonAkcja = $null; $script:balonUkryj = $null
 $tray.add_BalloonTipClicked({ if ($script:balonAkcja) { Set-Akcja $script:balonAkcja } })
@@ -2500,7 +2519,7 @@ function Show-Ustawienia {
         $ruchU = @{ w = $null; start = $false }   # v37: okno widać dopiero, gdy jest w całości narysowane
         $startU = { if ($ruchU.w -and -not $ruchU.start) { $ruchU.start = $true; $ruchU.w.Animuj(1, 0, 1, $null) } }
         $win.add_ContentRendered($startU)
-        $tU = New-Object System.Windows.Threading.DispatcherTimer; $tU.Interval = [TimeSpan]::FromMilliseconds(700); $tU.add_Tick({ $tU.Stop(); & $startU }); $tU.Start()
+        $tU = New-Object System.Windows.Threading.DispatcherTimer; $tU.Interval = [TimeSpan]::FromMilliseconds(700); $tU.add_Tick({ param($s2, $e2) $s2.Stop(); if ($startU) { & $startU } }); $tU.Start()
         $win.add_SourceInitialized({
             $hw = (New-Object System.Windows.Interop.WindowInteropHelper($win)).Handle
             try { if (Initialize-PanelChroma) { $ruchU.w = New-Object CodGm.Wejscie($hw) } } catch { $ruchU.w = $null }
@@ -2841,6 +2860,20 @@ if ($TestPanel) {
             foreach ($sO in 'Autopilot', 'Raport', 'Diagnoza', 'Ustawienia', 'Start') { $sw1 = [Diagnostics.Stopwatch]::StartNew(); $script:okno.rama.FindName('N' + $sO).IsChecked = $true; $czO += "$sO $($sw1.ElapsedMilliseconds)" + $(if ($script:okno.strona -ne $sO) { ' NIE' } else { '' }); & $pompa 120 }
             Show-Okno 'Raport'; $toSamo = [object]::ReferenceEquals($w1, $script:okno.win); $wid = $w1.IsVisible; $script:okno.rama.FindName('X').RaiseEvent((New-Object System.Windows.RoutedEventArgs([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent))); & $pompa 100
             $wyn += 'okno na żywo (ms): ' + ($czO -join ' · ') + " · jedno okno $toSamo · widoczne $wid · zamknięte $($null -eq $script:okno -and $null -eq $script:ui)"; $script:okTest = $false
+            # v43.2: klikanie ikony w prawdziwej pętli programu (panel i okno na ekranie przez kilka sekund) – program ma to przeżyć w każdym tempie
+            $bl1 = $script:bledyOkien; $script:okTest = $true; $script:klikWyn = @(); $script:tAkcja.add_Tick({ Invoke-TickAkcja }); $script:klikPlan = New-Object System.Collections.Queue
+            foreach ($sc in @(@('dwuklik', 0, 120, 2), @('wolny dwuklik', 0, 380, 2), @('dwuklik w ruchu', 0, 520, 2), @('klik i klik', 0, 700, 1), @('dwuklik przy oknie', 0, 150, 3))) { $script:klikPlan.Enqueue($sc) }
+            $script:klikNr = $null; $script:klikSw = [Diagnostics.Stopwatch]::StartNew(); $script:klikEt = 0; $tS = New-Object System.Windows.Forms.Timer; $tS.Interval = 15
+            $tS.add_Tick({ param($s2, $e2)
+                if (-not $script:klikNr) { if (-not $script:klikPlan.Count) { $s2.Stop(); $z = New-Object System.Windows.Threading.DispatcherTimer; $z.Interval = [TimeSpan]::FromMilliseconds(20); $z.add_Tick({ param($s3, $e3) $s3.Stop(); $nic = $null; $nic.Brak() }); $z.Start(); $k9 = New-Object System.Windows.Forms.Timer; $k9.Interval = 400; $k9.add_Tick({ param($s4, $e4) $s4.Stop(); [System.Windows.Forms.Application]::ExitThread() }); $k9.Start(); return }; $script:klikNr = $script:klikPlan.Dequeue(); $script:klikEt = 0; $script:klikSw.Restart(); $script:dwuklik = $null }
+                $n = $script:klikNr; $ms = $script:klikSw.ElapsedMilliseconds
+                if ($script:klikEt -eq 0) { $script:klikEt = 1; Invoke-KlikIkony }
+                elseif ($script:klikEt -eq 1 -and $ms -ge $n[2]) { $script:klikEt = 2; if ($n[3] -eq 1) { Invoke-KlikIkony } else { Invoke-DwuklikIkony } }
+                elseif ($script:klikEt -eq 2 -and $ms -ge $n[2] + 2300) {
+                    $okO = [bool]$script:okno; $okP = [bool]$script:CodPanelZamknij; $script:klikWyn += ($n[0] + ' ' + $(if ($okO) { 'okno' } elseif ($okP) { 'panel' } else { 'nic' })); if ($okP) { [void](Close-CodPanel) }; if ($n[0] -ne 'dwuklik w ruchu') { Hide-Okno }; $script:klikNr = $null } })
+            $tS.Start(); $petla = 'tak'; try { [System.Windows.Forms.Application]::Run() } catch { $petla = 'PRZERWANA: ' + $_.Exception.Message }
+            Hide-Okno; $script:okTest = $false; $bl2 = $script:bledyOkien - $bl1; if ($bl2 -eq 1) { $Error.Clear(); $bl0 = 0 }   # jeden błąd celowy (ochrona)
+            $wyn += 'klikanie ikony: ' + ($script:klikWyn -join ' · ') + " · pętla $petla · złapane błędy $bl2"
             $wyn += 'okno: ' + ($st0 -join ' · ') + ' · błędy ' + ($Error.Count - $bl0); for ($iE = 0; $iE -lt [Math]::Min(6, $Error.Count - $bl0); $iE++) { $wyn += '  okno – ' + $Error[$iE].Exception.Message + ' @ ' + $Error[$iE].InvocationInfo.ScriptName + ':' + $Error[$iE].InvocationInfo.ScriptLineNumber }
         } catch { $wyn += 'okno: ' + $_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber }
     }
@@ -2932,17 +2965,13 @@ $script:tGlowny.add_Tick({
     try { Invoke-TickGlowny } catch { Write-BladZegara $_ } finally { $script:wTicku = $false }
     if ($script:koniec) { [System.Windows.Forms.Application]::ExitThread() }
 })
-$script:tAkcja.add_Tick({
-    $script:tAkcja.Stop()
-    if ($script:wTicku) { $script:tAkcja.Interval = 200; $script:tAkcja.Start(); return }   # po zamknięciu panelu
-    $a = $script:akcja; $script:akcja = $null
-    if ($a) { $script:wTicku = $true; try { Invoke-Akcja $a } catch { Write-BladZegara $_ } finally { $script:wTicku = $false } }
-    if ($script:akcja) { $script:tAkcja.Interval = 40; $script:tAkcja.Start() }   # kolejna akcja z panelu
-    if ($script:koniec) { [System.Windows.Forms.Application]::ExitThread() }
-})
+$script:tAkcja.add_Tick({ Invoke-TickAkcja })
 try {
-    $script:tGlowny.Start()
-    [System.Windows.Forms.Application]::Run()
+    $script:tGlowny.Start(); try { Initialize-OchronaOkien } catch {}
+    for ($proba = 1; $proba -le 10; $proba++) {   # v43.2: nieobsłużony błąd nie zamyka programu – wpis w dzienniku i pętla rusza dalej
+        try { [System.Windows.Forms.Application]::Run(); break }
+        catch { if ($script:koniec) { break }; LogZ ('Błąd obsłużony (' + $proba + ', program działa dalej): ' + $_.Exception.Message); $script:wTicku = $false; try { $script:tGlowny.Start() } catch {} }
+    }
 } catch { LogZ ('BŁĄD: ' + $_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) }
 finally {
     try { $script:tGlowny.Stop(); $script:tGlowny.Dispose(); $script:tAkcja.Stop(); $script:tAkcja.Dispose() } catch {}

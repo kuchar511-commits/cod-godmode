@@ -1014,9 +1014,24 @@ function Update-CodPanelCard($root, $M) {
 #  -CloseOnGameWindow: zamknij, gdy pojawi się okno gry (start) · -CloseWhenGameForeground: zamknij, gdy gra wróci na pierwszy plan
 #  -Przyciski @(@{ t; a = { akcja }; styl = glowny|uwaga|'' }) → panel interaktywny (klikalny, bez zabierania fokusu)
 #  -Odswiez { zwraca nowy model } – co 2 s, tylko w panelu interaktywnym · -RenderTo plik.png – podgląd bez okna
+# v32.1 (28.12.2026, 2.0.2): błąd w obsłudze okna (zegar, animacja, przycisk) trafia do dziennika i nie zamyka programu
+$script:bledyOkien = 0; $script:ochronaOkien = $false
+function Initialize-OchronaOkien {
+    if ($script:ochronaOkien) { return }; $script:ochronaOkien = $true
+    try {
+        [System.Windows.Threading.Dispatcher]::CurrentDispatcher.add_UnhandledException({ param($s0, $e0)
+            $e0.Handled = $true; $script:bledyOkien++
+            if ($script:bledyOkien -le 20) {
+                $x0 = $e0.Exception; $ti = 'Błąd okna (program działa dalej): ' + $x0.Message; try { if ($x0.ErrorRecord) { $ti += ' @ ' + (Split-Path ([string]$x0.ErrorRecord.InvocationInfo.ScriptName) -Leaf) + ':' + $x0.ErrorRecord.InvocationInfo.ScriptLineNumber } } catch {}
+                try { if (Get-Command LogZ -ErrorAction SilentlyContinue) { LogZ $ti } elseif (Get-Command Log -CommandType Function -ErrorAction SilentlyContinue) { Log $ti } } catch {}
+            }
+        })
+    } catch {}
+}
 function Show-CodPanel {
     param($Model, [double]$Seconds = 6, [switch]$CloseOnGameWindow, [switch]$CloseWhenGameForeground, [object]$AnchorRightPx = $null,
           [object[]]$Przyciski, [scriptblock]$Odswiez, [string]$RenderTo)
+    Initialize-OchronaOkien
     $bezR = $script:PanelBezRuchu; if ($RenderTo) { $script:PanelBezRuchu = $true }   # v27: podgląd PNG – obwódka stała
     try { $root = New-CodPanelCard $Model $Przyciski } finally { $script:PanelBezRuchu = $bezR }
     try { Convert-TrDrzewo $root } catch {}   # v19: język
@@ -1211,12 +1226,12 @@ function Show-CodPanel {
     if ($plynne) {   # v27: ruch dopiero po narysowaniu treści (zapas: 500 ms), wysokość po odświeżeniu trzyma się dołu ekranu
         $startR = { if ($ruchOkna.w -and -not $ruchOkna.start -and -not $script:panelZamykanie) { $ruchOkna.start = $true; & $drogaR; $ruchOkna.w.Animuj(1, $ruchOkna.droga, $script:PanelCzas.wejscie, $null) } }
         $win.add_ContentRendered($startR)
-        $tR = New-Object System.Windows.Threading.DispatcherTimer; $tR.Interval = [TimeSpan]::FromMilliseconds(500); $tR.add_Tick({ $tR.Stop(); & $startR }); $tR.Start()
+        $tR = New-Object System.Windows.Threading.DispatcherTimer; $tR.Interval = [TimeSpan]::FromMilliseconds(500); $tR.add_Tick({ param($s2, $e2) $s2.Stop(); if ($startR) { & $startR } }); $tR.Start()   # v32.1: zegar z argumentu – panel zamknięty przed 500 ms (dwuklik) kończył cały program
         $win.add_SizeChanged({ if ($ruchOkna.start -and -not $script:panelZamykanie) { $win.Top = [System.Windows.SystemParameters]::WorkArea.Bottom - $win.ActualHeight - 12 + $root.Margin.Bottom } })
     }
     $win.Show(); $timer.Start()
     [System.Windows.Threading.Dispatcher]::PushFrame($frame)
-    foreach ($t in @($timer, $watch, $fgWatch, $odsw, $klik)) { if ($t) { $t.Stop() } }
+    foreach ($t in @($timer, $watch, $fgWatch, $odsw, $klik, $tR)) { if ($t) { $t.Stop() } }
     try { $root.FindName('Dot').BeginAnimation([System.Windows.UIElement]::OpacityProperty, $null) } catch {}
 }
 
