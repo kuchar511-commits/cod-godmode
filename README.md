@@ -71,13 +71,13 @@ Tray icon menu → **Report a problem…** opens a [GitHub form](https://github.
 
 ## Code signing policy
 
-See [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md). Releases are **not code-signed yet**; an application to [SignPath Foundation](https://signpath.org) is being prepared.
+See [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md). Releases are **not code-signed yet**; an application to [SignPath Foundation](https://signpath.org) is planned.
 
 ## Privacy policy · Prywatność
 
 This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it, with these exceptions:
 
-- **Update check:** reads the latest release from GitHub (api.github.com) at startup and once a day; downloads only after you click Install. Can be turned off in Settings → About.
+- **Update check:** reads the latest release from GitHub (api.github.com) at startup and once a day; downloads and installs only after you click Install, or by itself outside the game if you turn on automatic installation (off by default). Can be turned off in Settings → About.
 - **Network quality:** ping to 1.1.1.1 and 8.8.8.8; nothing is sent besides the ping.
 - **Starlink:** the dish's local address (192.168.100.1) is pinged and, on Starlink networks, read for statistics – it stays in your local network.
 - **Report a problem** only opens a pre-filled form in your browser.

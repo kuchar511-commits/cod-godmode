@@ -2,7 +2,7 @@
 
 Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).
 
-*Status: application in preparation. Until it is approved, releases are not signed; every release page shows the SHA-256 checksum of the installer.*
+*Status: application planned. Until it is approved, releases are not signed; every release page shows the SHA-256 checksum of the installer.*
 
 ## What is signed
 

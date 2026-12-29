@@ -463,8 +463,12 @@
             <WrapPanel Margin="42,12,0,0"><Button x:Name="AktZainstaluj" Style="{StaticResource BtnAkcent}" Content="Zainstaluj" Visibility="Collapsed" Margin="0,0,8,0"/><Button x:Name="AktSprawdz" Style="{StaticResource Btn}" Content="Sprawdź teraz" Margin="0,0,8,0"/><Button x:Name="AktCoNowego" Style="{StaticResource Link}" Content="Co nowego" Visibility="Collapsed"/></WrapPanel></StackPanel></Border>
           <Border Style="{StaticResource Wiersz}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
             <TextBlock Style="{StaticResource Ik}" Text="&#xE823;"/>
-            <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Style="{StaticResource WTytul}" Text="Sprawdzaj nowe wersje przy starcie i raz dziennie"/><TextBlock Style="{StaticResource WOpis}" Text="Instalacja tylko po kliknięciu Zainstaluj, nigdy w trakcie gry. Plik sprawdzany sumą SHA-256 z GitHuba."/></StackPanel>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Style="{StaticResource WTytul}" Text="Sprawdzaj nowe wersje przy starcie i raz dziennie"/><TextBlock Style="{StaticResource WOpis}" Text="Nigdy w trakcie gry. Plik sprawdzany sumą SHA-256 z GitHuba."/></StackPanel>
             <CheckBox x:Name="AktAuto" Grid.Column="2" Margin="16,0,0,0"/></Grid></Border>
+          <Border Style="{StaticResource Wiersz}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <TextBlock Style="{StaticResource Ik}" Text="&#xE896;"/>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Style="{StaticResource WTytul}" Text="Instaluj nowe wersje automatycznie"/><TextBlock Style="{StaticResource WOpis}" Text="Poza grą i przy zamkniętym oknie programu. Wyłączone: instalacja tylko po kliknięciu Zainstaluj."/></StackPanel>
+            <CheckBox x:Name="AktSame" Grid.Column="2" Margin="16,0,0,0"/></Grid></Border>
         </StackPanel>
         <StackPanel x:Name="Str_Szukaj" Visibility="Collapsed">
           <TextBlock Text="Wyniki wyszukiwania" Style="{StaticResource Tytul}"/>

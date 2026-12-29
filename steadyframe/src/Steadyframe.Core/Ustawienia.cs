@@ -13,7 +13,7 @@ namespace Steadyframe.Core
         {
             return Ob("wentylatoryMax", false, "diagnostyka", true, "podgladIkony", true, "panelTlo", "szklo", "panelKrycie", 70, "raportAuto", false, "panelKoniecSek", 12, "progPing", 100, "progTemp", 87,
                 "powiadomienia", Ob("raport", true, "aktualizacja", true, "bench", true, "tydzien", true, "windows", true, "awaria", true, "tryb", true, "program", true), "powWazne", true, "ciszaNocna", false, "ciszaOd", 23, "ciszaDo", 8, "kopieIle", 5,
-                "startNatychmiast", false, "panelPrzezr", 75, "chromaSila", 60, "chromaRuch", true, "podgladSekcje", Ob("gpu", true, "cpu", true, "siec", true, "system", true), "jezyk", "auto", "trybGry", "", "platforma", "auto", "aktualizacjeAuto", true,
+                "startNatychmiast", false, "panelPrzezr", 75, "chromaSila", 60, "chromaRuch", true, "podgladSekcje", Ob("gpu", true, "cpu", true, "siec", true, "system", true), "jezyk", "auto", "trybGry", "", "platforma", "auto", "aktualizacjeAuto", true, "aktualizacjeSame", false,
                 "optLegion", true, "optZasilanie", true, "optTlo", true, "skanDzwiek", true, "optTloE", false, "sysSesja", false, "sysWifi", false, "sysSiec", false, "sysPriorytet", false, "diagDiscord", false, "sysDefender", false);
         }
         public readonly JObj Dane; readonly string sciezka;

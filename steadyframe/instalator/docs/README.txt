@@ -1,4 +1,4 @@
-﻿Steadyframe 2.5 – tryb gry, pomiary i raport dla Call of Duty
+﻿Steadyframe 2.5.1 – tryb gry, pomiary i raport dla Call of Duty
 Następca COD Godmode. Autor: Marcin · kod: claude-opus-5-6 · licencja MIT · bez reklam, konta i opłat
 
 PIERWSZE KROKI

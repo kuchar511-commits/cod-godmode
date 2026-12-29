@@ -44,7 +44,7 @@ namespace Steadyframe
         void TaktUslug(DateTime t)
         {
             if (skrzynka == null) return; string a = wid.Klik(); if (a != null) { Log.Pisz("Widżet: " + a); Akcja(a); } if ((t - usl).TotalSeconds < 5) return; usl = t; if (wid.Jest) wid.Dane(Widzet.Tekst(got, Ocena(), HistoriaWidzetu(), TrwaSesja ? tryb.Wynik.Start == DateTime.MinValue ? DateTime.Now.ToString("HH:mm", Liczby.IC) : tryb.Wynik.Start.ToString("HH:mm", Liczby.IC) : null, jezyk));
-            if (gra || TrwaSesja) return; skrzynka.PoCiszy(); if (!Prawdziwy) return; if ((t - startU).TotalSeconds >= 4) WynikInstalacji(); if (ust.Wl("aktualizacjeAuto") && !aktTrwa && (t - startU).TotalSeconds >= 120 && (t - aktSpr).TotalHours >= 24) SprawdzAktualizacje(false, false);
+            if (gra || TrwaSesja) return; skrzynka.PoCiszy(); if (!Prawdziwy) return; if ((t - startU).TotalSeconds >= 4) WynikInstalacji(); if (aktTrwa || (t - startU).TotalSeconds < 120) return; if ((ust.Wl("aktualizacjeAuto") || ust.Wl("aktualizacjeSame")) && (t - aktSpr).TotalHours >= 24) SprawdzAktualizacje(false, false); else if (ust.Wl("aktualizacjeSame") && JestNowa) InstalujSama(t);
         }
 
         // ---------- widżet ----------
@@ -73,10 +73,21 @@ namespace Steadyframe
             if (aktTrwa) return; aktSpr = DateTime.UtcNow; WTle("Sprawdzam GitHub…", Aktualizacje.Sprawdz, delegate(Wydanie w)
             {
                 akt = w; Directory.CreateDirectory(S.Lokalne); Pliki.ZapiszBezpiecznie(PlikAkt, w.Zapis(), false); Log.Pisz("Aktualizacje: " + (JestNowa ? "dostępna " + w.Wersja + " (zainstalowana " + Wersja + ")" : "najnowsza wersja " + w.Wersja + " – zainstalowana " + Wersja)); if (instaluj && JestNowa) { Instaluj(); return; }
-                if (JestNowa) { if (!reczne && okno != null && okno.Strona == "Ustawienia") return; string k = "program:" + w.Wersja; DateTime? b = skrzynka.Kiedy(k); if (!reczne && ((b.HasValue && (DateTime.Now - b.Value).TotalHours < 20) || FiltrPowiadomien.Wolno(ust, "program", "info", DateTime.Now) != "ok")) return; skrzynka.Zapamietaj(k); Powiadom("program", "Steadyframe " + w.Wersja + " jest dostępny", Aktualizacje.OpisKrotki(w.Opis, 180, jezyk.En) + " Zainstalowana: " + Wersja + ".", "info", "aktinfo"); }
+                if (JestNowa) { if (!reczne && ust.Wl("aktualizacjeSame") && !WeryfikujProbe(skrzynka.Kiedy("sama:" + w.Wersja), DateTime.Now)) return;   /* zainstaluje się sama */ if (!reczne && okno != null && okno.Strona == "Ustawienia") return; string k = "program:" + w.Wersja; DateTime? b = skrzynka.Kiedy(k); if (!reczne && ((b.HasValue && (DateTime.Now - b.Value).TotalHours < 20) || FiltrPowiadomien.Wolno(ust, "program", "info", DateTime.Now) != "ok")) return; skrzynka.Zapamietaj(k); Powiadom("program", "Steadyframe " + w.Wersja + " jest dostępny", Aktualizacje.OpisKrotki(w.Opis, 180, jezyk.En) + " Zainstalowana: " + Wersja + ".", "info", "aktinfo"); }
                 else if (reczne) Powiadom("programok", "Steadyframe jest aktualny", "Masz najnowszą wersję " + Wersja + ".", "info", "");
             }, delegate(string b) { aktSpr = DateTime.UtcNow.AddHours(-23); if (reczne) Powiadom("programblad", instaluj ? "Aktualizacja nie powiodła się" : "Aktualizacje Steadyframe", (instaluj ? "" : "Nie udało się sprawdzić: ") + b + ".", "warn", ""); });
         }
+        /// <summary>„Instaluj nowe wersje automatycznie”: tylko poza grą, przy zamkniętych oknach programu i najwyżej jedna próba danej wersji na 20 godzin.</summary>
+        DateTime samaOd = DateTime.MinValue;
+        void InstalujSama(DateTime t)
+        {
+            if (t < samaOd || okno != null || PanelOkno.Otwarty) return; samaOd = t.AddMinutes(10);   // ponowna próba także po braku sieci
+            if (WeryfikujProbe(skrzynka.Kiedy("sama:" + akt.Wersja), DateTime.Now)) return;
+            if ((t - aktSpr).TotalMinutes > 25) { SprawdzAktualizacje(false, false); return; }   // najpierw świeże dane wydania
+            skrzynka.Zapamietaj("sama:" + akt.Wersja); Log.Pisz("Aktualizacje: automatyczna instalacja " + akt.Wersja); Instaluj();
+        }
+        /// <summary>Czy ta wersja była już próbowana w ostatnich 20 godzinach.</summary>
+        public static bool WeryfikujProbe(DateTime? bylo, DateTime teraz) { return bylo.HasValue && (teraz - bylo.Value).TotalHours < 20; }
         /// <summary>Pobranie, kontrola pliku i cicha instalacja; instalator sam zamyka ten program i uruchamia nową wersję.</summary>
         public void Instaluj()
         {

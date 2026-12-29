@@ -3757,8 +3757,16 @@
 "Disappears as soon as you leave the icon and does not show during the game."
 ],
 [
-"Instalacja tylko po kliknięciu Zainstaluj, nigdy w trakcie gry. Plik sprawdzany sumą SHA-256 z GitHuba.",
-"Installs only after you click Install, never during the game. The file is checked with the SHA-256 sum from GitHub."
+"Nigdy w trakcie gry. Plik sprawdzany sumą SHA-256 z GitHuba.",
+"Never during the game. The file is checked with the SHA-256 sum from GitHub."
+],
+[
+"Instaluj nowe wersje automatycznie",
+"Install new versions automatically"
+],
+[
+"Poza grą i przy zamkniętym oknie programu. Wyłączone: instalacja tylko po kliknięciu Zainstaluj.",
+"Outside the game and with the app window closed. Off: installs only after you click Install."
 ],
 [
 "Siła chromy",
