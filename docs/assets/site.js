@@ -1,4 +1,4 @@
-/* COD Godmode – project website. Showcase cross-fade + latest release info from the public GitHub API (no cookies, no storage). */
+/* Steadyframe – project website. Showcase cross-fade + latest release info from the public GitHub API (no cookies, no storage). */
 (function () {
   'use strict';
   var pl = (document.documentElement.lang || '').toLowerCase().indexOf('pl') === 0;
@@ -48,7 +48,7 @@
   fetch('https://api.github.com/repos/kuchar511-commits/cod-godmode/releases/latest', { headers: { 'Accept': 'application/vnd.github+json' }, credentials: 'omit' })
     .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
     .then(function (j) {
-      var a = (j.assets || []).filter(function (x) { return x.name === 'COD_Godmode_Setup.exe'; })[0];
+      var a = (j.assets || []).filter(function (x) { return x.name === 'Steadyframe_Setup.exe'; })[0];
       var parts = [];
       if (j.tag_name) parts.push('<b>' + esc(j.tag_name) + '</b>');
       if (j.published_at) {
