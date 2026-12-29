@@ -251,7 +251,7 @@ function New-OkRama {
     return $r
 }
 function Get-OkSygnatura {   # od czego zależą strony – bez zmian w plikach strona wraca od razu, bez liczenia od nowa
-    $s = @($histSesjiPath, $meczeHistPath, $histTestPath, $histWersjiPath, $diagPath, $apPath, (Join-Path $PSScriptRoot 'COD_wzorzec.json'), (Join-Path $PSScriptRoot 'tryb_gry_ustawienia.json'), $cfgGryPath) | ForEach-Object { if ($_ -and [IO.File]::Exists($_)) { [IO.File]::GetLastWriteTimeUtc($_).Ticks } else { 0 } }
+    $s = @($histSesjiPath, $meczeHistPath, $histTestPath, $histWersjiPath, $diagHistPath, $apPath, (Join-Path $PSScriptRoot 'COD_wzorzec.json'), (Join-Path $PSScriptRoot 'tryb_gry_ustawienia.json'), $cfgGryPath) | ForEach-Object { if ($_ -and [IO.File]::Exists($_)) { [IO.File]::GetLastWriteTimeUtc($_).Ticks } else { 0 } }
     return (($s -join '|') + '|' + $(if ($script:got) { $script:got.czas }) + '|' + [bool]($script:sesja -or $script:graDziala) + '|' + $script:okno.plik)
 }
 function Get-OkStrona([string]$N) {

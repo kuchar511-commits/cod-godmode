@@ -921,7 +921,7 @@ function Update-PanelSesjeWykres($root, $M) {
         $stP = $(if ($null -eq $x.pw) { 'off' } elseif ([double]$x.pw -lt 3) { 'ok' } elseif ([double]$x.pw -lt 12) { 'warn' } else { 'crit' })
         $b = New-Object System.Windows.Controls.Border; $b.Width = 7; $b.Height = 4.0 + 18.0 * [Math]::Max(0.0, [Math]::Min(1.0, ($lim - 40.0) / 60.0)); $b.VerticalAlignment = 'Bottom'; $b.CornerRadius = 2; $b.Margin = '3,0,0,0'   # wysokość: skala 40–100% (różnice widoczne)
         $b.Background = ConvertTo-PanelBrush $(if ($kol[$stP]) { $kol[$stP] } else { '#9D9D9D' }) $(if ($i -eq $ses.Count - 1) { 255 } else { 140 })
-        $b.ToolTip = ('{0} · {1} {2} · przycięcia w walce {3}' -f $x.d, (Get-PanelCel), $(if ($null -ne $x.lim) { [string][int][Math]::Round($lim) + '%' } else { '—' }), $(if ($null -ne $x.pw) { ([string]$x.pw).Replace('.', ',') + '/h' } else { '—' }))
+        $b.ToolTip = ('{0} · {1} {2} · przycięcia w walce {3}' -f $x.d, $(if ($x.cel) { [string]$x.cel } else { Get-PanelCel }), $(if ($null -ne $x.lim) { [string][int][Math]::Round($lim) + '%' } else { '—' }), $(if ($null -ne $x.pw) { ([string]$x.pw).Replace('.', ',') + '/h' } else { '—' }))
         [void]$rz.Children.Add($b)
     }
     $ob = New-Object System.Windows.Controls.Border; $ob.Height = 22; $ob.Width = 0; [void]$rz.Children.Add($ob)   # stała wysokość wiersza

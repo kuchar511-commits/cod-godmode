@@ -363,7 +363,7 @@ function Show-PytanieZamknijGre {
 # v26: trend – średnia z 5 poprzednich sesji (≥20 min, z pomiarem klatek) oraz najlepszy / najsłabszy mecz tej sesji
 function Get-TrendSesji([string]$PominPlik) {
     try {
-        $r = @(Read-HistoriaSesji | Where-Object { $_.fps_limit_proc -and ([string]$_.plik_lacza -ne $PominPlik) -and ((ConvertTo-Liczba $_.minuty) -ge 20) } | Select-Object -Last 5)
+        $r = @(Read-HistoriaSesji | Where-Object { $_.fps_limit_proc -and ([string]$_.plik_lacza -ne $PominPlik) -and ((ConvertTo-Liczba $_.minuty) -ge 20) -and (([int](ConvertTo-Liczba $_.fps_limit) -eq $script:CelBezFg) -eq ((Get-FpsLimit) -eq $script:CelBezFg)) } | Select-Object -Last 5)
         if ($r.Count -lt 3) { return $null }
         $sr = { param($p) $v = @($r | ForEach-Object { ConvertTo-Liczba $_.$p } | Where-Object { $null -ne $_ }); if ($v.Count) { [Math]::Round(($v | Measure-Object -Average).Average, 1) } else { $null } }
         [pscustomobject]@{ n = $r.Count; lim = (& $sr 'fps_limit_proc'); lat = (& $sr 'opozn_sr') }
@@ -1020,7 +1020,7 @@ function Get-KafelSzosty {
               s = ("$($p7.sesje) $(Get-Odmiana $p7.sesje 'sesja' 'sesje' 'sesji')" + $(if ($p7.ping) { " · ping $($p7.ping) ms" } else { '' })) }
 }
 # v35: próg w przebiegu klatek = limit 240 Hz (poza progiem = poniżej limitu) i krótki powód do plakietki
-function Get-ProgKlatek($Ks) { if ($Ks -and $Ks.limit -ge 30) { return @{ v = [Math]::Floor([double]$Ks.limit * 0.93); kier = 'dol' } }; return $null }
+function Get-ProgKlatek($Ks) { if ($Ks -and $Ks.limit -ge 30) { return @{ v = $(if ($Ks.bezFg) { [double]$Ks.limit } else { [Math]::Floor([double]$Ks.limit * 0.93) }); kier = 'dol' } }; return $null }
 function Get-PowodKlatek($Ks) { if ($Ks -and (Get-StanKlatek $Ks) -ne 'ok') { return "$(Get-EtykietaCelu $Ks.limit) $($Ks.limPct)%" }; return 'Przycięcia' }
 # v35: powody z kafli w stanie uwagi (pole p) – plakietka pokazuje pierwszy, podtytuł pozostałe
 function Get-PowodyKafli($Kafle) { return @(@($Kafle) | Where-Object { $_ -and @('warn', 'crit') -contains [string]$_.st -and $_.p } | ForEach-Object { [string]$_.p }) }
@@ -1238,7 +1238,7 @@ function Get-PanelStartModel($Kps) {
     $stLeg = if ($linLegion -and $linLegion[2] -ne 'dim') { [string]$linLegion[2] } else { 'off' }
     $k = @(
         @{ l = 'Grafika · DLSS'; v = $(if ($dl -and $dl.proc) { "$($dl.proc)" } else { '—' }); u = '%'; st = $stGraf
-           s = $(if ($stGraf -eq 'ok') { $(try { Get-OpisFG } catch { 'FG' }) + $(if ($script:statOk -and (Get-ProducentKarty) -ne 'NVIDIA') { '' } else { ' · Reflex' }) + $(try { $lim = Get-FpsLimit; if ($lim) { $(if ((Get-OpisFG) -eq 'FG dynamiczny') { " · cel $lim" } else { " · limit $lim" }) } else { '' } } catch { '' }) } else { Get-Male $linGrafika }) },
+           s = $(if ($stGraf -eq 'ok') { $(try { Get-OpisFG } catch { 'FG' }) + $(if ($script:statOk -and (Get-ProducentKarty) -ne 'NVIDIA') { '' } else { ' · Reflex' }) + $(try { $lim = Get-FpsLimitGry; if ($lim) { $(if ((Get-OpisFG) -eq 'FG dynamiczny') { " · cel $lim" } else { " · limit $lim" }) } else { '' } } catch { '' }) } else { Get-Male $linGrafika }) },
         $(if (Test-LegionToolkit) { @{ l = 'Legion'; v = $(if ($w) { "$w" } else { '—' }); u = 'W'; st = $stLeg; s = $(if ($nazwa) { ([string]$nazwa).ToLower() } else { 'brak odczytu' }) } }
           else { $zs = Get-Zasilanie; @{ l = 'Zasilanie'; v = $(if ($zs.ac) { 'Zasilacz' } else { "$($zs.proc)%" }); u = ''; st = $(if ($zs.ac) { 'ok' } else { 'warn' })   # v38: bez Legion Toolkit
                  s = (@($(if ($zs.ac) { $(if ($zs.bateria) { "bateria $($zs.proc)%" } else { 'komputer stacjonarny' }) } else { 'bateria – podłącz zasilacz' }), $(if ($w) { "limit karty $w W" })) | Where-Object { $_ }) -join ' · ' } }),
@@ -1593,6 +1593,7 @@ try {
         $cfg = [IO.File]::ReadAllText($cfgPath)
         $fs  = $cfg -match '(?m)^DisplayMode@0;[^=]*= Fullscreen[ \t]*//'
         $fg  = ($cfg -match '(?m)^DLSSFrameGeneration@0;[^=]*= true')   # v47: dowolny mnożnik (×2, ×3 …) – mnożnik pilnuje wzorzec
+        if (-not $fg) { try { $fg = ([string]([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'COD_wzorzec.json')) | ConvertFrom-Json).ustawienia.'DLSSFrameGeneration@0' -eq 'false') } catch {} }   # v67.2: generator wyłączony świadomie (tak jest we wzorcu)
         $rfx = $cfg -match '(?m)^NvidiaReflex@0;[^=]*= Enabled \+ boost'
         if ($prodK -ne 'NVIDIA') { $fg = $true; $rfx = $true }
         if (-not ($fs -and $fg -and $rfx)) {
@@ -1814,7 +1815,7 @@ finally {
             if ($ks) {
                 Log ('Klatki w meczu: śr. {0} fps, 1% low {1}, 0,1% low {2}, najdłuższa klatka {3} ms, przycięcia ≥25 ms: {4}, ≥50 ms: {5} ({6}/h; razem ze skokiem pingu: {7}, z kartą ≥95%: {8}, z rdzeniem CPU ≥95%: {9}){10}{11}' -f $ks.fps, $ks.low1, $ks.low01, $ks.maksMs, $ks.p25, $ks.p50, ([string]$ks.p50h).Replace('.', ','), $ks.zNet, $ks.zGpu, $ks.zCpu, $(if ($ks.limPct -ne $null) { ", na limicie $($ks.limit) FPS $($ks.limPct)% meczu" } else { '' }),
                     $(if ($ks.lat -ne $null) { ", opóźnienie $(if ($ks.latZr -eq 'wejscie') { 'od myszy do obrazu' } else { 'PC' }) śr. $(Format-Ms $ks.lat) ms (najgorszy 1%: $(Format-Ms $ks.lat99) ms)" } else { ', opóźnienie PC: brak znaczników Reflex z gry' }))   # v40
-                if ($ks.p50g -ne $null) { Log ('Przycięcia w samej grze (generator aktywny – bez killcamów, odradzania, lobby; {0} min): ≥50 ms: {1}{2}' -f $ks.graMin, $ks.p50g, $(if ($ks.p50gh -ne $null) { ' (' + ([string]$ks.p50gh).Replace('.', ',') + '/h)' } else { '' })) }   # v26.3
+                if ($ks.p50g -ne $null) { Log ('Przycięcia w samej grze (' + $(if ($ks.bezFg) { 'bez generatora' } else { 'generator aktywny' }) + ' – bez killcamów, odradzania, lobby; {0} min): ≥50 ms: {1}{2}' -f $ks.graMin, $ks.p50g, $(if ($ks.p50gh -ne $null) { ' (' + ([string]$ks.p50gh).Replace('.', ',') + '/h)' } else { '' })) }   # v26.3
                 if ($ks.p50m -ne $null) { Log ('Przycięcia w meczach (podział jak w raporcie – bez menu, lobby, rozgrzewki i ekranów ładowania; mecze: {0}, {1} min gry): ≥50 ms: {2}{3}' -f $ks.nMecze, $ks.mMin, $ks.p50m, $(if ($ks.p50mh -ne $null) { ' (' + ([string]$ks.p50mh).Replace('.', ',') + '/h)' } else { '' })) }   # v28
                 if ($ks.p50w -ne $null) { Log ('Przycięcia w walce (bez lobby, intro, ładowania mapy i pierwszej minuty na mapie; {0} min): ≥50 ms: {1} ({2}/h)' -f $ks.wMin, $ks.p50w, ([string]$ks.p50wh).Replace('.', ',')) }   # v55
                 if ($ks.p50m -gt 0 -and $ks.przyczM) { Log ('Przycięcia w meczach – zbieżne z: ' + (Format-PrzyczM $ks.przyczM $(if ($script:przycMecze) { $script:przycMecze.przTlo } else { $null }))) }   # v29; v48: programy w tle

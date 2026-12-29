@@ -61,7 +61,7 @@ public static class CodKlatki
     static Dictionary<string, int> oknoWe = new Dictionary<string, int>();
     static Dictionary<string, List<double>> oknoSim = new Dictionary<string, List<double>>();   // v13: odstępy prawdziwych klatek
     static long nSim; static double sumSim, lReal; static int iSim = -1;
-    static long nKl, h25, h50, okien, okienLim, okienWszystkie, okienCel; static int fg;
+    static long nKl, h25, h50, okien, okienLim, okienWszystkie, okienCel; static int fg;   // v21: fg 0 = bez generatora, 1 = generator, 2 = bez generatora, limit to cel (liczy się od pełnej wartości)
     static long h25g, h50g, nKlG; static double sumMsG; static long[] histG = new long[2001];   // v16: przycięcia i czas w samej grze (generator aktywny)
     static int iCpuB = -1, iGpuB = -1, lRp, lRk, lRw; static long sRp, sRk, sRw;   // v19: rodzaj przycięć (silnik gry / karta / wyświetlanie)
     static Dictionary<string, double[]> ostKl = new Dictionary<string, double[]>();          // ostatnia klatka gry: procesor, karta (ms)
@@ -279,8 +279,8 @@ public static class CodKlatki
             {
                 foreach (double ms in best) { int b = (int)(ms * 10); if (b > 2000) b = 2000; hist[b]++; }
                 nKl += best.Count; sumMs += suma; if (mx > maxMs) maxMs = mx; h25 += c25; h50 += c50; okien++;
-                bool bezFG = fg > 0 && lReal > 0 && lFps < lReal * 1.8;   // v15: generator nieaktywny w tym oknie – poza „240 Hz”
-                if (!bezFG) { okienCel++; if (limit > 0 && lFps >= limit * 0.93) okienLim++; h25g += c25; h50g += c50; sumMsG += suma; nKlG += best.Count; foreach (double ms in best) { int bG = (int)(ms * 10); if (bG > 2000) bG = 2000; histG[bG]++; } sRp += lRp; sRk += lRk; sRw += lRw; }   // v16: sama gra; v19: rodzaj przycięć
+                bool bezFG = fg == 1 && lReal > 0 && lFps < lReal * 1.8;   // v15: generator nieaktywny w tym oknie – poza „240 Hz”
+                if (!bezFG) { okienCel++; if (limit > 0 && lFps >= (fg == 2 ? limit : limit * 0.93)) okienLim++; h25g += c25; h50g += c50; sumMsG += suma; nKlG += best.Count; foreach (double ms in best) { int bG = (int)(ms * 10); if (bG > 2000) bG = 2000; histG[bG]++; } sRp += lRp; sRk += lRk; sRw += lRw; }   // v16: sama gra; v19: rodzaj przycięć
                 if (lat != null && lLat <= 80) { foreach (double v in lat) { int b = (int)(v * 10); if (b > 2000) b = 2000; histLat[b]++; } nLat += cLat; sumLat += sLat; nWe += cWe; }   // v17: nWe – pomiary od myszy / klawiatury   // v14: okno ze średnim opóźnieniem >80 ms = ładowanie / przejście (np. start benchmarku) – poza statystyką opóźnienia
                 if (cSim >= 5) { nSim += cSim; sumSim += sSim; }
             }

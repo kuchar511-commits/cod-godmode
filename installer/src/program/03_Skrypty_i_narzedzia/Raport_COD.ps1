@@ -127,6 +127,8 @@ function Get-SeriaZCsv([string]$Path, [int]$Max = 1200) {
     return $o
 }
 
+# v51 (29.12.2026, 2.0.3): sesje bez generatora klatek – rajdy rozpoznawane po obciążeniu procesora przez grę, cel 120 FPS zamiast limitu gry;
+#      wyniki z generatorem i bez niego nie są mieszane.
 # v50 (27.12.2026, 1.34.3): ponowienie zapisu raportu, gdy plik jest chwilowo zajęty.
 # v49 (25.12.2026, 1.34.1): plakietka 240 Hz żółta poniżej 70% (jak kafle), karta na limicie przy klatkach w normie = informacja.
 # v48 (24.12.2026, 1.33.3): uzupełnianie historii meczów po przerwanych sesjach; awaria w lobby.
@@ -268,9 +270,25 @@ function Get-MeczeZCsv([string]$Path, $Limit, $Sl) {
         $i = $j
     }
     if ($st -ge 0) { $odc.Add(@($st, ($n - 1))) }
+    # v51: sesja bez generatora klatek – w rajdzie gra zajmuje wyraźnie więcej procesora niż w lobby (np. 28% i 15%)
+    $nRz = 0; $nGn = 0; foreach ($x in $w) { if ($null -ne $x.real -and $x.real -gt 0 -and $null -ne $x.fps -and $x.fps -gt 0) { $nRz++; if ($x.fps -ge 1.5 * $x.real) { $nGn++ } } }
+    $bezGen = ($nRz -ge 24 -and $nGn -lt 0.05 * $nRz)
+    $cgP = 0.0
+    if ($bezGen) {
+        $cgS = @(for ($i = 0; $i -lt $n; $i++) { if (-not $zly[$i] -and $null -ne $w[$i].cg) { [double]$w[$i].cg } }) | Sort-Object
+        if (@($cgS).Count -ge 24) { $cgP = [Math]::Max(17.4 * 24.0 / [Math]::Max(1, [Environment]::ProcessorCount), 0.75 * @($cgS)[[int][Math]::Floor(0.75 * (@($cgS).Count - 1))]) }
+    }
+    $akt = New-Object bool[] $n; $poza = New-Object bool[] $n   # akt – okno gry (generator działa albo procesor jak w rajdzie), poza – okno poza grą
+    for ($i = 0; $i -lt $n; $i++) {
+        $x = $w[$i]; $maR = ($null -ne $x.real -and $x.real -gt 0)
+        if ($bezGen) { $akt[$i] = ($null -ne $x.fps -and $x.fps -gt 0 -and ($cgP -le 0 -or $null -eq $x.cg -or $x.cg -ge $cgP)); $poza[$i] = (-not $akt[$i]) }
+        else { $akt[$i] = ($maR -and $x.fps -ge 1.5 * $x.real); $poza[$i] = ($maR -and $null -ne $x.fps -and $x.fps -lt 1.8 * $x.real) }
+    }
+    $limP = 0.93 * $lim
+    if ($bezGen) { $fpS = @(for ($i = 0; $i -lt $n; $i++) { if ($akt[$i] -and -not $zly[$i]) { [double]$w[$i].fps } }) | Sort-Object; if (@($fpS).Count -and @($fpS)[[int][Math]::Floor(0.9 * (@($fpS).Count - 1))] -gt 1.05 * $lim) { $limP = $lim } }   # cel, nie limit – liczy się od pełnej wartości
     # v17.1: odcinek bez ekranu ładowania między lobby / oglądaniem a grą – odcinamy początek i koniec, gdzie ≥60% okien jest bez generatora (co ~1 min, min. 2 min)
     $bezFg = New-Object bool[] $n
-    for ($i = 0; $i -lt $n; $i++) { $x = $w[$i]; $bezFg[$i] = (-not $zly[$i] -and $null -ne $x.real -and $x.real -gt 0 -and $null -ne $x.fps -and $x.fps -lt 1.5 * $x.real) }
+    for ($i = 0; $i -lt $n; $i++) { $x = $w[$i]; $bezFg[$i] = $(if ($bezGen) { -not $zly[$i] -and $poza[$i] } else { -not $zly[$i] -and $null -ne $x.real -and $x.real -gt 0 -and $null -ne $x.fps -and $x.fps -lt 1.5 * $x.real }) }
     $udzial = { param($od, $do) $c = 0; $o = 0; for ($q = $od; $q -le $do; $q++) { if (-not $zly[$q]) { $c++; if ($bezFg[$q]) { $o++ } } }; if ($c -ge 6) { $o / [double]$c } else { 1.0 } }
     $odc2 = New-Object System.Collections.Generic.List[object]
     foreach ($o in $odc) {
@@ -311,7 +329,7 @@ function Get-MeczeZCsv([string]$Path, $Limit, $Sl) {
         for ($i = $o[0]; $i -le $o[1]; $i++) {
             if ($zly[$i]) { continue }
             $nO++; $x = $w[$i]
-            if ($null -ne $x.real -and $x.real -gt 0 -and $x.fps -ge 1.5 * $x.real) { $nF++; if ($null -ne $x.cg) { $cL.Add([double]$x.cg) } }
+            if ($akt[$i]) { $nF++; if ($null -ne $x.cg) { $cL.Add([double]$x.cg) } }
         }
         if ($nO -lt 24 -or $cL.Count -lt 12) { continue }
         $cL.Sort(); $mC = $cL[[int][Math]::Floor(($cL.Count - 1) / 2)]
@@ -322,14 +340,14 @@ function Get-MeczeZCsv([string]$Path, $Limit, $Sl) {
         $a = $o[0]; $b = $o[1]; $ol = New-Object System.Collections.Generic.List[object]; for ($i = $a; $i -le $b; $i++) { if (-not $zly[$i]) { $ol.Add($w[$i]) } }
         if ($ol.Count -lt 24) { continue }
         $okna = $ol.ToArray()
-        $fg = @($okna | Where-Object { $null -ne $_.real -and $_.real -gt 0 -and $_.fps -ge 1.5 * $_.real })
+        $fg = @($okna | Where-Object { $akt[$_.i] })
         $typ = if ($fg.Count -ge 0.5 * $okna.Count) { 'mecz' } else { 'lobby' }
-        $kC = "$a"; if ($typ -eq 'mecz' -and $medC.ContainsKey($kC)) {   # v42: wyraźnie poniżej progu albo poniżej progu i wyraźnie poniżej gry w tej sesji
+        $kC = "$a"; if ($typ -eq 'mecz' -and -not $bezGen -and $medC.ContainsKey($kC)) {   # v42: wyraźnie poniżej progu albo poniżej progu i wyraźnie poniżej gry w tej sesji
             $mC = $medC[$kC]
             if ($mC -lt 0.85 * $progC -or ($mC -lt $progC -and $maksC -ge 1.2 * $mC) -or ($mC -lt 1.1 * $progC -and $udzF[$kC] -lt 0.7 -and $maksC -ge 1.2 * $mC)) { $typ = 'lobby' }
         }
         # v26.1: „240 Hz” liczone jak w Klatki_COD (v15): poza okna, w których generator nie działa (ekran < 1,8 × prawdziwe) – zgodne z wynikiem sesji
-        $cel = @($okna | Where-Object { -not ($null -ne $_.real -and $_.real -gt 0 -and $null -ne $_.fps -and $_.fps -lt 1.8 * $_.real) })
+        $cel = @($okna | Where-Object { -not $poza[$_.i] })
         if ($typ -eq 'mecz') { $nr++ }
         $sr = { param($l, $p) $v = @($l | ForEach-Object { $_.$p } | Where-Object { $null -ne $_ }); if ($v.Count) { [Math]::Round(($v | Measure-Object -Average).Average, 1) } else { $null } }
         $mx = { param($l, $p) $v = @($l | ForEach-Object { $_.$p } | Where-Object { $null -ne $_ }); if ($v.Count) { ($v | Measure-Object -Maximum).Maximum } else { $null } }
@@ -341,9 +359,10 @@ function Get-MeczeZCsv([string]$Path, $Limit, $Sl) {
             $fC = @($cel | Where-Object { $null -ne $_.fps } | ForEach-Object { [double]$_.fps } | Sort-Object)
             if ($fC.Count) {
                 $medF = $fC[[int][Math]::Floor(($fC.Count - 1) / 2)]; $p50wS = 0; $nW = 0; $bieg = 0; $luka = 0
-                for ($iw = $a; $iw -le $b; $iw++) {
+                $kW = $b; if ($bezGen) { while ($kW -gt $a -and ($zly[$kW] -or $poza[$kW])) { $kW-- }; $kW -= 6 }   # v51: bez generatora – ostatnie 30 s rajdu to już ewakuacja i ekran wyniku
+                for ($iw = $a; $iw -le $kW; $iw++) {
                     $xw = $w[$iw]
-                    $okW = (-not $zly[$iw]) -and $null -ne $xw.fps -and $xw.fps -ge 0.8 * $medF -and -not ($null -ne $xw.real -and $xw.real -gt 0 -and $xw.fps -lt 1.8 * $xw.real)
+                    $okW = (-not $zly[$iw]) -and $null -ne $xw.fps -and $xw.fps -ge 0.8 * $medF -and -not $poza[$iw]
                     if ($okW) { $bieg++; $luka = 0; if ($bieg -gt 12) { $nW++; if ($xw.p50) { $p50wS += $xw.p50 } } }
                     else { $luka++; if ($luka -gt 3) { $bieg = 0 } }
                 }
@@ -378,7 +397,7 @@ function Get-MeczeZCsv([string]$Path, $Limit, $Sl) {
         $slU = $null; $slS = $null
         if ($Sl) { $s1 = 0.0; $c1 = 0; $s2 = 0; for ($q = 0; $q -lt $Sl.t.Count; $q++) { $tq = $Sl.t[$q]; if ($tq -ge $od -and $tq -lt $do) { $s1 += $Sl.d[$q]; $c1++; if ($Sl.d[$q] -gt 0) { $s2++ } } }; if ($c1) { $slU = [Math]::Round(100 * $s1 / $c1, 2); $slS = $s2 } }
         [void]$wyn.Add(@{ nr = $(if ($typ -eq 'mecz') { $nr } else { $null }); typ = $typ; 'od' = $od; 'do' = $do; min = [Math]::Round($minut, 1)
-            fps = (& $sr $fg 'fps'); real = (& $sr $okna 'real'); lim = $(if ($cel.Count) { [Math]::Round(100.0 * @($cel | Where-Object { $_.fps -ge 0.93 * $lim }).Count / $cel.Count) } else { $null })
+            fps = (& $sr $fg 'fps'); real = (& $sr $okna 'real'); lim = $(if ($cel.Count) { [Math]::Round(100.0 * @($cel | Where-Object { $_.fps -ge $limP }).Count / $cel.Count) } else { $null })
             lat = (& $sr $latOk 'lat'); p50 = $p50; p50h = $(if ($minut -gt 0) { [Math]::Round($p50 * 60 / $minut, 1) } else { $null })
             gtMax = (& $mx $okna 'gt'); gu = (& $sr $okna 'gu'); ping = (& $sr $okna 'ping'); pingMax = (& $mx $okna 'ping'); slU = $slU; slS = $slS
             gu95 = $(if ($cel.Count) { [Math]::Round(100.0 * @($cel | Where-Object { $null -ne $_.gu -and $_.gu -ge 95 }).Count / $cel.Count) } else { $null })   # v19
@@ -699,6 +718,10 @@ table.krotka tbody tr:nth-child(n+11){display:none}
 <script>
 const D = /*__DANE__*/null;
 const CELN = (D && D.celN >= 30) ? D.celN : 240;   // v29: cel klatek z limitu gry (u Marcina 240)
+// v51: sesja bez generatora klatek ma cel 120 FPS; opis celu osobno dla każdej sesji (twarda spacja – bez podmiany na bieżący cel)
+const bezFg = s => !!(s && s.fLim === 120 && s.fReal && s.fps != null && s.fps / s.fReal < 1.3);
+const tenCel = s => s.fLim == null || (s.fLim === 120) === (CELN === 120);
+const celS = f => { if (!f || Math.abs(f - CELN) <= 10) return (D && D.cel) || '240 Hz'; if (f === 120) return '120 FPS'; const h = [60, 75, 90, 100, 120, 144, 160, 165, 170, 175, 180, 200, 240, 280, 300, 360, 480, 500, 540].find(x => x >= f && x - f <= 10); return h ? h + '\u00A0Hz' : f + ' FPS'; };
 (function () {
   'use strict';
   const $ = id => document.getElementById(id);
@@ -737,7 +760,7 @@ const CELN = (D && D.celN >= 30) ? D.celN : 240;   // v29: cel klatek z limitu g
   const SKN = { sterownik: 'sterownik ' + (D.karta || 'NVIDIA'), gra: 'aktualizacja gry', windows: 'Windows', grafika: 'grafika (wzorzec)' };   // v30: producent karty
   const SKK = { sterownik: 'STEROWNIK', gra: 'GRA', windows: 'WINDOWS', grafika: 'GRAFIKA' };
   const wersje = (D.wersje || []).filter(v => v.od != null && v.p).sort((a, b) => a.od - b.od);
-  const meczeH = (D.meczeH || []).filter(m => m.t != null && m.lim != null);
+  const meczeH = (D.meczeH || []).filter(m => m.t != null && m.lim != null), meczeW = (D.meczeH || []).filter(m => m.t != null);   // v51: lim tylko z meczów z tym samym celem klatek
   const strz = (d, thr) => d == null ? '' : d >= thr ? '▲' : d <= -thr ? '▼' : '=';
   const porownaj = (v, doT) => {
     const nast = wersje.find(x => x.od > v.od), kon = Math.min(nast ? nast.od : Infinity, doT != null ? doT : Infinity);
@@ -814,7 +837,7 @@ const CELN = (D && D.celN >= 30) ? D.celN : 240;   // v29: cel klatek z limitu g
     const dmy = s => { const d = new Date(sesT(s)); return pad(d.getDate()) + '.' + pad(d.getMonth() + 1); };
     const kaf = [
       { l: 'Przycięcia w walce', u: '/h', f: pwS, d: 1, ml: true, prog: 0.5, kc: v => v == null ? 'var(--dim2)' : v < 3 ? 'var(--ok)' : v < 12 ? 'var(--warn)' : 'var(--crit)' },
-      { l: 'Czas na ' + CEL, u: '%', f: s => s.fLimP, d: 0, ml: false, prog: 2, kc: v => v == null ? 'var(--dim2)' : v >= 70 ? 'var(--ok)' : v >= 40 ? 'var(--warn)' : 'var(--crit)' },
+      { l: 'Czas na ' + CEL, u: '%', f: s => tenCel(s) ? s.fLimP : null, d: 0, ml: false, prog: 2, kc: v => v == null ? 'var(--dim2)' : v >= 70 ? 'var(--ok)' : v >= 40 ? 'var(--warn)' : 'var(--crit)' },
       { l: 'Opóźnienie PC', u: 'ms', f: s => s.lat, d: 1, ml: true, prog: 0.3, kc: () => 'var(--lat)' },
       { l: 'Karta graficzna', u: '°C', f: s => s.gT, d: 0, ml: true, prog: 1, kc: () => 'var(--temp)', dod: s => s.limMoc != null ? 'limit mocy ' + nf(s.limMoc) + '%' : '' }
     ];
@@ -939,8 +962,9 @@ const CELN = (D && D.celN >= 30) ? D.celN : 240;   // v29: cel klatek z limitu g
     if (s.przerwy > 0) r.push({ w: 100, s: 'crit', t: `łącze: ${s.przerwy} ${plural(s.przerwy, 'przerwa', 'przerwy', 'przerw')} (${nf(s.przerwyS)} s) – szczegóły na wykresie pingu.` });
     else if (s.ping != null && s.ping > 45) r.push({ w: 70, s: 'warn', t: `ping średnio ${s.ping} ms – powyżej 45 ms.` });
     else if (s.skoki >= 3) r.push({ w: 50, s: 'warn', t: `${s.skoki} skoki pingu powyżej 150 ms.` });
-    const naLim = s.fLimP != null && s.fLimP >= 50;   // gra stoi na limicie FPS – wtedy ani CPU, ani karta nie ograniczają
+    const naLim = s.fLimP != null && s.fLimP >= 50 && !bezFg(s);   // gra stoi na limicie FPS – wtedy ani CPU, ani karta nie ograniczają
     if (s.gFull != null && s.gFull >= 20) r.push({ w: s.fLimP >= 60 ? 28 : 80, s: s.fLimP >= 60 ? 'info' : 'warn', t: `karta na limicie ${s.gFull}% czasu${s.gT != null ? ` (śr. ${s.gT} °C, maks. ${s.gTMax} °C)` : ''}.` });
+    else if (bezFg(s) && s.gU != null && s.gU < 90) r.push({ w: 55, s: 'info', t: `bez generatora klatek ogranicza procesor i silnik gry: karta średnio ${s.gU}%, prawdziwe klatki ${s.fReal} – lżejsza grafika dałaby niewiele.` });
     else if (s.gU != null && s.gU < 75 && (s.gFull || 0) < 5 && s.fLim && s.fLimP != null && s.fLimP < 50) r.push({ w: 55, s: 'info', t: `procesor ogranicza klatki: karta średnio ${s.gU}%, a gra tylko ${s.fLimP}% meczu przy limicie ${s.fLim} FPS${s.fReal != null ? ' (prawdziwe klatki ' + s.fReal + ')' : ''} – typowe dla pełnego lobby Warzone; grafika nic tu nie zmieni.` });   // v15
     else if (s.gU != null && s.gU < 75 && (s.gFull || 0) < 5 && !naLim) r.push({ w: 30, s: 'info', t: `karta ma zapas (średnio ${s.gU}%, na limicie ${s.gFull || 0}% czasu) – można podnieść jakość obrazu.` });
     { const mz = lista((D.mecze || {})[s.plik]).filter(m => m.typ === 'mecz' && m.z1 != null && m.z2 != null && m.zt >= 85 && m.z1 - m.z2 >= 80).sort((a, b) => (b.z1 - b.z2) - (a.z1 - a.z2))[0];   // v45
@@ -961,7 +985,7 @@ const CELN = (D && D.celN >= 30) ? D.celN : 240;   // v29: cel klatek z limitu g
         op = (pmD.przycz[pk] || 0) >= Math.max(1, Math.ceil(pmD.n * 0.4)) ? 'najczęściej razem ' + PRZR[pk] + (pk === 'tlo' ? tloTxt(pmD.przTlo) : '') : 'bez związku z pingiem, łączem i obciążeniem – zwykle doczytywanie mapy lub shaderów'; }
       r.push({ w: 75, s: 'warn', t: pmD ? (pmD.wh != null ? `${pmD.wn} ${plural(pmD.wn, 'przycięcie', 'przycięcia', 'przycięć')} ≥50 ms w walce (${nf(pmD.wh, 1)}/h), ${op}.` : `${pmD.n} ${plural(pmD.n, 'przycięcie', 'przycięcia', 'przycięć')} ≥50 ms w meczach (${nf(pmD.h, 1)}/h), ${op}.`) : gH != null ? `${s.p50g} ${plural(s.p50g, 'przycięcie', 'przycięcia', 'przycięć')} ≥50 ms w samej grze (${nf(gH, 1)}/h), ${op}.` : `${s.p50} ${plural(s.p50, 'przycięcie', 'przycięcia', 'przycięć')} ≥50 ms w meczu (${nf(s.p50 * 60 / s.min, 1)}/h), ${op}.` });
     }
-    if (s.fLim && s.fLimP != null) {
+    if (s.fLim && s.fLimP != null && !bezFg(s)) {
       if (s.fLimP >= 60 && s.gFull != null && s.gFull < 10) r.push({ w: 25, s: 'info', t: `gra przez ${s.fLimP}% meczu stała na limicie ${s.fLim} FPS, karta ma zapas.` });
       else if (s.fLimP < 20 && s.gFull != null && s.gFull >= 20) r.push({ w: 35, s: 'info', t: `limit ${s.fLim} FPS osiągany tylko przez ${s.fLimP}% meczu – nie odciąża karty; zostaje DLSS 33%.` });
     }
@@ -1016,7 +1040,7 @@ const CELN = (D && D.celN >= 30) ? D.celN : 240;   // v29: cel klatek z limitu g
       const d = pp ? s.lat - pp.lat : null;
       chips.push(['OPÓŹNIENIE PC', nf(s.lat, 1) + ' ms · najgorszy 1% ' + nf(s.lat99, 1) + ' ms' + (pp ? ' · poprz. ' + nf(pp.lat, 1) : ''), d != null && d > 0.5 ? 'w' : 'o']);
     }
-    if (s.fLim) chips.push(s.fLim >= CELN - 10 ? [String((D && D.cel) || '240 Hz').toUpperCase(), 'cel ' + nf(s.fLim) + (s.fLimP != null ? ' · ' + s.fLimP + '% meczu' : ''), s.fLimP != null && s.fLimP < 70 ? 'w' : 'o'] : ['LIMIT FPS', nf(s.fLim) + (s.fLimP != null ? ' · na limicie ' + s.fLimP + '% meczu' : '')]);   // v13: cel 240 Hz
+    if (s.fLim) chips.push(s.fLim >= CELN - 10 || bezFg(s) ? [celS(s.fLim).toUpperCase(), 'cel ' + nf(s.fLim) + (s.fLimP != null ? ' · ' + s.fLimP + '% meczu' : ''), s.fLimP != null && s.fLimP < 70 ? 'w' : 'o'] : ['LIMIT FPS', nf(s.fLim) + (s.fLimP != null ? ' · na limicie ' + s.fLimP + '% meczu' : '')]);   // v13: cel 240 Hz
     if (s.tlo) chips.push(['CPU W TLE', s.tlo]);
     if (s.tloSk) chips.push(['PRZESZKODY W TLE', s.tloSk, 'w']);   // v32: strażnik w trakcie gry
     if (s.sl) chips.push(['STARLINK', 'utrata ' + nf(s.sl.utr, 2) + '% · przerwy ' + nf(s.sl.prz) + (s.sl.zasl != null ? ' · przeszkody ' + nf(s.sl.zasl, 2) + '%' : '') + (s.sl.al ? ' · ALARM: ' + s.sl.al : ''), (s.sl.utr >= 0.5 || s.sl.al) ? 'w' : 'o']);   // v17
@@ -1026,10 +1050,10 @@ const CELN = (D && D.celN >= 30) ? D.celN : 240;   // v29: cel klatek z limitu g
     if (s.limTemp) chips.push(['LIMIT TEMP.', s.limTemp + '% czasu', 'w']);
     if (s.wynik && s.wynik !== 'ok') chips.push(['WYNIK', s.wynik, s.wynik === 'przerwana' ? 'w' : '']);
     // v43: 4 główne liczby, 6 pomiarów, reszta po kliknięciu (ostrzeżenia, których nie ma wyżej, zawsze widoczne)
-    const pmG = przycMecze(s), wh = pmG && pmG.wh != null ? pmG : null, CELT = (D && D.cel) || '240 Hz';
+    const pmG = przycMecze(s), wh = pmG && pmG.wh != null ? pmG : null, CELT = celS(s.fLim);
     $('sgl').innerHTML = [
       ['Przycięcia w walce', wh ? nf(wh.wn) : '—', '', wh ? 'w ' + dur(wh.wmin) + ' walki' : 'brak pomiaru', wh && wh.wh >= 12],
-      [s.fLim && s.fLim < CELN - 10 ? 'Czas na limicie klatek' : 'Czas na ' + CELT, s.fLimP != null ? nf(s.fLimP) : '—', '%', s.fReal != null ? 'prawdziwe klatki ' + nf(s.fReal) + '/s' : '', s.fLimP != null && s.fLimP < 40],
+      [s.fLim && s.fLim < CELN - 10 && !bezFg(s) ? 'Czas na limicie klatek' : 'Czas na ' + CELT, s.fLimP != null ? nf(s.fLimP) : '—', '%', s.fReal != null ? 'prawdziwe klatki ' + nf(s.fReal) + '/s' : '', s.fLimP != null && s.fLimP < 40],
       ['Opóźnienie PC', s.lat != null ? nf(s.lat, 1) : '—', 'ms', s.lat99 != null ? 'najgorszy 1% ' + nf(s.lat99, 1) + ' ms' : '', false],
       ['Karta graficzna', s.gT != null ? nf(s.gT) : '—', '°C', s.gTMax != null ? 'maks. ' + nf(s.gTMax) + ' °C' : '', s.gTMax >= 90]
     ].map(k => `<div><div class="l">${esc(k[0])}</div><div class="v${k[4] ? ' w' : ''}">${esc(k[1])}${k[2] ? '<small>' + k[2] + '</small>' : ''}</div><div class="s">${esc(k[3])}</div></div>`).join('');
@@ -1059,11 +1083,11 @@ const CELN = (D && D.celN >= 30) ? D.celN : 240;   // v29: cel klatek z limitu g
     const hasF = z.fp && z.fp.some(v => v != null);
     // v38: faza gry w każdym punkcie – 1 walka (generator bez przerwy ≥60 s w meczu), 2 mapa / menu (mecz bez generatora), 0 poza meczem
     const mmF = lista((D.mecze || {})[s.plik]).filter(m => m.typ === 'mecz');
-    const faza = hasF && mmF.length ? t.map((x, i) => { if (!mmF.some(m => x >= m.od && x <= m.do)) return 0; const f = z.fp[i], r = z.rf ? z.rf[i] : null; return f != null && r != null && r > 0 && f >= 1.8 * r ? 1 : 2; }) : null;
+    const faza = hasF && mmF.length ? t.map((x, i) => { if (!mmF.some(m => x >= m.od && x <= m.do)) return 0; const f = z.fp[i], r = z.rf ? z.rf[i] : null; if (bezFg(s)) return f != null ? 1 : 2; return f != null && r != null && r > 0 && f >= 1.8 * r ? 1 : 2; }) : null;
     if (faza) { let a0 = 0; for (let i = 0; i <= faza.length; i++) { if (i === faza.length || faza[i] !== 1) { if (a0 < i && t[i - 1] - t[a0] < 60000) for (let j = a0; j < i; j++) faza[j] = 2; a0 = i + 1; } } }
     chart($('cFps'), { h: 210, yMin: 0, xt: timeTicks, tipX: tip, empty: 'Brak pomiaru klatek dla tej sesji – działa od 7.11.2026 (PresentMon; konto w grupie „Performance Log Users”)',
       bands: hasF ? (faza ? bandsFrom(faza, v => v === 1, 'rgba(46,230,107,.10)').concat(bandsFrom(faza, v => v === 2, 'rgba(255,196,0,.13)')) : []).concat(bandsFrom(z.fh, v => v > 0, 'rgba(255,59,48,.85)', 'strip')) : [],   // v38: fazy gry
-      refs: hasF && s.fLim ? [{ y: s.fLim, c: 'rgba(46,230,107,.55)', l: (s.fLim >= CELN - 10 ? 'CEL ' : 'LIMIT ') + s.fLim + ' FPS' }] : [],
+      refs: hasF && s.fLim ? [{ y: s.fLim, c: 'rgba(46,230,107,.55)', l: (s.fLim >= CELN - 10 || bezFg(s) ? 'CEL ' : 'LIMIT ') + s.fLim + ' FPS' }] : [],
       tipMore: i => (faza && faza[i] ? `<div class="d">${faza[i] === 1 ? 'W walce' : 'Mapa, menu (poza walką)'}</div>` : '') + (z.fh && z.fh[i] ? `<div class="d">Przycięcia ≥50 ms: <b>${z.fh[i]}</b></div>` : ''),   // v38: faza
       series: hasF ? [{ n: 'FPS', c: 'var(--fps)', pts: pts(z.fp), area: true, u: 'fps' }, { n: '1% low', c: 'var(--fpsl)', pts: pts(z.fl), u: 'fps', w: 1.2 }].concat(z.rf && z.rf.some(v => v != null) ? [{ n: 'Prawdziwe', c: 'var(--real)', pts: pts(z.rf), u: 'fps', w: 1.2 }] : []) : [{ n: 'FPS', c: 'var(--fps)', pts: [], u: 'fps' }] });
     // v13: opóźnienie PC (Reflex) co 5 s – priorytet: jak najniżej
@@ -1076,7 +1100,7 @@ const CELN = (D && D.celN >= 30) ? D.celN : 240;   // v29: cel klatek z limitu g
     const mm = lista((D.mecze || {})[s.plik]), nI = mm.filter(m => m.typ === 'mecz' && m.inst).length, nM = mm.filter(m => m.typ === 'mecz').length - nI, nL = mm.length - nM - nI;   // v47: zmiany instancji (DMZ) osobno
     let nrL = 0; const nrW = m => m.typ === 'mecz' && !m.inst ? ++nrL : '<span class="d">–</span>';
     $('nMecze').textContent = mm.length ? nM + ' ' + plural(nM, 'mecz', 'mecze', 'meczów') + (nI ? ' · ' + nI + ' ' + plural(nI, 'zmiana instancji', 'zmiany instancji', 'zmian instancji') : '') + (nL ? ' · ' + nL + ' ' + plural(nL, 'odcinek lobby', 'odcinki lobby', 'odcinków lobby') : '') : '';
-    $('tMecze').innerHTML = mm.length ? '<thead><tr><th class="l">#</th><th class="l">GODZINY</th><th>CZAS</th><th class="l">TYP</th><th>FPS</th><th>PRAWDZIWE</th><th>240 HZ</th><th>OPÓŹN.</th><th>PRZYCIĘCIA ≥50 MS · ZBIEŻNE Z</th><th>GPU MAKS.</th><th>OBC. GPU</th><th>PING ŚR. / MAKS.</th><th>STARLINK UTRATA</th></tr></thead><tbody>' +
+    $('tMecze').innerHTML = mm.length ? '<thead><tr><th class="l">#</th><th class="l">GODZINY</th><th>CZAS</th><th class="l">TYP</th><th>FPS</th><th>PRAWDZIWE</th><th>' + celS(s.fLim).toUpperCase() + '</th><th>OPÓŹN.</th><th>PRZYCIĘCIA ≥50 MS · ZBIEŻNE Z</th><th>GPU MAKS.</th><th>OBC. GPU</th><th>PING ŚR. / MAKS.</th><th>STARLINK UTRATA</th></tr></thead><tbody>' +
       mm.map(m => `<tr class="${m.typ === 'mecz' && !m.inst ? '' : 'd'}" data-nr="${m.nr != null ? m.nr : ''}"><td class="l">${nrW(m)}</td><td class="l">${hhmm(m.od)}–${hhmm(m.do)}</td><td>${dur(m.min)}</td><td class="l ${m.typ === 'mecz' ? '' : 'd'}">${m.inst ? 'zmiana instancji' : m.typ === 'mecz' ? (m.gu95 != null ? (m.gu95 >= 30 ? 'mecz · ciężki' : 'mecz · lekki') : 'mecz') : 'lobby / oglądanie'}</td><td>${nf(m.fps)}</td><td>${nf(m.real)}</td><td class="${m.typ === 'mecz' && m.lim != null && m.lim < 40 ? 'w' : ''}">${m.lim != null ? m.lim + '%' : '—'}</td><td>${m.lat != null ? nf(m.lat, 1) + ' ms' : '—'}</td><td class="${przycWiersz(m).w ? 'w' : ''}">${przycWiersz(m).t}${m.przycz && m.p50g ? '<div class="d" style="font-size:11px;margin-top:2px">' + esc(przyczTxt(m.przycz, m.przTlo)) + '</div>' : ''}</td><td class="${m.gtMax >= 87 ? 'w' : ''}">${m.gtMax != null ? nf(m.gtMax) + ' °C' : '—'}</td><td>${m.gu != null ? nf(m.gu) + '%' : '—'}</td><td class="${cls(m.pingMax, 150)}">${m.ping != null ? nf(m.ping) + ' / ' + nf(m.pingMax) + ' ms' : '—'}</td><td class="${m.slU >= 0.5 ? 'w' : ''}">${m.slU != null ? nf(m.slU, 2) + '%' + (m.slS ? ' · ' + m.slS + ' s' : '') : '<span class="d">—</span>'}</td></tr>`).join('') + '</tbody>'
       : '<tbody><tr><td class="l d">Brak podziału na mecze dla tej sesji (za mało pomiarów klatek).</td></tr></tbody>';
   }
@@ -1145,7 +1169,7 @@ const CELN = (D && D.celN >= 30) ? D.celN : 240;   // v29: cel klatek z limitu g
   const tydzien = od => {   // od = poniedziałek 00:00 (ms); jak podsumowanie tygodnia w powiadomieniu
     const doT = od + 7 * 864e5;
     const s = ses.filter(x => { const t = sesT(x); return t >= od && t < doT && (x.min || 0) >= 10; });
-    const m = meczeH.filter(x => x.t >= od && x.t < doT);
+    const m = meczeW.filter(x => x.t >= od && x.t < doT);
     const sr = (l, p) => { let a = 0, w = 0; l.forEach(x => { if (x[p] != null) { const q = x.min || 1; a += x[p] * q; w += q; } }); return w ? a / w : null; };
     let wP = 0, wM = 0; m.forEach(x => { if (x.p50w != null && x.wmin > 0) { wP += x.p50w * x.wmin / 60; wM += x.wmin; } });   // v37: przycięcia w walce (bez mapy, menu i ładowania)
     const mL = m.filter(x => x.r === 'lekki'), mC = m.filter(x => x.r === 'ciezki');
@@ -1390,7 +1414,7 @@ const CELN = (D && D.celN >= 30) ? D.celN : 240;   // v29: cel klatek z limitu g
   function renderTagi() {
     const T = D.tagi || {}, g = {};
     ses.forEach(s => { const t = T[s.plik]; if (!t) return; const x = g[t] || (g[t] = { n: 0, min: 0, lw: 0, l: 0, ow: 0, o: 0, pw: 0, p: 0 }); x.n++; x.min += s.min || 0;
-      if (s.fLimP != null && s.min) { x.l += s.fLimP * s.min; x.lw += s.min; } if (s.lat != null && s.min) { x.o += s.lat * s.min; x.ow += s.min; } if (s.ping != null && s.min) { x.p += s.ping * s.min; x.pw += s.min; } });
+      if (s.fLimP != null && s.min && tenCel(s)) { x.l += s.fLimP * s.min; x.lw += s.min; } if (s.lat != null && s.min) { x.o += s.lat * s.min; x.ow += s.min; } if (s.ping != null && s.min) { x.p += s.ping * s.min; x.pw += s.min; } });
     const k = Object.keys(g);
     $('nTagi').textContent = k.length ? 'średnie ważone czasem sesji' : 'oznacz sesję w panelu końcowym (ranked, luźna, ze znajomymi, krótka) – tu pojawi się porównanie';
     $('tTagi').innerHTML = k.length ? '<thead><tr><th class="l">TAG</th><th>SESJE</th><th>CZAS GRY</th><th>240 HZ</th><th>OPÓŹNIENIE</th><th>PING ŚR.</th></tr></thead><tbody>' +
@@ -1665,7 +1689,8 @@ try {
     $wersje = New-Object System.Collections.ArrayList; $meczeH = New-Object System.Collections.ArrayList
     try { $pW = Join-Path $PSScriptRoot 'historia_wersji.csv'; if (Test-Path $pW) { foreach ($r in @(Import-Csv $pW -Delimiter ';' -Encoding UTF8)) { [void]$wersje.Add(@{ od = $(if ($r.od) { & $msZ $r.od } else { $null }); sk = [string]$r.skladnik; w = [string]$r.wersja; p = [string]$r.poprzednia; opis = [string]$r.opis }) } } } catch {}
     try { $nUz = Add-BrakujaceMecze $sesje $mecze; if ($nUz) { Log ('Historia meczów: uzupełniona o ' + $nUz + ' odcinków z przerwanych sesji') } } catch { Log ('Historia meczów – uzupełnienie: ' + $_.Exception.Message) }   # v48
-    try { $pM = Join-Path $PSScriptRoot 'historia_meczow.csv'; if (Test-Path $pM) { foreach ($r in @(Merge-MeczeWiersze @(Import-Csv $pM -Delimiter ';' -Encoding UTF8))) { [void]$meczeH.Add(@{ t = (& $msZ ("$($r.data) $($r.od)")); r = [string]$r.rodzaj; min = (ConvertTo-Liczba $r.min); lim = (ConvertTo-Liczba $r.lim); lat = (ConvertTo-Liczba $r.lat); p50w = (ConvertTo-Liczba $r.p50w); wmin = (ConvertTo-Liczba $r.wmin) }) } } } catch {}   # v37: przycięcia w walce
+    $celP = @{}; $bezT = $false; try { $celP = Get-CelePlikow; $bezT = ((Get-FpsLimit) -eq $script:CelBezFg) } catch {}   # v51: czas na celu tylko z meczów z tym samym celem
+    try { $pM = Join-Path $PSScriptRoot 'historia_meczow.csv'; if (Test-Path $pM) { foreach ($r in @(Merge-MeczeWiersze @(Import-Csv $pM -Delimiter ';' -Encoding UTF8))) { [void]$meczeH.Add(@{ t = (& $msZ ("$($r.data) $($r.od)")); r = [string]$r.rodzaj; min = (ConvertTo-Liczba $r.min); lim = $(if ([bool]$celP[[string]$r.plik_lacza] -eq $bezT) { ConvertTo-Liczba $r.lim } else { $null }); lat = (ConvertTo-Liczba $r.lat); p50w = (ConvertTo-Liczba $r.p50w); wmin = (ConvertTo-Liczba $r.wmin) }) } } } catch {}   # v37: przycięcia w walce
     # v27: awarie gry – historia_awarii.csv (moment w meczu / przy wyjściu) + starsze z dziennika trybu gry (moment nieznany albo „przy zamykaniu”)
     try { [void](Update-AwarieZRaportow) } catch {}   # v46: raporty awarii gry
     $awarie = New-Object System.Collections.ArrayList; $msS = { param($s) try { [double]([DateTimeOffset][datetime]::ParseExact([string]$s, 'yyyy-MM-dd HH:mm:ss', $statIc)).ToUnixTimeMilliseconds() } catch { $null } }

@@ -403,7 +403,7 @@ WZ = [
  (r'^maks\. (.+)$', r'max. $1'), (r'^śr\. (.+)$', r'avg. $1'), (r'^min ([\d.,]+)$', r'min $1'), (r'^poprz\. (.+)$', r'prev. $1'), (r'^próg (.+)$', r'threshold $1'),
  (r'^rdzeń ([\d.,]+)%$', r'core $1%'), (r'^rdzeń (.+)$', r'core $1'), (r'^najgorszy ([\d.,]+)% (.+)$', r'worst $1% $2'), (r'^poza progiem ([\d.,]+)% czasu$', r'outside threshold $1% of time'),
  (r'^([\d.,]+)% czasu$', r'$1% of time'), (r'^([\d.,]+)% czasu na (.+)$', r'$1% of time at $2'), (r'^czas na (.+) w meczach$', r'time at $1 in matches'), (r'^czas na (.+)$', r'time at $1'),
- (r'^na (\d+ Hz)$', r'at $1'), (r'^kolor = czas na (.+)$', r'color = time at $1'), (r'^ostatnio (.+)$', r'last $1'),
+ (r'^na (\d+ (?:Hz|FPS))$', r'at $1'), (r'^kolor = czas na (.+)$', r'color = time at $1'), (r'^ostatnio (.+)$', r'last $1'),
  (r'^Mecze · kolor = czas na (.+) · okrągły lekki, kwadratowy ciężki$', r'Matches · color = time at $1 · round light, square heavy'),
  (r'^bez związku (.+)$', r'unrelated $1'), (r'^cel (.+)$', r'target $T1'), (r'^([\d.,]+)% meczu$', r'$1% of match'), (r'^limit (\d+)$', r'limit $1'), (r'^limit karty (.+)$', r'GPU limit $1'),
  (r'^od (\d.*)$', r'from $1'), (r'^Od (\d.*)$', r'Since $1'), (r'^od zmiany: (.+)$', r'since change: $1'), (r'^(?i)CEL (\d+) FPS$', r'TARGET $1 FPS'),
@@ -637,7 +637,9 @@ DOK.update({'bez związku z pingiem i obciążeniem – zwykle doczytywanie mapy
  'szczegóły na wykresie pingu': 'details on the ping chart', 'można dodać do Programów w tle (zamykane na czas gry)': 'can be added to Background programs (closed while you play)', 'proces systemu Windows': 'Windows system process',
  'skanowanie Microsoft Defender – Ustawienia → System: wykluczenia Defendera': 'Microsoft Defender scan – Settings → System: Defender exclusions', 'OneDrive – tryb gry go zamyka; wrócił w trakcie gry': 'OneDrive – game mode closes it; it came back during the game',
  'Steam – pobieranie lub aktualizacja w tle': 'Steam – download or update in the background', 'telemetria Windows (zadanie zgodności) – zwykle raz na kilka dni': 'Windows telemetry (compatibility task) – usually once every few days'}); DOK.update(OPZ)
-WZ[:0] = [(r'^gra przez (\d+)% meczu stała na limicie (\d+) FPS, karta ma zapas\.?$', r'the game was at the $2 FPS cap for $1% of the match, the GPU has headroom.'),
+WZ[:0] = [(r'^prawdziwe klatki ([+−]\d+)$', r'real frames $1'),
+ (r'^bez generatora klatek ogranicza procesor i silnik gry: karta średnio (\d+)%, prawdziwe klatki (\d+) – lżejsza grafika dałaby niewiele\.?$', r'without frame generation the CPU and the game engine are the limit: GPU $1% on average, real frames $2 – lighter graphics would gain little.'),
+ (r'^gra przez (\d+)% meczu stała na limicie (\d+) FPS, karta ma zapas\.?$', r'the game was at the $2 FPS cap for $1% of the match, the GPU has headroom.'),
  (r'^limit (\d+) FPS osiągany tylko przez (\d+)% meczu – nie odciąża karty; zostaje DLSS 33%\.?$', r'the $1 FPS cap is reached for only $2% of the match – it does not relieve the GPU; DLSS 33% remains.'),
  (r'^procesor ogranicza klatki: karta średnio (\d+)%, a gra tylko (\d+)% meczu przy limicie (\d+) FPS( \(prawdziwe klatki \d+\))? – (.+?)\.?$', r'the CPU limits frames: GPU $1% on average and only $2% of the match at the $3 FPS cap – $T5.'),
  (r'^procesor ogranicza klatki: rdzeń ≥90% przez (\d+)% czasu, karta średnio (\d+)%\.?$', r'the CPU limits frames: a core at ≥90% for $1% of the time, GPU $2% on average.'),
@@ -670,7 +672,7 @@ WZ[:0] = [(r'^prawdziwe klatki (\d+)/s$', r'real frames $1/s'), (r'^(\d+) w (\d+
  (r'^najwięcej czasu na (.+): (\d+)% \(było (\d+)%\)$', r'most time at $1: $2% (was $3%)'), (r'^najniższe opóźnienie: ([\d.,]+) ms \(było ([\d.,]+) ms\)$', r'lowest latency: $1 ms (was $2 ms)'),
  (r'^czysta sesja: 0 przycięć w (\d+) min walki$', r'clean session: 0 stutters in $1 min of combat'), (r'^czysta sesja: 0 przycięć w (\d+) min walki – (\d+)\. z rzędu$', r'clean session: 0 stutters in $1 min of combat – no. $2 in a row'), (r'^czysta sesja: 0 przycięć w (\d+) min walki – (\d+)\. z rzędu \(rekord\)$', r'clean session: 0 stutters in $1 min of combat – no. $2 in a row (record)'),
  (r'^seria: (\d+) mecz\S* z rzędu bez przycięć w walce$', r'streak: $1 matches in a row without stutters in combat'), (r'^rekordowa seria: (\d+) mecz\S* z rzędu bez przycięć w walce$', r'record streak: $1 matches in a row without stutters in combat'),
- (r'^rekord opóźnienia: (.+)$', r'latency record: $1'), (r'^rekord (\d+ Hz: .+)$', r'record $1'), (r'^najdłuższa seria bez przycięć w walce: (\d+) mecz\S*$', r'longest streak without stutters in combat: $1 matches'),
+ (r'^rekord opóźnienia: (.+)$', r'latency record: $1'), (r'^rekord (\d+ (?:Hz|FPS): .+)$', r'record $1'), (r'^najdłuższa seria bez przycięć w walce: (\d+) mecz\S*$', r'longest streak without stutters in combat: $1 matches'),
  (r'^Profil grafiki: (Opóźnienie|Balans|własny) \((.+)\)$', r'Graphics profile: $T1 ($2)')]
 DOK.setdefault('Opóźnienie', 'Latency'); DOK.setdefault('Balans', 'Balanced'); DOK.setdefault('własny', 'custom')
 # 1.33.1: zmiana instancji (DMZ)
@@ -716,7 +718,7 @@ DOK.update({
 'Przerwa w łączu – kabel, router lub zasilanie anteny': 'Connection outage – cable, router or dish power', 'Przerwa w łączu – po stronie dostawcy': 'Connection outage – on the provider side', 'Lokalna sieć też nie odpowiadała.': 'The local network did not respond either.', 'Lokalna sieć odpowiadała.': 'The local network was responding.',
 'Karta zwalniała z gorąca': 'The GPU was throttling from heat', 'Nie udało się wczytać tej strony – szczegóły w dzienniku Zasobnik_COD.log.': 'This page could not be loaded – details in Zasobnik_COD.log.',
 'Nie udało się otworzyć okna – szczegóły w Zasobnik_COD.log': 'The window could not be opened – details in Zasobnik_COD.log',
-'ładniejszy obraz bez straty': 'prettier image at no cost', 'wyraźnie mniej czasu na limicie klatek': 'clearly less time at the frame cap', 'mniej czasu na limicie klatek': 'less time at the frame cap', 'więcej czasu na limicie klatek': 'more time at the frame cap', 'wyraźnie wyższe opóźnienie': 'clearly higher latency',
+'ładniejszy obraz bez straty': 'prettier image at no cost', 'wyraźnie mniej czasu na limicie klatek': 'clearly less time at the frame cap', 'mniej czasu na limicie klatek': 'less time at the frame cap', 'mniej prawdziwych klatek': 'fewer real frames', 'więcej czasu na limicie klatek': 'more time at the frame cap', 'wyraźnie wyższe opóźnienie': 'clearly higher latency',
 'wyższe opóźnienie': 'higher latency', 'niższe opóźnienie': 'lower latency', 'możliwa strata – zostaje stare': 'possible loss – the old one stays', 'bez wyraźnej różnicy – zostaje stare': 'no clear difference – the old one stays', 'ustawienie zmienione ręcznie': 'setting changed by hand',
 'ustawienie zmienione ręcznie – zostaje Twoje': 'setting changed by hand – yours stays', 'ustawienie wyjęte z listy': 'setting removed from the list', 'więcej przycięć w walce': 'more stutters in combat',
 })

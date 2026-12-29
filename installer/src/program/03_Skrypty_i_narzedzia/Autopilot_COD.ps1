@@ -5,7 +5,7 @@
 # Diagnoza: z dziennika Discorda czyta tylko wpisy o zerwaniu połączenia głosowego (za zgodą – diagDiscord); nic nie wysyła.
 
 $apPath = Join-Path $PSScriptRoot 'autopilot.json'
-$diagPath = Join-Path $PSScriptRoot 'historia_diagnoza.csv'
+$diagHistPath = Join-Path $PSScriptRoot 'historia_diagnoza.csv'   # v1.1: osobna nazwa – $diagPath to dziennik diagnostyki ze Statystyk
 $diagCols = @('data', 'czas', 'rodzaj', 'tytul', 'opis', 'plik_lacza')
 $script:apRajdy = 8            # rajdy na wariant
 $script:apMin = 10             # rajd krótszy niż 10 min nie liczy się do testu
@@ -30,6 +30,7 @@ function Get-Autopilot {
 function Save-Autopilot($S) { [IO.File]::WriteAllText($apPath, ($S | ConvertTo-Json -Depth 6), $statUtf8) }
 function Get-ApWersje {   # gra, sterownik i Windows z historii wersji – zmiana w trakcie testu zaczyna go od nowa
     $w = @(); try { $h = @(Import-Csv $histWersjiPath -Delimiter ';' -Encoding UTF8); foreach ($sk in 'gra', 'sterownik', 'windows') { $x = @($h | Where-Object { $_.skladnik -eq $sk }) | Select-Object -Last 1; if ($x) { $w += ($sk + '=' + [string]$x.wersja) } } } catch {}
+    try { $w += ('fg=' + (Get-FgTeraz)) } catch {}   # v1.1: zmiana generatora klatek też zaczyna test od nowa
     return ($w -join '|')
 }
 # ---------------------------------------------------------------- wzorzec (podmiana samej wartości – reszta pliku zostaje co do znaku)
@@ -52,11 +53,12 @@ function Get-ApKolejka([int]$Ile = 3) {   # karta ma zapas → ładniejszy obraz
     $S = Get-Autopilot; $wyn = New-Object System.Collections.Generic.List[object]
     $txt = ''; try { $txt = [IO.File]::ReadAllText($cfgGryPath) } catch { return @() }
     $wz = Get-ApWzorzec; if (-not $wz) { return @() }
-    $mec = @(Read-MeczeHistoria | Where-Object { $_.t -ge (Get-Date).AddDays(-30) -and $_.min -ge $script:apMin } | Select-Object -Last 10); if ($mec.Count -lt 3) { return @() }
+    $bezT = ((Get-FpsLimit) -eq $script:CelBezFg)   # v1.1: bez generatora klatek celem jest więcej prawdziwych klatek
+    $mec = @(Read-MeczeHistoria | Where-Object { $_.bez -eq $bezT -and $_.t -ge (Get-Date).AddDays(-30) -and $_.min -ge $script:apMin } | Select-Object -Last 10); if ($mec.Count -lt 3) { return @() }
     $gu = Get-Mediana @($mec | ForEach-Object { $_.gu95 }); $li = Get-Mediana @($mec | ForEach-Object { $_.lim })
-    $szybciej = (($null -ne $gu -and $gu -ge 30) -or ($null -ne $li -and $li -lt 50))
+    $szybciej = ($bezT -or ($null -ne $gu -and $gu -ge 30) -or ($null -ne $li -and $li -lt 50))
     $byly = @{}; try { if (Test-Path $histTestPath) { foreach ($h in @(Import-Csv $histTestPath -Delimiter ';' -Encoding UTF8)) { $tk = $null; try { $tk = [datetime]::ParseExact([string]$h.koniec, 'yyyy-MM-dd HH:mm', $statIc) } catch {}; if ($tk -and $tk -ge (Get-Date).AddDays(-60)) { foreach ($z in ([string]$h.zmiany -split ', ')) { if ($z -match '^(.+?)=.*→(.+)$') { $byly[$matches[1] + '=' + $matches[2]] = $true } } } } } } catch {}
-    $kol = $(if ($szybciej) { @('model', 'swiatlo', 'teren', 'modele', 'czasteczki') } else { @('czasteczki', 'modele', 'teren', 'swiatlo') })
+    $kol = $(if ($bezT -and ($null -eq $gu -or $gu -lt 30)) { @('modele', 'teren', 'czasteczki', 'swiatlo', 'model') } elseif ($szybciej) { @('model', 'swiatlo', 'teren', 'modele', 'czasteczki') } else { @('czasteczki', 'modele', 'teren', 'swiatlo') })
     foreach ($id in $kol) {
         if (@($S.lista) -notcontains $id) { continue }
         $d = $script:apLista[$id]; $jest = Get-ApWartosc $wz $d.k; $o = Get-OpcjeKlucza $txt $d.k; if (-not $jest -or -not $o) { continue }
@@ -86,21 +88,24 @@ function Get-ApWynik($T, $Grupy = $null) {   # decyzja: '' (za wcześnie) | zost
     foreach ($p in 'lat', 'lim', 'real', 'gu95') { $w[$p + 'A'] = Get-ApSrednia $g.a $p; $w[$p + 'B'] = Get-ApSrednia $g.b $p }
     $w.p50wA = Get-ApSrednia @($g.a | Where-Object { $_.wmin -ge 5 }) 'p50w'; $w.p50wB = Get-ApSrednia @($g.b | Where-Object { $_.wmin -ge 5 }) 'p50w'
     $rz = { param($p) if ($null -ne $w[$p + 'A'] -and $null -ne $w[$p + 'B']) { $w[$p + 'B'] - $w[$p + 'A'] } else { 0.0 } }
+    $bezG = [bool](@(@($g.a) + @($g.b) | Where-Object { $_ -and $_.bez }).Count); $dReal = $(if ($bezG) { & $rz 'real' } else { 0.0 })   # v1.1
     $dLim = & $rz 'lim'; $dLat = & $rz 'lat'; $dP = & $rz 'p50w'
     # wyraźnie gorzej – koniec przed czasem
     if ($nA -ge 1 -and $nB -ge 1 -and $dLim -le -40) { $w.decyzja = 'cofnij'; $w.powod = 'wyraźnie mniej czasu na limicie klatek' }
     elseif ($nA -ge 3 -and $nB -ge 3 -and $dLim -le -20) { $w.decyzja = 'cofnij'; $w.powod = 'mniej czasu na limicie klatek' }
     elseif ($nA -ge 3 -and $nB -ge 3 -and $dLat -ge 3) { $w.decyzja = 'cofnij'; $w.powod = 'wyraźnie wyższe opóźnienie' }
     elseif ($nA -ge $script:apRajdy -and $nB -ge $script:apRajdy) {
-        $tLat = Get-Welch @($g.a | ForEach-Object { $_.lat }) @($g.b | ForEach-Object { $_.lat }); $tLim = Get-Welch @($g.a | ForEach-Object { $_.lim }) @($g.b | ForEach-Object { $_.lim })
+        $tLat = Get-Welch @($g.a | ForEach-Object { $_.lat }) @($g.b | ForEach-Object { $_.lat }); $tLim = Get-Welch @($g.a | ForEach-Object { $_.lim }) @($g.b | ForEach-Object { $_.lim }); $tReal = $(if ($bezG) { Get-Welch @($g.a | ForEach-Object { $_.real }) @($g.b | ForEach-Object { $_.real }) } else { $null })
         $pew = { param($x) [bool]($x -and [Math]::Abs($x.t) -ge 2) }
         if ($dP -ge 3) { $w.decyzja = 'cofnij'; $w.powod = 'więcej przycięć w walce' }
         elseif ($dLat -ge 0.5 -and (& $pew $tLat)) { $w.decyzja = 'cofnij'; $w.powod = 'wyższe opóźnienie' }
         elseif ($dLim -le -4 -and (& $pew $tLim)) { $w.decyzja = 'cofnij'; $w.powod = 'mniej czasu na limicie klatek' }
+        elseif ($dReal -le -3 -and (& $pew $tReal)) { $w.decyzja = 'cofnij'; $w.powod = 'mniej prawdziwych klatek' }
         elseif ([string]$T.kierunek -eq 'ladniej') {
             if ($dLat -lt 1 -and $dLim -gt -6) { $w.decyzja = 'zostaw'; $w.powod = 'ładniejszy obraz bez straty' } else { $w.decyzja = 'cofnij'; $w.powod = 'możliwa strata – zostaje stare' }
         }
         elseif ($dLat -le -0.5 -and (& $pew $tLat)) { $w.decyzja = 'zostaw'; $w.powod = 'niższe opóźnienie' }
+        elseif ($dReal -ge 3 -and (& $pew $tReal)) { $w.decyzja = 'zostaw'; $w.powod = 'więcej prawdziwych klatek' }
         elseif ($dLim -ge 4 -and (& $pew $tLim)) { $w.decyzja = 'zostaw'; $w.powod = 'więcej czasu na limicie klatek' }
         else { $w.decyzja = 'cofnij'; $w.powod = 'bez wyraźnej różnicy – zostaje stare' }
     }
@@ -186,14 +191,14 @@ function Read-GlosDiscord([datetime]$Od, [datetime]$Do, [string]$Kat = '') {   #
     }
     return @($wyn.ToArray() | Sort-Object)
 }
-function Read-Diagnoza { if (-not (Test-Path $diagPath)) { return @() }; try { return @(Import-Csv $diagPath -Delimiter ';' -Encoding UTF8 | ForEach-Object { try { $_ | Add-Member -NotePropertyName t -NotePropertyValue ([datetime]::ParseExact("$($_.data) $($_.czas)", 'yyyy-MM-dd HH:mm', $statIc)) -PassThru } catch {} }) } catch { return @() } }
+function Read-Diagnoza { if (-not (Test-Path $diagHistPath)) { return @() }; try { return @(Import-Csv $diagHistPath -Delimiter ';' -Encoding UTF8 | Where-Object { [string]$_.data -match '^\d{4}-\d\d-\d\d$' } | ForEach-Object { try { $_ | Add-Member -NotePropertyName t -NotePropertyValue ([datetime]::ParseExact("$($_.data) $($_.czas)", 'yyyy-MM-dd HH:mm', $statIc)) -PassThru } catch {} }) } catch { return @() } }
 function Add-Diagnoza([datetime]$T, [string]$Rodzaj, [string]$Tytul, [string]$Opis, [string]$Plik) {
     if (@(Read-Diagnoza | Where-Object { $_.rodzaj -eq $Rodzaj -and $_.plik_lacza -eq $Plik -and $_.plik_lacza }).Count) { return }
-    Write-CsvRow $diagPath $diagCols @{ data = $T.ToString('yyyy-MM-dd'); czas = $T.ToString('HH:mm'); rodzaj = $Rodzaj; tytul = $Tytul; opis = $Opis; plik_lacza = $Plik }
+    Write-CsvRow $diagHistPath $diagCols @{ data = $T.ToString('yyyy-MM-dd'); czas = $T.ToString('HH:mm'); rodzaj = $Rodzaj; tytul = $Tytul; opis = $Opis; plik_lacza = $Plik }
     Stat-Log ('Diagnoza: ' + $Tytul + ' – ' + $Opis)
 }
 function Get-DiagGlos($Czasy) {   # co najmniej 2 zerwania w 5 minut = rwał dźwięk; pojedyncze (np. wyjście z kanału) pomijane
-    $c = @($Czasy); $naj = $null
+    $c = @(@($Czasy) | Where-Object { $_ }); $naj = $null   # v1.1: sesja bez żadnego zerwania (pusty wynik)
     for ($i = 0; $i -lt $c.Count; $i++) { $q = @($c | Where-Object { $_ -ge $c[$i] -and $_ -le $c[$i].AddMinutes(5) }); if ($q.Count -ge 2 -and (-not $naj -or $q.Count -gt $naj.n)) { $naj = @{ n = $q.Count; od = $q[0]; do = $q[-1] } } }
     return $naj
 }

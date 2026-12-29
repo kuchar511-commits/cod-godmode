@@ -340,11 +340,13 @@ function Get-OneDriveExe {   # OneDrive bywa w Program Files (Marcin) albo w pro
     foreach ($p in (Join-Path $env:LOCALAPPDATA 'Microsoft\OneDrive\OneDrive.exe'), 'C:\Program Files\Microsoft OneDrive\OneDrive.exe', 'C:\Program Files (x86)\Microsoft OneDrive\OneDrive.exe') { if (Test-Path $p) { return $p } }
     return 'C:\Program Files\Microsoft OneDrive\OneDrive.exe'
 }
+$script:CelBezFg = 120   # v62 (2.0.3): cel klatek w grze bez generatora (limit gry 200+ jest wtedy poza zasięgiem i nic nie mówi)
 function Get-EtykietaCelu($Limit = $null) {   # „240 Hz” – czas na limicie klatek; bez limitu w grze: „na limicie”
     $l = 0; try { if ($null -ne $Limit -and "$Limit" -ne '') { $l = [int][double]::Parse(("$Limit").Replace(',', '.'), [Globalization.CultureInfo]::InvariantCulture) } } catch {}
     if ($l -lt 30) { $l = [int]$script:fpsLimit }
     if ($l -lt 30 -and -not $script:celSpr) { $script:celSpr = $true; try { $script:celZGry = [int](Get-FpsLimit) } catch {} }
     if ($l -lt 30) { $l = [int]$script:celZGry }
+    if ($l -eq $script:CelBezFg) { return "$l FPS" }   # v62: cel bez generatora klatek
     if ($l -ge 30) {   # limit tuż pod odświeżaniem monitora (np. 237 przy 240 Hz z G-SYNC) → etykieta odświeżania
         foreach ($hz in 60, 75, 90, 100, 120, 144, 160, 165, 170, 175, 180, 200, 240, 280, 300, 360, 480, 500, 540) { if ($hz -ge $l -and $hz - $l -le 10) { return "$hz Hz" } }
         return "$l FPS"
@@ -1058,6 +1060,8 @@ function Get-Doradca {
             $dlss33 = $false; try { $dlss33 = [bool]([IO.File]::ReadAllText($cfgGryPath) -match '(?m)^DLSSPerfModeMP@0;[^=]*= Ultra Performance') } catch {}   # v15
             $hamuje = Test-KartaHamuje $Gpu $Klatki   # v59: klatki w normie = tylko informacja
             $rady.Add(@{ w = $(if ($hamuje) { 80 } else { 28 }); s = $(if ($hamuje) { 'warn' } else { 'info' }); t = ('karta na limicie {0}% czasu{1}. {2}' -f $Gpu.fullPct, $(if ($null -ne $Gpu.avgT) { ' (śr. {0} °C, maks. {1} °C)' -f $Gpu.avgT, $Gpu.maxT } else { '' }), $(if ($dlss33) { 'DLSS jest już na 33% – zapas tylko w ustawieniach grafiki albo krzywej karty.' } else { 'Mniej obciąży ją DLSS 33%.' })) })
+        } elseif ($Klatki -and $Klatki.bezFg) {   # v62
+            if ($Gpu.avgU -lt 90) { $rady.Add(@{ w = 55; s = 'info'; t = ('bez generatora klatek ogranicza procesor i silnik gry: karta średnio {0}%, prawdziwe klatki {1} – lżejsza grafika dałaby niewiele.' -f $Gpu.avgU, $Klatki.real) }) }
         } elseif ($Gpu.avgU -lt 75 -and $Gpu.fullPct -lt 5 -and $Klatki -and $Klatki.limit -gt 0 -and $Klatki.limPct -ne $null -and $Klatki.limPct -lt 50) {
             # v15: karta wolna, a gra nie dochodzi do limitu = ogranicza procesor (np. pełne lobby Warzone, 150 graczy) – grafika nic nie zmieni
             $rady.Add(@{ w = 55; s = 'info'; t = ('procesor ogranicza klatki: karta średnio {0}%, a gra tylko {1}% meczu przy limicie {2} FPS{3} – typowe dla pełnego lobby Warzone; grafika nic tu nie zmieni.' -f $Gpu.avgU, $Klatki.limPct, $Klatki.limit, $(if ($Klatki.real) { " (prawdziwe klatki $($Klatki.real))" } else { '' })) })
@@ -1065,7 +1069,7 @@ function Get-Doradca {
             $rady.Add(@{ w = 30; s = 'info'; t = ('karta ma zapas (średnio {0}%, na limicie {1}% czasu) – można podnieść jakość obrazu.' -f $Gpu.avgU, $Gpu.fullPct) })
         }
     }
-    $naLimicieFps = ($Klatki -and $Klatki.limPct -ne $null -and $Klatki.limPct -ge 50)   # gra stoi na limicie FPS – wtedy ani CPU, ani karta nie ograniczają
+    $naLimicieFps = ($Klatki -and -not $Klatki.bezFg -and $Klatki.limPct -ne $null -and $Klatki.limPct -ge 50)   # gra stoi na limicie FPS – wtedy ani CPU, ani karta nie ograniczają
     if ($Cpu -and $Cpu.limPct -ne $null -and $Cpu.limPct -ge 10) {   # v16
         $rady.Add(@{ w = 58; s = 'warn'; t = ('procesor hamowany przez {0}% czasu (Windows: limit wydajności, średnio do {1}%) – zapas jest w chłodzeniu, nie w ustawieniach gry.' -f $Cpu.limPct, $Cpu.limDo) })
     }
@@ -1094,7 +1098,7 @@ function Get-Doradca {
             elseif ($wGrze) { $rady.Add(@{ w = 75; s = 'warn'; t = ('{0} {1} ≥50 ms w samej grze ({2}/h), {3}.' -f $Klatki.p50g, (Get-Odmiana ([int]$Klatki.p50g) 'przycięcie' 'przycięcia' 'przycięć'), ([string]$Klatki.p50gh).Replace('.', ','), $opis) }) }
             else { $rady.Add(@{ w = 75; s = 'warn'; t = ('{0} {1} ≥50 ms w meczu ({2}/h), {3}.' -f $Klatki.p50, (Get-Odmiana ([int]$Klatki.p50) 'przycięcie' 'przycięcia' 'przycięć'), ([string]$Klatki.p50h).Replace('.', ','), $opis) }) }
         }
-        if ($Klatki.limit -gt 0 -and $Klatki.limPct -ne $null) {
+        if ($Klatki.limit -gt 0 -and $Klatki.limPct -ne $null -and -not $Klatki.bezFg) {
             if ($Klatki.limPct -ge 60 -and $Gpu -and $Gpu.fullPct -lt 10) { $rady.Add(@{ w = 25; s = 'info'; t = ('gra przez {0}% meczu stała na limicie {1} FPS, karta ma zapas.' -f $Klatki.limPct, $Klatki.limit) }) }
             elseif ($Klatki.limPct -lt 20 -and $Gpu -and $Gpu.fullPct -ge 20) { $rady.Add(@{ w = 35; s = 'info'; t = ('limit {0} FPS osiągany tylko przez {1}% meczu – nie odciąża karty; zostaje DLSS 33%.' -f $Klatki.limit, $Klatki.limPct) }) }
         }
@@ -1367,8 +1371,8 @@ function Get-PodsumowanieTygodnia([datetime]$Pon) {
         $t = $null; try { $t = [datetime]::ParseExact("$($_.data) $($_.start)", 'yyyy-MM-dd HH:mm', $statIc) } catch {}
         if ($t) { [pscustomobject]@{ t = $t; min = (ConvertTo-Liczba $_.minuty); lat = (ConvertTo-Liczba $_.opozn_sr); ping = (ConvertTo-Liczba $_.ping_sr)
                                      pm = (ConvertTo-Liczba $_.przyc50_mecze); mm = (ConvertTo-Liczba $_.mecze_min); pg = (ConvertTo-Liczba $_.przyc50_gra); gm = (ConvertTo-Liczba $_.gra_min); gC = (ConvertTo-Liczba $_.gpu_sr_c); lM = (ConvertTo-Liczba $_.limit_mocy_proc) } } })   # v49: karta
-    $mec = @(); $mp = Join-Path $PSScriptRoot 'historia_meczow.csv'
-    if (Test-Path $mp) { $mec = @(Merge-MeczeWiersze @(Import-Csv $mp -Delimiter ';' -Encoding UTF8) | ForEach-Object { $t = $null; try { $t = [datetime]::ParseExact("$($_.data) $($_.od)", 'yyyy-MM-dd HH:mm', $statIc) } catch {}; if ($t) { [pscustomobject]@{ t = $t; r = [string]$_.rodzaj; min = (ConvertTo-Liczba $_.min); lim = (ConvertTo-Liczba $_.lim); pw = (ConvertTo-Liczba $_.p50w); wm = (ConvertTo-Liczba $_.wmin) } } }) }   # v47: przycięcia w walce
+    $mec = @(); $mp = Join-Path $PSScriptRoot 'historia_meczow.csv'; $celP = Get-CelePlikow; $bezT = ((Get-FpsLimit) -eq $script:CelBezFg)   # v62
+    if (Test-Path $mp) { $mec = @(Merge-MeczeWiersze @(Import-Csv $mp -Delimiter ';' -Encoding UTF8) | ForEach-Object { $t = $null; try { $t = [datetime]::ParseExact("$($_.data) $($_.od)", 'yyyy-MM-dd HH:mm', $statIc) } catch {}; if ($t) { [pscustomobject]@{ t = $t; r = [string]$_.rodzaj; min = (ConvertTo-Liczba $_.min); lim = $(if ([bool]$celP[[string]$_.plik_lacza] -eq $bezT) { ConvertTo-Liczba $_.lim } else { $null }); pw = (ConvertTo-Liczba $_.p50w); wm = (ConvertTo-Liczba $_.wmin) } } }) }   # v47: przycięcia w walce
     $sr = { param($l, $p, $wg) $a = 0.0; $b = 0.0; foreach ($x in @($l)) { if ($null -ne $x.$p) { $q = $(if ($wg -and $x.$wg) { [double]$x.$wg } else { 1.0 }); $a += [double]$x.$p * $q; $b += $q } }; if ($b -gt 0) { $a / $b } else { $null } }
     $licz = {
         param($od, $do)
@@ -1938,7 +1942,16 @@ function Test-UprawnieniaKlatek {
 # Limit klatek w grze (MaxFpsInGame, gdy CapFps = true); 0 = bez limitu
 # v13: dynamiczny generator klatek (DLSS 4.5) – zamiast limitu liczy się jego cel: „Dynamic Manual” = DLSSFrameGenerationDynamicMulti@1,
 #      „Dynamic Auto” = odświeżanie ekranu
-function Get-FpsLimit {
+function Get-FpsLimit {   # v62: cel klatek – limit gry, a bez generatora przy limicie 200+ cel 120 FPS (chyba że komputer zwykle dochodzi do limitu)
+    $l = [int](Get-FpsLimitGry); if ($l -lt 200 -or (Get-OpisFG) -ne 'bez FG') { return $l }
+    if ($null -eq $script:celBezSpr -or $script:celBezSpr.l -ne $l) {
+        $m = $null; try { $v = @(Read-HistoriaSesji | Where-Object { (Get-FgSesji $_) -eq 1 -and (ConvertTo-Liczba $_.minuty) -ge 20 } | Select-Object -Last 10 | ForEach-Object { ConvertTo-Liczba $_.fps_sr }); if ($v.Count -ge 3) { $m = Get-Mediana $v } } catch {}
+        $script:celBezSpr = @{ l = $l; w = $(if ($null -ne $m -and $m -ge 0.85 * $l) { $l } else { $script:CelBezFg }) }
+    }
+    return $script:celBezSpr.w
+}
+function Get-CelePlikow { $h = @{}; foreach ($x in @(Read-HistoriaSesji)) { if ($x.plik_lacza) { $h[[string]$x.plik_lacza] = ([int](ConvertTo-Liczba $x.fps_limit) -eq $script:CelBezFg) } }; return $h }   # v62: plik łącza → sesja z celem „bez generatora”
+function Get-FpsLimitGry {
     try {
         $t = [IO.File]::ReadAllText($cfgGryPath)
         if ($t -match '(?m)^DLSSFrameGeneration@0;[^=]*= true' -and $t -match '(?m)^DLSSFrameGenerationmultiType@0;[^=]*= Dynamic Manual') {
@@ -1972,6 +1985,7 @@ function Start-Klatki([int]$GlownyPid) {
     $script:klatki.wl = $false
     try { $script:fpsLimit = Get-FpsLimit } catch {}
     try { $script:fpsMenu = Get-FpsLimitMenu } catch {}
+    $bezG = $false; try { $bezG = ((Get-OpisFG) -eq 'bez FG') } catch {}; $script:klatki.bezG = ($bezG -and $script:cpuOk); $script:klatki.cg = New-Object System.Collections.Generic.List[double]   # v62
     if (-not (Get-PresentMonExe)) { return $false }
     if (-not (Test-UprawnieniaKlatek)) {
         $script:klatki.stan = 'blad'; $script:klatki.blad = 'brak_uprawnien'
@@ -1982,18 +1996,26 @@ function Start-Klatki([int]$GlownyPid) {
         $s = Join-Path $PSScriptRoot 'Klatki_COD.ps1'; if (-not (Test-Path $s)) { return $false }
         Remove-Item $klatkiPath, $klatkiFlaga, ($klatkiPath + '.tmp') -Force -ErrorAction SilentlyContinue
         Start-Process conhost.exe -WindowStyle Hidden -ArgumentList @('--headless', 'powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $s + '"'),
-            '-GlownyPid', $GlownyPid, '-Wyjscie', ('"' + $klatkiPath + '"'), '-Limit', $script:fpsLimit, '-LimitMenu', $script:fpsMenu,
-            '-Fg', $(try { if ((Get-OpisFG) -ne 'bez FG') { 1 } else { 0 } } catch { 0 }),   # v15: generator włączony → okna bez generatora poza „240 Hz”
+            '-GlownyPid', $GlownyPid, '-Wyjscie', ('"' + $klatkiPath + '"'), '-Limit', $script:fpsLimit, '-LimitMenu', $(if ($script:klatki.bezG) { 0 } else { $script:fpsMenu }),   # v62: bez generatora rajd ma tyle klatek co menu – rozróżnia je procesor
+            '-Fg', $(if (-not $bezG) { 1 } elseif ([int]$script:fpsLimit -eq $script:CelBezFg -and [int](Get-FpsLimitGry) -ne $script:CelBezFg) { 2 } else { 0 }),   # v15: generator włączony → okna bez generatora poza „240 Hz”
             '-Wejscie', $(if ($script:gpuZrodlo -eq 'windows') { 1 } else { 0 }))   # v33: karta bez NVIDIA Reflex – opóźnienie od myszy / klawiatury do obrazu
         $script:klatki.wl = $true; $script:klatki.czas = Get-Date   # v22: czas startu Klatek (Graj: rozpoznanie procesów bez WMI)
         return $true
     } catch { Stat-Log ('Klatki: nie uruchomione – ' + $_.Exception.Message); return $false }
+}
+# v62: bez generatora klatek rajd od lobby odróżnia obciążenie procesora przez grę (ta sama zasada co w Get-MeczeZCsv)
+function Test-GraProcesor {
+    $g = $(if ($cpuS.last) { $cpuS.last.gra } else { $null }); if ($null -eq $g) { return $true }
+    $l = $script:klatki.cg; $l.Add([double]$g); $p = 17.4 * 24.0 / [Math]::Max(1, [Environment]::ProcessorCount)
+    if ($l.Count -ge 60) { $s = $l.ToArray(); [Array]::Sort($s); $p = [Math]::Max($p, 0.75 * $s[[int][Math]::Floor(0.75 * ($s.Length - 1))]) }
+    return ([double]$g -ge $p)
 }
 # Co 5 s (Probe-Net): flaga „mecz” dla pomiaru (karta ≥50%) + odczyt ostatniego okna i podsumowania sesji
 function Read-Klatki($GS) {
     if (-not $script:klatki.wl) { return $null }
     try {
         $gra = if ($GS) { [bool]($GS.u -ge 60) } else { $true }   # mecz: karta ≥60% (menu COD HQ przy limicie 120 FPS to ok. 40–55%)
+        if ($script:klatki.bezG -and $GS) { $gra = ([bool]($GS.u -ge 40) -and (Test-GraProcesor)) }   # v62
         if ($script:klatki.gra -ne $gra) { [IO.File]::WriteAllText($klatkiFlaga, $(if ($gra) { '1' } else { '0' })); $script:klatki.gra = $gra }
     } catch {}
     try {
@@ -2010,7 +2032,8 @@ function Read-Klatki($GS) {
 # Przycięcia (≥50 ms) w oknie 5 s – co działo się w tym samym czasie: skok pingu, karta ≥95%, rdzeń CPU ≥95%
 function Note-KlatkiZbieg($FS, $Ping, $GS, $CS) {
     if (-not $FS -or [int]$FS.p50 -lt 1) { return }
-    if ($script:fpsMenu -gt 0 -and [double]$FS.fps -le $script:fpsMenu + 5) { return }   # menu / lobby / ładowanie – nie mecz
+    if ($script:klatki.bezG) { if (-not $script:klatki.gra) { return } }   # v62
+    elseif ($script:fpsMenu -gt 0 -and [double]$FS.fps -le $script:fpsMenu + 5) { return }   # menu / lobby / ładowanie – nie mecz
     $script:klatki.okna++
     $pSr = if ($net -and $net.inOk) { $net.inSum / $net.inOk } else { 30 }
     if ($null -eq $Ping -or $Ping -gt [Math]::Max(100, 2 * $pSr)) { $script:klatki.zNet++ }
@@ -2038,6 +2061,7 @@ function Get-KlatkiSummary {
         maksMs = [int][Math]::Round([double]$s.maksMs); p25 = [int]$s.p25; p50 = [int]$s.p50; min = $min
         p50h = [Math]::Round([double]$s.p50 * 60.0 / [Math]::Max(1.0, $min), 1)
         limit = [int]$s.limit; limPct = $(if ([int]$s.okna -gt 0 -and [int]$s.limit -gt 0) { [int][Math]::Round(100.0 * [int]$s.oknaLimit / [int]$s.okna) } else { $null })
+        bezFg = ([int]$s.limit -eq $script:CelBezFg -and [double]$s.real -gt 0 -and [double]$s.fps / [double]$s.real -lt 1.3)   # v62: bez generatora, limit = cel
         okna = $script:klatki.okna; zNet = $script:klatki.zNet; zGpu = $script:klatki.zGpu; zCpu = $script:klatki.zCpu
         # v11: opóźnienie PC z Reflexa (ms) – średnio i najgorszy 1% meczu; null = gra nie podała znaczników
         lat = $(if ([double]$s.latN -ge 100) { [Math]::Round([double]$s.lat, 1) } else { $null })
@@ -3221,16 +3245,17 @@ function Read-MeczeHistoria {   # mecze: t, min, r (lekki / ciezki), lim (% czas
     return $script:meczePam.d
 }
 function Read-MeczeHistoriaPlik([string]$mp) {
+    $celP = Get-CelePlikow; $bezT = ((Get-FpsLimit) -eq $script:CelBezFg)   # v62: bez – mecz z celem „bez generatora”
     return @(Merge-MeczeWiersze @(Import-Csv $mp -Delimiter ';' -Encoding UTF8) | ForEach-Object {   # v54: rajd po restarcie gry = jeden
         $t = $null; try { $t = [datetime]::ParseExact("$($_.data) $($_.od)", 'yyyy-MM-dd HH:mm', $statIc) } catch {}
-        if ($t) { [pscustomobject]@{ t = $t; min = (ConvertTo-Liczba $_.min); r = [string]$_.rodzaj; lim = (ConvertTo-Liczba $_.lim); lat = (ConvertTo-Liczba $_.lat); real = (ConvertTo-Liczba $_.real); gu95 = (ConvertTo-Liczba $_.gu95); p50h = (ConvertTo-Liczba $_.p50h); p50w = (ConvertTo-Liczba $_.p50w); wmin = (ConvertTo-Liczba $_.wmin); p50p = $(if ($_.PSObject.Properties['p50p']) { ConvertTo-Liczba $_.p50p } else { $null }); plik = [string]$_.plik_lacza } } } | Sort-Object t)   # v49: p50p (mapa i menu), plik   # v47: wmin   # v46: p50w   # v45: p50h – przycięcia ≥50 ms w meczu na godzinę
+        if ($t) { [pscustomobject]@{ t = $t; min = (ConvertTo-Liczba $_.min); r = [string]$_.rodzaj; lim = (ConvertTo-Liczba $_.lim); lat = (ConvertTo-Liczba $_.lat); real = (ConvertTo-Liczba $_.real); gu95 = (ConvertTo-Liczba $_.gu95); p50h = (ConvertTo-Liczba $_.p50h); p50w = (ConvertTo-Liczba $_.p50w); wmin = (ConvertTo-Liczba $_.wmin); p50p = $(if ($_.PSObject.Properties['p50p']) { ConvertTo-Liczba $_.p50p } else { $null }); plik = [string]$_.plik_lacza; bez = $(if ($celP.ContainsKey([string]$_.plik_lacza)) { [bool]$celP[[string]$_.plik_lacza] } else { $bezT }) } } } | Sort-Object t)   # v49: p50p (mapa i menu), plik   # v47: wmin   # v46: p50w   # v45: p50h – przycięcia ≥50 ms w meczu na godzinę
 }
 function Get-PropozycjeTestuAB {   # maks. 3 propozycje: @{ id; nazwa; kierunek = szybciej | ladniej; zmiany = @(@{ k; a; b }); opis }
     $wyn = New-Object System.Collections.Generic.List[object]
     $txt = ''; try { $txt = [IO.File]::ReadAllText($cfgGryPath) } catch { return @() }
     $wz = $null; try { $wz = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'COD_wzorzec.json')) | ConvertFrom-Json } catch {}
     if (-not $wz -or -not $wz.ustawienia) { return @() }
-    $mec = @(Read-MeczeHistoria | Where-Object { $_.t -ge (Get-Date).AddDays(-30) } | Select-Object -Last 10)
+    $bezT = ((Get-FpsLimit) -eq $script:CelBezFg); $mec = @(Read-MeczeHistoria | Where-Object { $_.t -ge (Get-Date).AddDays(-30) -and $_.bez -eq $bezT } | Select-Object -Last 10)
     if ($mec.Count -lt 3) { return @() }
     $gu95 = Get-Mediana @($mec | ForEach-Object { $_.gu95 }); $real = Get-Mediana @($mec | ForEach-Object { $_.real })
     $karta = ($null -ne $gu95 -and $gu95 -ge 30); $zapas = ($null -ne $gu95 -and $gu95 -le 10)
@@ -3245,7 +3270,7 @@ function Get-PropozycjeTestuAB {   # maks. 3 propozycje: @{ id; nazwa; kierunek 
     }
     # 1. limit klatek, który gra utrzyma (prawdziwe klatki × mnożnik generatora, 4% zapasu)
     $lim = & $jestWz 'MaxFpsInGame@0'; $fg = Get-OpisFG
-    if ((& $jestWz 'CapFps@0') -eq 'true' -and $lim -match '^\d+$' -and $real -and $fg -notmatch 'dynamiczny') {
+    if ((& $jestWz 'CapFps@0') -eq 'true' -and $lim -match '^\d+$' -and $real -and $fg -notmatch 'dynamiczny' -and -not $bezT) {   # v62: bez generatora niższy limit nic nie daje
         $mn = 1; if ($fg -match '×(\d)') { $mn = [int]$matches[1] }
         $cel = [int]([Math]::Floor($mn * $real * 0.96 / 5) * 5)
         if ($cel -ge 60 -and $cel -le [int]$lim - 5) {
@@ -3511,12 +3536,14 @@ function Get-WerdyktyZmian {
             if ($x -eq $v.w) { $gb.Add($m) } else { $ga.Add($m) }
         }
         $a = @($ga | Select-Object -Last 20); $b = @($gb | Select-Object -Last 20)
-        $r = [pscustomobject]@{ sk = $sk; nazwa = (Get-NazwaZmiany $sk $v); t = $v.t; nA = $a.Count; nB = $b.Count; ocena = 'malo'; lat = $null; lim = $null; prz = $null; opis = ''; klucz = ($sk + '|' + $v.p + '|' + $v.w + '|' + $v.t.ToString('yyyyMMddHHmm')); inne = ($inne -join ', ') }
+        $r = [pscustomobject]@{ sk = $sk; nazwa = (Get-NazwaZmiany $sk $v); t = $v.t; nA = $a.Count; nB = $b.Count; ocena = 'malo'; lat = $null; lim = $null; prz = $null; real = $null; opis = ''; klucz = ($sk + '|' + $v.p + '|' + $v.w + '|' + $v.t.ToString('yyyyMMddHHmm')); inne = ($inne -join ', ') }
         if ($a.Count -ge 5 -and $b.Count -ge 5) {
             $r.lat = Get-Welch @($a | ForEach-Object { $_.lat }) @($b | ForEach-Object { $_.lat }); $r.lim = Get-Welch @($a | ForEach-Object { $_.lim }) @($b | ForEach-Object { $_.lim })
             $r.prz = Get-Welch @($a | Where-Object { $_.wmin -ge 5 } | ForEach-Object { $_.p50w }) @($b | Where-Object { $_.wmin -ge 5 } | ForEach-Object { $_.p50w })
+            $rodzB = @(@($a) + @($b) | ForEach-Object { [bool]$_.bez } | Select-Object -Unique); if ($rodzB.Count -gt 1) { $r.lim = $null }   # v62: różne cele klatek – porównywalne są prawdziwe klatki
+            if ($rodzB -contains $true) { $r.real = Get-Welch @($a | ForEach-Object { $_.real }) @($b | ForEach-Object { $_.real }) }
             $plus = 0; $minus = 0; $cz = @()
-            foreach ($q in @(@('lat', 0.5, -1, 'opóźnienie {0} ms', '0.0'), @('lim', 3.0, 1, ((Get-EtykietaCelu) + ' {0} pkt %'), '0'), @('prz', 1.0, -1, 'przycięcia w walce {0}/h', '0.0'))) {
+            foreach ($q in @(@('lat', 0.5, -1, 'opóźnienie {0} ms', '0.0'), @('lim', 3.0, 1, ((Get-EtykietaCelu) + ' {0} pkt %'), '0'), @('real', 3.0, 1, 'prawdziwe klatki {0}', '0'), @('prz', 1.0, -1, 'przycięcia w walce {0}/h', '0.0'))) {
                 $w = $r.($q[0]); if (-not $w -or [Math]::Abs($w.t) -lt 2 -or [Math]::Abs($w.d) -lt $q[1]) { continue }
                 if ([Math]::Sign($w.d) -eq $q[2]) { $plus++ } else { $minus++ }
                 $cz += ($q[3] -f ($(if ($w.d -gt 0) { '+' } else { '−' }) + ([Math]::Abs($w.d)).ToString($q[4], [Globalization.CultureInfo]::InvariantCulture).Replace('.', ',')))
@@ -3587,10 +3614,11 @@ function Get-NoweRekordy([string]$Plik) {
     $nowe = @($mec | Where-Object { $_.plik -and $_.plik -eq $Plik })
     $t1 = $(if ($nowe.Count) { @($nowe | Sort-Object t)[0].t } else { $null })
     $stare = @($(if ($t1) { $mec | Where-Object { $_.t -lt $t1 } } else { $mec }))
-    $vLim = @($mec | Where-Object { $null -ne $_.lim } | Sort-Object lim -Descending); if ($vLim.Count) { $wyn.najLim = $vLim[0] }
+    $bezR = $(if ($nowe.Count) { [bool]$nowe[0].bez } else { (Get-FpsLimit) -eq $script:CelBezFg })   # v62: rekord czasu na celu osobno z generatorem i bez
+    $vLim = @($mec | Where-Object { $null -ne $_.lim -and $_.bez -eq $bezR } | Sort-Object lim -Descending); if ($vLim.Count) { $wyn.najLim = $vLim[0] }
     $vLat = @($mec | Where-Object { $null -ne $_.lat -and $_.lat -gt 0 } | Sort-Object lat); if ($vLat.Count) { $wyn.najLat = $vLat[0] }
     if ($nowe.Count -and $stare.Count -ge 5) {
-        $sLim = @($stare | Where-Object { $null -ne $_.lim } | Sort-Object lim -Descending); $nLim = @($nowe | Where-Object { $null -ne $_.lim } | Sort-Object lim -Descending)
+        $sLim = @($stare | Where-Object { $null -ne $_.lim -and $_.bez -eq $bezR } | Sort-Object lim -Descending); $nLim = @($nowe | Where-Object { $null -ne $_.lim -and $_.bez -eq $bezR } | Sort-Object lim -Descending)
         if ($sLim.Count -and $nLim.Count -and [double]$nLim[0].lim -gt [double]$sLim[0].lim) { $lst.Add(('najwięcej czasu na {0}: {1}% (mecz {2:HH:mm}, poprzedni rekord {3}%)' -f (Get-EtykietaCelu), [int][Math]::Round([double]$nLim[0].lim), $nLim[0].t, [int][Math]::Round([double]$sLim[0].lim))) }
         $sLat = @($stare | Where-Object { $null -ne $_.lat -and $_.lat -gt 0 } | Sort-Object lat); $nLat = @($nowe | Where-Object { $null -ne $_.lat -and $_.lat -gt 0 } | Sort-Object lat)
         if ($sLat.Count -and $nLat.Count -and [double]$nLat[0].lat -lt [double]$sLat[0].lat - 0.05) { $lst.Add(('najniższe opóźnienie: {0} ms (mecz {1:HH:mm}, poprzedni rekord {2} ms)' -f (Format-Ms $nLat[0].lat), $nLat[0].t, (Format-Ms $sLat[0].lat))) }

@@ -269,11 +269,11 @@ $skryptTla = {
     } catch {}
     try { $wt = Get-WersjeTeraz $(if ($w.kps) { $w.kps.sterownik } else { $null }); $w.gra = $(if ($wt.gra) { $wt.gra.w } else { $null }); $w.windows = $(if ($wt.windows) { $wt.windows.w } else { $null }) } catch {}
     try {
-        $hWsz = @(Read-HistoriaSesji | Where-Object { $_.fps_limit_proc -and (ConvertTo-Liczba $_.minuty) -ge 10 -and -not ([string]$_.benchmark -and (ConvertTo-Liczba $_.mecze_min) -eq 0) }); $h = $hWsz | Select-Object -Last 1   # v38: sam benchmark to nie sesja gry
+        $hWsz = @(Read-HistoriaSesji | Where-Object { $_.fps_limit_proc -and (ConvertTo-Liczba $_.minuty) -ge 10 -and -not ([string]$_.benchmark -and (ConvertTo-Liczba $_.mecze_min) -lt 5) }); $h = $hWsz | Select-Object -Last 1   # v38: sam benchmark to nie sesja gry
         try { if ($h -and [string]$h.plik_lacza) { $rkS = Get-NoweRekordy ([string]$h.plik_lacza); if ($rkS) { $w.seria = @{ m = [int]$rkS.seriaM; mMax = [int]$rkS.seriaMMax } } } } catch {}   # v33: seria w widżecie
         $w.sesje = @($hWsz | Select-Object -Last 8 | ForEach-Object { $wM2 = ConvertTo-Liczba $_.walka_min; $wP2 = ConvertTo-Liczba $_.przyc50_walka; $dt = [string]$_.data
-            @{ d = $(if ($dt.Length -ge 10) { $dt.Substring(8, 2) + '.' + $dt.Substring(5, 2) } else { $dt }); lim = (ConvertTo-Liczba $_.fps_limit_proc); pw = $(if ($null -ne $wP2 -and $wM2 -ge 5) { [Math]::Round($wP2 * 60.0 / $wM2, 1) } else { $null }) } })   # v32: mini wykres w panelu gotowości
-        if ($h) { $w.ostatnia = @{ data = [string]$h.data; start = [string]$h.start; lim = (ConvertTo-Liczba $h.fps_limit_proc); lat = (ConvertTo-Liczba $h.opozn_sr); min = (ConvertTo-Liczba $h.minuty); real = (ConvertTo-Liczba $h.fps_prawdz)
+            @{ d = $(if ($dt.Length -ge 10) { $dt.Substring(8, 2) + '.' + $dt.Substring(5, 2) } else { $dt }); lim = (ConvertTo-Liczba $_.fps_limit_proc); cel = (Get-EtykietaCelu $_.fps_limit); pw = $(if ($null -ne $wP2 -and $wM2 -ge 5) { [Math]::Round($wP2 * 60.0 / $wM2, 1) } else { $null }) } })   # v32: mini wykres w panelu gotowości
+        if ($h) { $w.ostatnia = @{ data = [string]$h.data; start = [string]$h.start; lim = (ConvertTo-Liczba $h.fps_limit_proc); cel = (Get-EtykietaCelu $h.fps_limit); lat = (ConvertTo-Liczba $h.opozn_sr); min = (ConvertTo-Liczba $h.minuty); real = (ConvertTo-Liczba $h.fps_prawdz)
                                    pw = $(try { $wM = ConvertTo-Liczba $h.walka_min; $wP = ConvertTo-Liczba $h.przyc50_walka; if ($null -ne $wP -and $wM -ge 5) { [Math]::Round($wP * 60.0 / $wM, 1) } else { $null } } catch { $null }) } }   # v19: real – widżet; v31: pw – przycięcia w walce na godz.
     } catch {}
     try { [void](Update-AwarieZRaportow); $w.awarieMecz = Get-AwarieOstatnie 7 'mecz'; if ($w.awarieMecz -ge 2) { $w.awariaGl = Get-PrzyczynaAwariiMeczu 7; $w.awariaOst = [string](@(Read-Awarie | Where-Object { $_.moment -eq 'mecz' } | Sort-Object t | Select-Object -Last 1) | ForEach-Object { $_.t.ToString('s') }) } } catch {}   # v8: awarie gry w meczu z 7 dni; v39: też z raportów gry
@@ -412,11 +412,12 @@ function Get-PowodTekst {   # „Windows Update” albo „Windows Update +1”
     $uw = @(Get-UwagiGotowosci); if (-not $uw.Count) { return '' }
     return (Get-PowodUwagi $uw[0]) + $(if ($uw.Count -gt 1) { ' +' + ($uw.Count - 1) } else { '' })
 }
+function Get-CelOstatniej { $o = $(if ($script:got) { $script:got.ostatnia } else { $null }); if ($o -and $o.cel) { return [string]$o.cel }; return [string](Get-EtykietaCelu) }   # v43.3: cel klatek z tamtej sesji
 function Get-DymekIkony([string]$St) {   # do 63 znaków (limit Windows)
     $g = $script:got
     if (-not $g) { return 'COD Godmode' }
     $pg = $(if ($g.kps -and $g.kps.siec -and $null -ne $g.kps.siec.mediana) { " · ping $($g.kps.siec.mediana) ms" } else { '' })
-    $os = $(if ($g.ostatnia -and $null -ne $g.ostatnia.lim) { " · $(Get-EtykietaCelu) $([int]$g.ostatnia.lim)%" } else { '' })
+    $os = $(if ($g.ostatnia -and $null -ne $g.ostatnia.lim) { " · $(Get-CelOstatniej) $([int]$g.ostatnia.lim)%" } else { '' })
     switch ($St) { 'brak' { return 'COD Godmode · brak internetu' } 'uwaga' { return 'COD Godmode · ' + (Get-PowodTekst) + $pg } default { return 'COD Godmode · gotowy' + $pg + $os } }
 }
 
@@ -1145,7 +1146,7 @@ function Get-PanelGotowoscModel {
     else { $m.hero = 'Gotowy'; $m.heroOpis = 'wszystko sprawdzone'; $m.heroOpisStan = 'ok' }
     if ($g.ostatnia) {
         $d = $null; try { $d = [datetime]::ParseExact("$($g.ostatnia.data) $($g.ostatnia.start)", 'yyyy-MM-dd HH:mm', $statIc) } catch {}
-        $m.prawo1 = 'ostatnio ' + (Get-EtykietaCelu) + ' ' + $(if ($null -ne $g.ostatnia.lim) { "$([int]$g.ostatnia.lim)%" } else { '—' })
+        $m.prawo1 = 'ostatnio ' + (Get-CelOstatniej) + ' ' + $(if ($null -ne $g.ostatnia.lim) { "$([int]$g.ostatnia.lim)%" } else { '—' })
         $m.prawo2 = $(if ($null -ne $g.ostatnia.lat) { 'opóźn. ' + (Format-Ms $g.ostatnia.lat) + ' ms · ' } else { '' }) + $(if ($null -ne $g.ostatnia.pw) { 'w walce ' + (Format-Ms $g.ostatnia.pw) + '/h · ' } else { '' }) + $(if ($d) { $d.ToString($(if ($null -ne $g.ostatnia.pw) { 'dd.MM' } else { 'dd.MM HH:mm' })) } else { '' })   # v31: w walce (data bez godziny – mieści się w panelu)
     }
     if (@($g.sesje).Count -ge 2) { $m.sesjeWykres = @($g.sesje) }   # v32: mini wykres ostatnich sesji pod „ostatnio …”
@@ -2667,7 +2668,7 @@ function Get-PodgladZasobnika {
     $ps = [System.Windows.Forms.SystemInformation]::PowerStatus
     $w += @{ l = 'Zasilanie'; v = $(if ($ps.PowerLineStatus -eq 'Online') { 'zasilacz' } else { 'bateria ' + [int]($ps.BatteryLifePercent * 100) + '%' }); u = ''; st = $(if ($ps.PowerLineStatus -eq 'Online') { 'ok' } else { 'warn' }) }
     if ($g -and $g.kps -and $g.kps.sterownik) { $w += @{ l = 'Sterownik'; v = [string]$g.kps.sterownik; u = $(if ($g.kps.producent) { [string]$g.kps.producent } else { 'NVIDIA' }); st = 'ok' } }   # v14: producent karty
-    if ($g -and $g.ostatnia -and $null -ne $g.ostatnia.lim) { $w += @{ l = 'Ostatnia sesja'; v = "$([int]$g.ostatnia.lim)%"; u = ('na ' + (Get-EtykietaCelu)); st = 'ok'; p = [double]$g.ostatnia.lim / 100 }; if ($null -ne $g.ostatnia.lat) { $w += @{ l = 'Opóźnienie PC'; v = (Format-Ms $g.ostatnia.lat); u = 'ms'; st = 'ok' } }; if ($null -ne $g.ostatnia.pw) { $w += @{ l = 'Przycięcia w walce'; v = (Format-Ms $g.ostatnia.pw); u = '/h'; st = $(if ($g.ostatnia.pw -ge 12) { 'warn' } else { 'ok' }) } } }   # v31
+    if ($g -and $g.ostatnia -and $null -ne $g.ostatnia.lim) { $w += @{ l = 'Ostatnia sesja'; v = "$([int]$g.ostatnia.lim)%"; u = ('na ' + (Get-CelOstatniej)); st = 'ok'; p = [double]$g.ostatnia.lim / 100 }; if ($null -ne $g.ostatnia.lat) { $w += @{ l = 'Opóźnienie PC'; v = (Format-Ms $g.ostatnia.lat); u = 'ms'; st = 'ok' } }; if ($null -ne $g.ostatnia.pw) { $w += @{ l = 'Przycięcia w walce'; v = (Format-Ms $g.ostatnia.pw); u = '/h'; st = $(if ($g.ostatnia.pw -ge 12) { 'warn' } else { 'ok' }) } } }   # v31
     $sek += @{ n = 'System'; w = $w }
     return @{ tytul = 'COD Godmode'; stan = $st; stanTekst = $stT; sekcje = $sek; stopka = 'Klik: gotowość do gry · prawy przycisk: menu' }
 }

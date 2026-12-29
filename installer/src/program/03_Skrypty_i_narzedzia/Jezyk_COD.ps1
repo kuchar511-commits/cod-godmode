@@ -4630,6 +4630,10 @@ $script:TrDaneEN = @'
 "less time at the frame cap"
 ],
 [
+"mniej prawdziwych klatek",
+"fewer real frames"
+],
+[
 "więcej czasu na limicie klatek",
 "more time at the frame cap"
 ],
@@ -4916,7 +4920,7 @@ $script:TrDaneEN = @'
 "latency record: $1"
 ],
 [
-"^rekord (\\d+ Hz: .+)$",
+"^rekord (\\d+ (?:Hz|FPS): .+)$",
 "record $1"
 ],
 [
@@ -4938,6 +4942,14 @@ $script:TrDaneEN = @'
 [
 "^najsłabiej: (.+)$",
 "worst: $1"
+],
+[
+"^prawdziwe klatki ([+−]\\d+)$",
+"real frames $1"
+],
+[
+"^bez generatora klatek ogranicza procesor i silnik gry: karta średnio (\\d+)%, prawdziwe klatki (\\d+) – lżejsza grafika dałaby niewiele\\.?$",
+"without frame generation the CPU and the game engine are the limit: GPU $1% on average, real frames $2 – lighter graphics would gain little."
 ],
 [
 "^gra przez (\\d+)% meczu stała na limicie (\\d+) FPS, karta ma zapas\\.?$",
@@ -5392,7 +5404,7 @@ $script:TrDaneEN = @'
 "time at $1"
 ],
 [
-"^na (\\d+ Hz)$",
+"^na (\\d+ (?:Hz|FPS))$",
 "at $1"
 ],
 [
