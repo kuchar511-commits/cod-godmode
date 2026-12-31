@@ -29,7 +29,7 @@ namespace Steadyframe.Core
 
     public sealed class PrzygotowanieGry
     {
-        const string ICloudApp = @"shell:AppsFolder\AppleInc.iCloud_nzyj5cx40ttqa!iCloud";
+        const string ICloudApp = @"shell:AppsFolder\AppleInc.iCloud_nzyj5cx40ttqa!iCloudDrive";   // uruchamia całe iCloud w tle; samo „!iCloud” otwiera okno
         static readonly string[] DoOszczednych = { "steamwebhelper", "SteelSeriesGG", "SteelSeriesGGEZ", "SteelSeriesGGClient", "SteelSeriesEngine", "SteelSeriesPrism", "MSIAfterburner", "Lenovo Legion Toolkit", "LenovoLegionToolkit", "iCloudHome", "iCloudServices", "iCloudDrive", "iCloudPhotos", "iCloudChrome", "msedgewebview2", "wallpaper64", "wallpaper32", "now-playing", "SearchHost", "Widgets", "WidgetService", "PhoneExperienceHost", "TranslucentTB", "Rainmeter", "GoogleDriveFS" };
         readonly SystemGry s; readonly string katalog; readonly Action<string> log; readonly Action<int> spij; readonly Pomocnik pomocnik; readonly List<ProcesTla> tlo = new List<ProcesTla>(); readonly HashSet<uint> wlasne = new HashSet<uint>(); bool przypinaj, oszczedzaj; int powroty; public StanTrybuGry Stan;
         public PrzygotowanieGry(SystemGry system, string kat, Pomocnik pom, Action<string> dziennik, Action<int> czekaj) { s = system; katalog = kat; pomocnik = pom; log = dziennik; spij = czekaj; }
@@ -97,7 +97,7 @@ namespace Steadyframe.Core
         public void Przywroc(StanTrybuGry x, bool poAwarii)
         {
             string kto = poAwarii ? "Strażnik: " : "";
-            Czesc("OneDrive", delegate { if (!x.OneDrive || (poAwarii && s.Dziala("OneDrive"))) return; s.Uruchom_(s.OneDrive(), "/background"); log(kto + "OneDrive: przywrócony"); }); Czesc("iCloud", delegate { if (!x.ICloud || (poAwarii && s.Dziala("iCloudDrive", "iCloudPhotos"))) return; s.Uruchom_("explorer.exe", ICloudApp); log(kto + "iCloud: przywrócony"); }); if (x.Telefon && !poAwarii) log("Łącze z telefonem: wznowi się samo");
+            Czesc("OneDrive", delegate { if (!x.OneDrive || (poAwarii && s.Dziala("OneDrive"))) return; s.Uruchom_(s.OneDrive(), "/background"); log(kto + "OneDrive: przywrócony"); }); Czesc("iCloud", delegate { if (!x.ICloud) return; if (s.Dziala("iCloudDrive")) { if (!poAwarii) log("iCloud: już działa"); return; } s.Uruchom_("explorer.exe", ICloudApp); log(kto + "iCloud: przywrócony"); }); if (x.Telefon && !poAwarii) log("Łącze z telefonem: wznowi się samo");
             Czesc("Pomocnik systemowy", delegate { if (x.Pomocnik && pomocnik.Popros("sesja-koniec", null)) log(kto + "Pomocnik systemowy: prośba o cofnięcie zmian na czas gry wysłana – wynik w dzienniku ikony i pomocnika"); });
             Czesc("Legion", delegate { if (x.Legion.Length > 0 && s.LegionTryb() == "godmode" && s.LegionUstaw(x.Legion)) log(kto + "Optymalizacja: Legion z powrotem " + x.Legion); }); Czesc("Zasilanie", delegate { if (x.Zasilanie.Length > 0 && s.ZasilanieTeraz() == Zasilanie.Najlepsza && s.ZasilanieUstaw(x.Zasilanie)) log(kto + "Optymalizacja: zasilanie Windows z powrotem " + Zasilanie.Nazwa(x.Zasilanie)); });   // zmienione ręcznie w trakcie gry – zostaje
             foreach (uint p in wlasne) s.ZwolnijRdzenie(p); wlasne.Clear(); Czesc("Programy w tle (tryb wydajności)", delegate { ZwolnijTlo(kto); });
