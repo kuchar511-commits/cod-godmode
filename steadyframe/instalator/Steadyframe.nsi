@@ -22,10 +22,10 @@ RequestExecutionLevel user
   !define ARG      "--nazwa SfProba"
 !endif
 !ifndef VER
-  !define VER  "2.5.1"
+  !define VER  "2.5.2"
 !endif
 !ifndef VERFULL
-  !define VERFULL "2.5.1.0"
+  !define VERFULL "2.5.2.0"
 !endif
 !define UNKEY  "Software\Microsoft\Windows\CurrentVersion\Uninstall\${KLUCZ}"
 !define UNKEY2 "Software\Microsoft\Windows\CurrentVersion\Uninstall\${KLUCZ2}"

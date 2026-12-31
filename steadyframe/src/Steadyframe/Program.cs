@@ -52,7 +52,7 @@ namespace Steadyframe
             if (sprawdzam || gra) return; sprawdzam = true; ostSpr = DateTime.UtcNow; sprO = DateTime.MaxValue; Ustawienia u = ust; Platforma p = pl;
             Task.Factory.StartNew(() => Sprawdzenie.Wykonaj(S.Katalog, S.Gra, u, p, GraDziala_, Log.Pisz), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default).ContinueWith(delegate(Task<Gotowosc> t)
             {
-                sprawdzam = false; if (koniec) return; if (t.IsFaulted) { Log.Blad("sprawdzenie", t.Exception.InnerException); return; } got = t.Result; otoczenie = null; ikona.Odswiez(); OcenaGotowosci o = Ocena(); List<string> l = o.Uwagi; coIle = l.Any(Przejsciowe.IsMatch) ? 2 : 20; Log.Pisz("Gotowość: " + (l.Count > 0 ? l.Count + " " + Liczby.Odmiana(l.Count, "uwaga", "uwagi", "uwag") + " – " + string.Join("; ", l) : "gotowy do gry")); if (okno != null) okno.Odswiez(); if (PoSprawdzeniu != null) PoSprawdzeniu(got); if (skrzynka != null) PowiadomieniaSprawdzenia(); SystemWin.OddajPamiec();
+                sprawdzam = false; if (koniec) return; if (t.IsFaulted) { Log.Blad("sprawdzenie", t.Exception.InnerException); return; } got = t.Result; SiecPoStarcie(); otoczenie = null; ikona.Odswiez(); OcenaGotowosci o = Ocena(); List<string> l = o.Uwagi; coIle = l.Any(Przejsciowe.IsMatch) ? 2 : 20; Log.Pisz("Gotowość: " + (l.Count > 0 ? l.Count + " " + Liczby.Odmiana(l.Count, "uwaga", "uwagi", "uwag") + " – " + string.Join("; ", l) : "gotowy do gry")); if (okno != null) okno.Odswiez(); if (PoSprawdzeniu != null) PoSprawdzeniu(got); if (skrzynka != null) PowiadomieniaSprawdzenia(); SystemWin.OddajPamiec();
             }, okna);
         }
         Otoczenie Teraz()   // zasilanie i stan gry zawsze świeże, reszta raz na sprawdzenie
@@ -71,7 +71,7 @@ namespace Steadyframe
             JObj s = ust.Dane.O("podgladSekcje"); if ((s == null || s.B("siec")) && (DateTime.UtcNow - pingO).TotalSeconds >= 2 && Interlocked.Exchange(ref pingTrwa, 1) == 0) { if ((DateTime.UtcNow - pingO).TotalSeconds > 10) ping = -1; pingO = DateTime.UtcNow; Task.Run(delegate { try { using (Ping p = new Ping()) { PingReply r = p.Send("1.1.1.1", 900); ping = r.Status == IPStatus.Success ? (int)r.RoundtripTime : -2; } } catch (PingException) { ping = -2; } finally { Interlocked.Exchange(ref pingTrwa, 0); } }); }
             ProbkaKarty k = karta.Czytaj(); return Ocena().Podglad(k != null ? new[] { k.T, k.W, k.C, k.U } : null, karta.Pamiec(), SystemWin.Procesor(), SystemWin.Ram(), ping, s);
         }
-        static readonly Regex Przejsciowe = new Regex("Windows Update instaluje|Steam pobiera|czeka na aktualizację w Steam|utrata pakietów|wahania pingu|na baterii", RegexOptions.IgnoreCase);
+        static readonly Regex Przejsciowe = new Regex("Windows Update instaluje|Steam pobiera|czeka na aktualizację w Steam|utrata pakietów|wahania pingu|na baterii|pójdzie przez Wi-Fi", RegexOptions.IgnoreCase);
         void Takt()
         {
             DateTime t = DateTime.UtcNow; if ((t - poprz).TotalSeconds > 90) { Log.Pisz("Wybudzenie – sprawdzę gotowość ponownie"); sprO = t.AddSeconds(15); } poprz = t;   // po uśpieniu
@@ -79,12 +79,21 @@ namespace Steadyframe
             TaktUslug(t); if (!sprawdzam && !gra && !TrwaSesja && (t >= sprO || (t - ostSpr).TotalMinutes >= coIle)) Sprawdz(true);
         }
 
+        /// <summary>Tuż po starcie Windows kabel (np. w stacji albo hubie) bywa gotowy później niż Wi-Fi: uwaga dopiero, gdy potwierdzi ją drugie sprawdzenie. Działający kabel kasuje też dawne zamknięcie tej uwagi.</summary>
+        void SiecPoStarcie()
+        {
+            if (got == null) return; if (got.Kabel == false && UwagaWifiZaWczesna(startU, DateTime.UtcNow)) { got.Uwagi.RemoveAll(x => x.StartsWith(Wifi_, StringComparison.Ordinal)); got.Kabel = null; sprO = DateTime.UtcNow.AddSeconds(60); Log.Pisz("Gotowość: połączenie przez Wi-Fi zaraz po starcie – sprawdzę kabel za minutę"); }
+            if (got.Kabel == true) { List<string> l = ukryte.Keys.Where(k => k.StartsWith(Wifi_, StringComparison.OrdinalIgnoreCase)).ToList(); if (l.Count > 0) { foreach (string k in l) ukryte.Remove(k); ZapiszUkryte(); } }
+        }
+        const string Wifi_ = "gra pójdzie przez Wi-Fi"; public static bool UwagaWifiZaWczesna(DateTime start, DateTime teraz) { return (teraz - start).TotalSeconds < 90; }
+
         // ---------- uwagi zamknięte krzyżykiem ----------
+        void ZapiszUkryte() { JObj j = new JObj(); foreach (KeyValuePair<string, string> x in ukryte) j[x.Key] = x.Value; Directory.CreateDirectory(S.Lokalne); Pliki.ZapiszBezpiecznie(S.Ukryte, Json.Zapisz(j), false); }
         void WczytajUkryte() { try { if (!File.Exists(S.Ukryte)) return; JObj j = Json.Obiekt(File.ReadAllText(S.Ukryte)); foreach (string k in j.Klucze) ukryte[k] = j.T(k); } catch (FormatException) { } catch (IOException) { } }
         public void Zamknij(WierszPanelu u)
         {
             ukryte[Ocena().Klucz(u.Zrodlo)] = DateTime.Now.ToString("s", Liczby.IC); foreach (string k in ukryte.Keys.ToList()) { DateTime t; if (!DateTime.TryParseExact(ukryte[k], "s", Liczby.IC, System.Globalization.DateTimeStyles.None, out t) || (DateTime.Now - t).TotalDays > 30) ukryte.Remove(k); }
-            JObj j = new JObj(); foreach (KeyValuePair<string, string> x in ukryte) j[x.Key] = x.Value; Directory.CreateDirectory(S.Lokalne); Pliki.ZapiszBezpiecznie(S.Ukryte, Json.Zapisz(j), false); Log.Pisz("Gotowość: zamknięto – " + u.Zrodlo);
+            ZapiszUkryte(); Log.Pisz("Gotowość: zamknięto – " + u.Zrodlo);
         }
 
         // ---------- akcje ----------
