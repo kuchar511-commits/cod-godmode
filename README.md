@@ -13,8 +13,9 @@
 - **During the game** – hover the tray icon for live GPU / CPU / ping; connection drops are logged with time.
 - **After the game** – time at your FPS goal, real FPS with frame generation, 1% lows, stutters in combat, PC latency, a verdict for every match and an offline HTML report. **Share** puts a picture of your result on the clipboard.
 - **Autopilot** – tests one graphics change at a time on your own matches and keeps the better one; off until you turn it on.
+- **Knows the mode** – tells Warzone, DMZ and multiplayer apart in every match and compares matches only within the same mode.
 - **Diagnosis** – tells you whether it was the game, your connection, the GPU or Discord, and whether an update made things worse.
-- **Stays out of the game** – nothing is injected and the game process is never opened; frames are measured by Intel PresentMon from Windows events (use at your own risk).
+- **Stays out of the game** – nothing is injected and the game process is never opened; frames are measured by Intel PresentMon from Windows events, and the game mode is told from the last-used dates of the game files (use at your own risk).
 
 **PL** · Tryb gry, Autopilot ustawień i pomiar wydajności dla Call of Duty na PC. Dawniej COD Godmode. *Opis po polsku niżej.*
 
@@ -23,6 +24,10 @@
 <p align="center"><img src="docs/autopilot.png" width="860" alt="Autopilot page"></p>
 
 <p align="center"><sub>Screenshots show sample data.</sub></p>
+
+## New in 2.6
+
+- **Warzone, DMZ and multiplayer separately.** The mode of every match is recognised automatically; trends, records, change verdicts and Autopilot compare like with like.
 
 ## New in 2.5
 
@@ -53,6 +58,8 @@ Tray icon menu → **Report a problem…** opens a [GitHub form](https://github.
 ## Po polsku
 
 **Pobieranie:** [Releases → Steadyframe_Setup.exe](https://github.com/kuchar511-commits/cod-godmode/releases/latest). Masz COD Godmode 2.0? Kliknij **Zainstaluj**, gdy sam zaproponuje nową wersję, albo uruchom ten instalator – historia, ustawienia, wzorzec i testy Autopilota zostają, a najpierw powstaje kopia. Instalator nie jest jeszcze podpisany cyfrowo: przy ostrzeżeniu SmartScreen wybierz **Więcej informacji → Uruchom mimo to**. Strona z FAQ: [kuchar511-commits.github.io/cod-godmode/pl](https://kuchar511-commits.github.io/cod-godmode/pl/).
+
+**Nowe w 2.6:** program sam rozpoznaje Warzone, DMZ i multi w każdym meczu, a trendy, rekordy, oceny zmian i Autopilot porównują tylko mecze z tego samego trybu.
 
 **Nowe w 2.5:** jeden program w C# zamiast skryptów – okno otwiera się od razu, a pełny raport jest gotowy po ok. sekundzie; cel klatek zależny od generatora (limit gry, np. 240 Hz, albo 120 FPS bez niego); po awarii programu lub komputera wszystko, co było wstrzymane na czas gry, wraca przy następnym starcie; nowa nazwa i wygląd.
 

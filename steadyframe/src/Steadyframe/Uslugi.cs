@@ -89,11 +89,12 @@ namespace Steadyframe
         /// <summary>Czy ta wersja była już próbowana w ostatnich 20 godzinach.</summary>
         public static bool WeryfikujProbe(DateTime? bylo, DateTime teraz) { return bylo.HasValue && (teraz - bylo.Value).TotalHours < 20; }
         /// <summary>Pobranie, kontrola pliku i cicha instalacja; instalator sam zamyka ten program i uruchamia nową wersję.</summary>
+        DateTime instOd = DateTime.MinValue;   // instalator już działa – druga próba w tym czasie nie ma sensu
         public void Instaluj()
         {
-            if (gra || TrwaSesja) { Powiadom("programblad", "Aktualizacja poczeka", "Zainstaluj ją po zamknięciu gry.", "info", ""); return; } if (!JestNowa || (DateTime.UtcNow - aktSpr).TotalMinutes > 30) { SprawdzAktualizacje(true, true); return; } Wydanie w = akt; WTle("Pobieram " + w.Wersja + "…", () => Aktualizacje.Pobierz(w, Path.Combine(S.Lokalne, "aktualizacja")), delegate(string p)
+            if ((DateTime.UtcNow - instOd).TotalMinutes < 3) return; if (gra || TrwaSesja) { Powiadom("programblad", "Aktualizacja poczeka", "Zainstaluj ją po zamknięciu gry.", "info", ""); return; } if (!JestNowa || (DateTime.UtcNow - aktSpr).TotalMinutes > 30) { SprawdzAktualizacje(true, true); return; } Wydanie w = akt; WTle("Pobieram " + w.Wersja + "…", () => Aktualizacje.Pobierz(w, Path.Combine(S.Lokalne, "aktualizacja")), delegate(string p)
             {
-                if (gra || TrwaSesja) { Powiadom("programblad", "Aktualizacja poczeka", "Zainstaluj ją po zamknięciu gry.", "info", ""); return; } JObj j = new JObj(); j["z"] = Wersja; j["na"] = w.Wersja; Pliki.ZapiszBezpiecznie(PlikWyniku, Json.Zapisz(j), false); Log.Pisz("Aktualizacje: instaluję " + w.Wersja + " (z " + Wersja + ") – ikona wróci po instalacji"); using (Process.Start(new ProcessStartInfo(p, "/S") { UseShellExecute = false })) { }
+                if (gra || TrwaSesja) { Powiadom("programblad", "Aktualizacja poczeka", "Zainstaluj ją po zamknięciu gry.", "info", ""); return; } JObj j = new JObj(); j["z"] = Wersja; j["na"] = w.Wersja; Pliki.ZapiszBezpiecznie(PlikWyniku, Json.Zapisz(j), false); Log.Pisz("Aktualizacje: instaluję " + w.Wersja + " (z " + Wersja + ") – ikona wróci po instalacji"); instOd = DateTime.UtcNow; skrzynka.Zapamietaj("sama:" + w.Wersja); using (Process.Start(new ProcessStartInfo(p, "/S") { UseShellExecute = false })) { }
             }, b => Powiadom("programblad", "Aktualizacja nie powiodła się", b + " – Steadyframe działa dalej w wersji " + Wersja + ".", "warn", ""));
         }
         void WynikInstalacji()

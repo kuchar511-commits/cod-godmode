@@ -9,7 +9,7 @@ namespace Steadyframe.Core
 {
     public sealed class MeczH
     {
-        public DateTime T; public double? Min, NaCelu, Opozn, Prawdz, Karta95, P50Godz, P50Walka, MinWalki, P50Mapa; public string Rodzaj, Plik; public bool Bez;
+        public DateTime T; public double? Min, NaCelu, Opozn, Prawdz, Karta95, P50Godz, P50Walka, MinWalki, P50Mapa; public string Rodzaj, Plik, Tryb = ""; public bool Bez;
     }
     public sealed class Norma { public int N; public double NaCelu; public double? Opozn; }
     public sealed class WynikWelcha { public double A, B, D, T; }
@@ -72,12 +72,22 @@ namespace Steadyframe.Core
             return Tryb == "dmz";
         }
 
+        // ---------------------------------------------------------------- tryb: z meczu, a w starszych wpisach z opisu sesji
+        /// <summary>Tryb właśnie granej albo ocenianej sesji; null = taki jak w ostatniej sesji.</summary>
+        public string TrybTeraz;
+        public string TrybSesji(string plik) { string g; return graSesji.TryGetValue(plik ?? "", out g) ? SladyTrybu.ZOpisu(g) : ""; }
+        string TrybWiersza(Wiersz r) { string t = r.T("tryb"); return t.Length > 0 ? t : TrybSesji(r.T("plik_lacza")); }
+        bool Dmz(Wiersz r) { string t = r.T("tryb"); return t.Length > 0 ? t == "dmz" : SesjaDmz(r.T("plik_lacza")); }
+        string Klasa { get { string t = TrybTeraz ?? (Sesje.Count > 0 ? SladyTrybu.ZOpisu(Sesje[Sesje.Count - 1].T("gra")) : ""); return t.Length > 0 ? t : Tryb; } }
+        /// <summary>Sesja w tym samym trybie co teraz (nieznany z nieznanym).</summary>
+        public bool TenSamTryb(Wiersz s) { return SladyTrybu.ZOpisu(s.T("gra")) == Klasa; }
+
         // ---------------------------------------------------------------- mecze
         static bool ZmianaInstancji(double min, double przerwa) { return min < 6 && przerwa >= -1 && przerwa <= 3; }
         public void OznaczInstancje(List<Mecz> l, string plik)
         {
-            List<Mecz> m = l.Where(x => x.JestMeczem).ToList(); if (m.Count < 2 || !SesjaDmz(plik)) return;
-            for (int i = 0; i < m.Count - 1; i++) if (ZmianaInstancji((m[i].Do - m[i].Od) / 60000.0, (m[i + 1].Od - m[i].Do) / 60000.0)) m[i].Instancja = true;
+            List<Mecz> m = l.Where(x => x.JestMeczem).ToList(); if (m.Count < 2) return; bool sd = SesjaDmz(plik);
+            for (int i = 0; i < m.Count - 1; i++) if ((m[i].Tryb.Length > 0 ? m[i].Tryb == "dmz" : sd) && ZmianaInstancji((m[i].Do - m[i].Od) / 60000.0, (m[i + 1].Od - m[i].Do) / 60000.0)) m[i].Instancja = true;
         }
         static void OdDo(Wiersz r, out DateTime? od, out DateTime? d)
         {
@@ -92,7 +102,7 @@ namespace Steadyframe.Core
                 DateTime? od, d; OdDo(r, out od, out d); string plik = r.T("plik_lacza"); bool lacz = false;
                 Match m = Regex.Match(plik, @"_(\d{8})_(\d{4})");
                 if (pop != null && od.HasValue && popDo.HasValue && !string.Equals(plik, popPlik, StringComparison.OrdinalIgnoreCase) && m.Success)
-                { DateTime? s = Czas.ZPliku("lacze_" + m.Groups[1].Value + "_" + m.Groups[2].Value); if (s.HasValue) { double p = (s.Value - popDo.Value).TotalMinutes; lacz = p >= -1 && p <= 3 && (od.Value - s.Value).TotalMinutes <= 3; } }
+                { DateTime? s = Czas.ZPliku("lacze_" + m.Groups[1].Value + "_" + m.Groups[2].Value); if (s.HasValue) { double p = (s.Value - popDo.Value).TotalMinutes; lacz = p >= -1 && p <= 3 && (od.Value - s.Value).TotalMinutes <= 3; } string t1 = pop.T("tryb"), t2 = r.T("tryb"); if (t1.Length > 0 && t2.Length > 0 && t1 != t2) lacz = false; }
                 if (!lacz) { pop = r.Kopia(); popDo = d; popPlik = plik; wyn.Add(pop); continue; }
                 double m1 = Liczby.Parse0(pop["min"]), m2 = Liczby.Parse0(r["min"]), w1 = Liczby.Parse0(pop["wmin"]), w2 = Liczby.Parse0(r["wmin"]);
                 foreach (string k in new[] { "lim", "lat", "real", "gu", "gu95", "p50h", "p50p", "p50w" })
@@ -117,10 +127,10 @@ namespace Steadyframe.Core
                     if (i + 1 < w.Count)
                     {
                         DateTime? o1, d1, o2, d2; OdDo(w[i], out o1, out d1); OdDo(w[i + 1], out o2, out d2);
-                        if (d1.HasValue && o2.HasValue && ZmianaInstancji(Liczby.Parse0(w[i]["min"]), (o2.Value - d1.Value).TotalMinutes) && SesjaDmz(w[i].T("plik_lacza"))) continue;
+                        if (d1.HasValue && o2.HasValue && ZmianaInstancji(Liczby.Parse0(w[i]["min"]), (o2.Value - d1.Value).TotalMinutes) && Dmz(w[i])) continue;
                     }
                     Wiersz r = w[i]; DateTime? t = Czas.Minuta(r["data"] + " " + r["od"]); if (!t.HasValue) continue; string pl = r.T("plik_lacza"); bool bz; if (!celBez.TryGetValue(pl, out bz)) bz = BezTeraz;
-                    wyn.Add(new MeczH { T = t.Value, Min = r.L("min"), Rodzaj = r.T("rodzaj"), NaCelu = r.L("lim"), Opozn = r.L("lat"), Prawdz = r.L("real"), Karta95 = r.L("gu95"), P50Godz = r.L("p50h"), P50Walka = r.L("p50w"), MinWalki = r.L("wmin"), P50Mapa = r.L("p50p"), Plik = pl, Bez = bz });
+                    wyn.Add(new MeczH { T = t.Value, Min = r.L("min"), Rodzaj = r.T("rodzaj"), NaCelu = r.L("lim"), Opozn = r.L("lat"), Prawdz = r.L("real"), Karta95 = r.L("gu95"), P50Godz = r.L("p50h"), P50Walka = r.L("p50w"), MinWalki = r.L("wmin"), P50Mapa = r.L("p50p"), Plik = pl, Bez = bz, Tryb = TrybWiersza(r) });
                 }
                 mecze = wyn.OrderBy(x => x.T).ToList(); return mecze;
             }
@@ -129,26 +139,29 @@ namespace Steadyframe.Core
         // ---------------------------------------------------------------- norma i trend
         public Norma NormaSesji(double limit, string pomin)
         {
-            int fg = Gra.Mnoznik; bool dmz = Tryb == "dmz"; pomin = pomin ?? "";
+            int fg = Gra.Mnoznik; pomin = pomin ?? "";
             List<Wiersz> w = Sesje.Where(s => !string.Equals(s.T("plik_lacza"), pomin, StringComparison.OrdinalIgnoreCase) && Liczby.Parse0(s["minuty"]) >= 20 && s.L("fps_limit_proc").HasValue && (limit <= 0 || Math.Abs(Liczby.Parse0(s["fps_limit"]) - limit) <= 10))
                 .Where(s => { int x = FgSesji(s); return fg == 0 || x == 0 || x == fg; }).ToList();
-            List<Wiersz> t = w.Where(s => (s.T("gra").IndexOf("DMZ", StringComparison.OrdinalIgnoreCase) >= 0) == dmz).ToList(); List<Wiersz> h = Ostatnie(t.Count >= 5 ? t : w, 10); if (h.Count < 5) return null;
+            List<Wiersz> h = Ostatnie(w.Where(TenSamTryb), 10); if (h.Count < 5) return null;
             double? o = Liczby.Mediana(h.Select(s => s.L("opozn_sr"))); return new Norma { N = h.Count, NaCelu = Math.Round(Liczby.Mediana(h.Select(s => s.L("fps_limit_proc"))).Value), Opozn = o.HasValue ? Math.Round(o.Value, 1) : (double?)null };
         }
-        public Trend TrendMeczy(List<Mecz> teraz, string pomin)   // ostatnie 20 meczów z tym samym mnożnikiem
+        public Trend TrendMeczy(List<Mecz> teraz, string pomin)   // każdy mecz na tle 20 ostatnich w tym samym trybie i z tym samym mnożnikiem
         {
             List<Mecz> m = teraz.Where(x => x.JestMeczem && x.NaCelu.HasValue && !x.Instancja).ToList(); if (m.Count == 0) return null; int fg = Gra.Mnoznik;
-            List<Wiersz> h = Ostatnie(MeczeWiersze().Where(r => { string pl = r.T("plik_lacza"); int f; fgPliku.TryGetValue(pl, out f); return !string.Equals(pl, pomin, StringComparison.OrdinalIgnoreCase) && (fg == 0 || f == 0 || f == fg); }), 20);
-            List<double?> vl = h.Select(r => r.L("lim")).Where(v => v.HasValue).ToList(), vo = h.Select(r => r.L("lat")).Where(v => v.HasValue).ToList(); if (vl.Count < 3) return null;
-            double su = 0, sM = 0; foreach (Mecz x in m) { su += x.Min; sM += x.Min * x.NaCelu.Value; } if (su <= 0) return null;
-            return new Trend { NaCeluTeraz = Math.Round(sM / su, 1), NaCelu = Math.Round(Liczby.Srednia(vl).Value, 1), Opozn = vo.Count > 0 ? Math.Round(Liczby.Srednia(vo).Value, 1) : (double?)null, N = m.Count, NHist = vl.Count };
+            List<Wiersz> wsz = MeczeWiersze().Where(r => { string pl = r.T("plik_lacza"); int f; fgPliku.TryGetValue(pl, out f); return !string.Equals(pl, pomin, StringComparison.OrdinalIgnoreCase) && (fg == 0 || f == 0 || f == fg); }).ToList();
+            double su = 0, sM = 0, sH = 0, sO = 0, wO = 0; int n = 0, nh = 0; foreach (IGrouping<string, Mecz> g in m.GroupBy(x => x.Tryb.Length > 0 ? x.Tryb : Klasa))
+            {
+                List<Wiersz> h = Ostatnie(wsz.Where(r => TrybWiersza(r) == g.Key), 20); List<double?> vl = h.Select(r => r.L("lim")).Where(v => v.HasValue).ToList(), vo = h.Select(r => r.L("lat")).Where(v => v.HasValue).ToList(); if (vl.Count < 3) continue;
+                double mi = g.Sum(x => x.Min); su += mi; sM += g.Sum(x => x.Min * x.NaCelu.Value); sH += mi * Liczby.Srednia(vl).Value; n += g.Count(); nh += vl.Count; if (vo.Count > 0) { sO += mi * Liczby.Srednia(vo).Value; wO += mi; }
+            }
+            if (su <= 0) return null; return new Trend { NaCeluTeraz = Math.Round(sM / su, 1), NaCelu = Math.Round(sH / su, 1), Opozn = wO > 0 ? Math.Round(sO / wO, 1) : (double?)null, N = n, NHist = nh };
         }
         List<Wiersz> MeczeWiersze()
         {
             List<Wiersz> w = PolaczRestarty(Csv.Czytaj(P("historia_meczow.csv"))), wyn = new List<Wiersz>();
             for (int i = 0; i < w.Count; i++)
             {
-                if (i + 1 < w.Count) { DateTime? o1, d1, o2, d2; OdDo(w[i], out o1, out d1); OdDo(w[i + 1], out o2, out d2); if (d1.HasValue && o2.HasValue && ZmianaInstancji(Liczby.Parse0(w[i]["min"]), (o2.Value - d1.Value).TotalMinutes) && SesjaDmz(w[i].T("plik_lacza"))) continue; }
+                if (i + 1 < w.Count) { DateTime? o1, d1, o2, d2; OdDo(w[i], out o1, out d1); OdDo(w[i + 1], out o2, out d2); if (d1.HasValue && o2.HasValue && ZmianaInstancji(Liczby.Parse0(w[i]["min"]), (o2.Value - d1.Value).TotalMinutes) && Dmz(w[i])) continue; }
                 wyn.Add(w[i]);
             }
             return wyn;
@@ -158,8 +171,14 @@ namespace Steadyframe.Core
         public PorownanieZmiany PoZmianie()
         {
             var v = Csv.Czytaj(P("historia_wersji.csv")).Where(r => r.T("od").Length > 0 && r.T("poprzednia").Length > 0).Select(r => new { T = Czas.Minuta(r["od"]), R = r }).Where(x => x.T.HasValue).OrderBy(x => x.T).LastOrDefault(); if (v == null || (Teraz - v.T.Value).TotalDays > 14) return null; int fg = Gra.Mnoznik;
-            var m = MeczeWiersze().Select(r => new { T = Czas.Minuta(r["data"] + " " + r["od"]), R = r }).Where(x => x.T.HasValue).Where(x => { int f; fgPliku.TryGetValue(x.R.T("plik_lacza"), out f); return fg == 0 || f == 0 || f == fg; }).ToList(); List<Wiersz> a = Ostatnie(m.Where(x => x.T < v.T).Select(x => x.R), 20), b = m.Where(x => x.T >= v.T).Select(x => x.R).ToList(); if (a.Count < 3 || b.Count == 0) return null;
+            var m = MeczeWiersze().Select(r => new { T = Czas.Minuta(r["data"] + " " + r["od"]), R = r }).Where(x => x.T.HasValue).Where(x => { int f; fgPliku.TryGetValue(x.R.T("plik_lacza"), out f); return fg == 0 || f == 0 || f == fg; }).ToList(); string tr = TrybPorownania(m.Where(x => x.T < v.T).Select(x => TrybWiersza(x.R)), m.Where(x => x.T >= v.T).Select(x => TrybWiersza(x.R))); m = m.Where(x => TrybWiersza(x.R) == tr).ToList(); List<Wiersz> a = Ostatnie(m.Where(x => x.T < v.T).Select(x => x.R), 20), b = m.Where(x => x.T >= v.T).Select(x => x.R).ToList(); if (a.Count < 3 || b.Count == 0) return null;
             Func<List<Wiersz>, string, double?> sr = (l, k) => { double s = 0, w = 0; foreach (Wiersz r in l) { double? x = r.L(k); if (!x.HasValue) continue; double q = r.L("min") ?? 0; if (q == 0) q = 1; s += x.Value * q; w += q; } return w > 0 ? s / w : (double?)null; }; double? la = sr(a, "lim"), lb = sr(b, "lim"); if (!la.HasValue || !lb.HasValue) return null; return new PorownanieZmiany { Skladnik = v.R.T("skladnik"), W = v.R.T("wersja"), Przed = la.Value, Po = lb.Value, NPrzed = a.Count, NPo = b.Count };
+        }
+
+        /// <summary>Przed i po porównuje się w jednym trybie – w tym, w którym jest najwięcej meczów po obu stronach.</summary>
+        static string TrybPorownania(IEnumerable<string> przed, IEnumerable<string> po)
+        {
+            List<string> a = przed.ToList(), b = po.ToList(); return a.Concat(b).Distinct().OrderByDescending(t => Math.Min(a.Count(x => x == t), b.Count(x => x == t))).ThenByDescending(t => b.Count(x => x == t)).FirstOrDefault() ?? "";
         }
 
         // ---------------------------------------------------------------- test Welcha, zmiany, werdykty
@@ -195,7 +214,7 @@ namespace Steadyframe.Core
                     bool ok = true; foreach (KeyValuePair<string, string> s in stale) { string y = WCzasie(z[s.Key], m.T); if (!string.IsNullOrEmpty(y) && !string.IsNullOrEmpty(s.Value) && !Rowne(y, s.Value)) { ok = false; break; } }
                     if (!ok) continue; if (Rowne(x, v.W)) gb.Add(m); else ga.Add(m);
                 }
-                List<MeczH> a = Ostatnie(ga, 20), b = Ostatnie(gb, 20);
+                string tr = TrybPorownania(ga.Select(m => m.Tryb), gb.Select(m => m.Tryb)); List<MeczH> a = Ostatnie(ga.Where(m => m.Tryb == tr), 20), b = Ostatnie(gb.Where(m => m.Tryb == tr), 20);
                 Werdykt r = new Werdykt { Skladnik = sk, Zmiana = v, NA = a.Count, NB = b.Count, Inne = string.Join(", ", inne), Klucz = sk + "|" + v.P + "|" + v.W + "|" + v.T.ToString("yyyyMMddHHmm", Liczby.IC) };
                 if (a.Count >= 5 && b.Count >= 5)
                 {
@@ -221,11 +240,11 @@ namespace Steadyframe.Core
             Rekordy r = new Rekordy(); List<MeczH> mec = Mecze.Where(m => m.Min >= 10).ToList(), nowe = mec.Where(m => m.Plik.Length > 0 && Rowne(m.Plik, plik)).ToList();
             DateTime? t1 = nowe.Count > 0 ? nowe.Min(m => m.T) : (DateTime?)null; List<MeczH> stare = t1.HasValue ? mec.Where(m => m.T < t1.Value).ToList() : mec; bool bez = nowe.Count > 0 ? nowe[0].Bez : BezTeraz;
             Func<List<MeczH>, MeczH> cel1 = l => l.Where(m => m.NaCelu.HasValue && m.Bez == bez).OrderByDescending(m => m.NaCelu.Value).FirstOrDefault(), op1 = l => l.Where(m => m.Opozn > 0).OrderBy(m => m.Opozn.Value).FirstOrDefault();
-            r.NajCel = cel1(mec); r.NajOpozn = op1(mec);
-            if (nowe.Count > 0 && stare.Count >= 5)
+            string ot = nowe.Count > 0 ? nowe[nowe.Count - 1].Tryb : mec.Count > 0 ? mec[mec.Count - 1].Tryb : ""; List<MeczH> wT = mec.Where(m => m.Tryb == ot).ToList(); r.NajCel = cel1(wT); r.NajOpozn = op1(wT); bool kilka = mec.Select(m => m.Tryb).Distinct().Count() > 1;
+            foreach (string tb in nowe.Select(m => m.Tryb).Distinct().ToList())   // rekord tylko na tle tego samego trybu
             {
-                MeczH s = cel1(stare), n = cel1(nowe); if (s != null && n != null && n.NaCelu > s.NaCelu) r.Lista.Add(string.Format(Liczby.IC, "najwięcej czasu na {0}: {1}% (mecz {2:HH:mm}, poprzedni rekord {3}%)", Etykieta(null), (int)Math.Round(n.NaCelu.Value), n.T, (int)Math.Round(s.NaCelu.Value)));
-                s = op1(stare); n = op1(nowe); if (s != null && n != null && n.Opozn < s.Opozn - 0.05) r.Lista.Add(string.Format(Liczby.IC, "najniższe opóźnienie: {0} ms (mecz {1:HH:mm}, poprzedni rekord {2} ms)", Liczby.Ms(n.Opozn), n.T, Liczby.Ms(s.Opozn)));
+                List<MeczH> st = stare.Where(m => m.Tryb == tb).ToList(), nw = nowe.Where(m => m.Tryb == tb).ToList(); if (st.Count < 5) continue; string gdzie = kilka && tb.Length > 0 ? SladyTrybu.Krotko(tb) + ", " : ""; MeczH s = cel1(st), n = cel1(nw); if (s != null && n != null && n.NaCelu > s.NaCelu) r.Lista.Add(string.Format(Liczby.IC, "najwięcej czasu na {0}: {1}% ({4}mecz {2:HH:mm}, poprzedni rekord {3}%)", Etykieta(null), (int)Math.Round(n.NaCelu.Value), n.T, (int)Math.Round(s.NaCelu.Value), gdzie));
+                s = op1(st); n = op1(nw); if (s != null && n != null && n.Opozn < s.Opozn - 0.05) r.Lista.Add(string.Format(Liczby.IC, "najniższe opóźnienie: {0} ms ({3}mecz {1:HH:mm}, poprzedni rekord {2} ms)", Liczby.Ms(n.Opozn), n.T, Liczby.Ms(s.Opozn), gdzie));
             }
             List<MeczH> w5 = mec.Where(m => m.P50Walka.HasValue && m.MinWalki >= 5).OrderBy(m => m.T).ToList(); int bieg = 0, maks = 0; foreach (MeczH m in w5) if (m.P50Walka == 0) bieg++; else { maks = Math.Max(maks, bieg); bieg = 0; }
             r.SeriaM = bieg; r.SeriaMMax = Math.Max(bieg, maks); if (w5.Count > 0 && Rowne(w5[w5.Count - 1].Plik, plik) && bieg >= 3) r.Lista.Add((bieg > maks ? "rekordowa seria: " : "seria: ") + bieg + " " + Liczby.Odmiana(bieg, "mecz", "mecze", "meczów") + " z rzędu bez przycięć w walce");

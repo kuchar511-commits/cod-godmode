@@ -35,7 +35,7 @@ namespace Steadyframe.Core
         /// <summary>Dane zebrane przez pomiar – także w trakcie gry (punkt kontrolny).</summary>
         public static DaneSesji Zbierz(PomiarSesji p, DateTime koniec, string wynik, UstawieniaPoSesji u, Podsumowanie s)
         {
-            Historia h = u.Historia(); s.Start = p.Start; s.Koniec = koniec; s.Plik = Path.GetFileName(p.Plik); s.Gra = u.Tryby.Tekst; s.Wynik = wynik; s.Lacze = p.Lacze; s.Karta = p.Karta(); s.Procesor = p.Procesor(); s.Mecze = p.Mecze(); h.OznaczInstancje(s.Mecze, s.Plik); s.Klatki = p.Klatki(s.Mecze); s.Punkty = p.Punkty(); s.Przerwania = p.Przerwania(); s.BladKlatek = p.BladKlatek; s.Historia = h;
+            Historia h = u.Historia(); s.Start = p.Start; s.Koniec = koniec; s.Plik = Path.GetFileName(p.Plik); s.Gra = u.Tryby.Tekst; s.Wynik = wynik; s.Lacze = p.Lacze; s.Karta = p.Karta(); s.Procesor = p.Procesor(); s.Mecze = p.Mecze(); s.Gra = SladyTrybu.Opis(s.Gra, s.Mecze); h.OznaczInstancje(s.Mecze, s.Plik); s.Klatki = p.Klatki(s.Mecze); s.Punkty = p.Punkty(); s.Przerwania = p.Przerwania(); s.BladKlatek = p.BladKlatek; s.Historia = h;
             TloProcesow t = p.Tlo; if (t != null) { s.Tlo = t.Najwiecej(int.MaxValue, false); s.TloBezSystemu = t.Najwiecej(3, true); s.Skoki = t.Skoki(4); } s.Bench = u.NoweBenchmarki.LastOrDefault();
             return new DaneSesji { Start = s.Start, Koniec = koniec, Gra = s.Gra, Wynik = wynik, PlikLacza = s.Plik, Lacze = s.Lacze, Karta = s.Karta, Procesor = s.Procesor, Klatki = s.Klatki, Cel = h.Cel, Tlo = Tlo(s.Tlo, 3), SkokiTla = TloProcesow.OpisSkokow(s.Skoki, CzyjProgram.Opis), Benchmarki = u.NoweBenchmarki.Select(b => b.B.Plik).ToList() };
         }
@@ -60,7 +60,7 @@ namespace Steadyframe.Core
         /// <summary>Doradca, trendy, historia meczów, werdykty, rekordy, Diagnoza, Autopilot – z zebranych danych.</summary>
         public static void Ocen(Podsumowanie s, UstawieniaPoSesji u)
         {
-            Action<string, Action> C = (n, a) => Czesc(u, n, a); Action<string> log = u.Log; Historia h = s.Historia = u.Historia(); bool dluga = s.Minuty >= 20; KlatkiSesji k = s.Klatki; List<Mecz> mecze = s.Mecze.Where(m => m.JestMeczem && m.NaCelu.HasValue).ToList();
+            Action<string, Action> C = (n, a) => Czesc(u, n, a); Action<string> log = u.Log; Historia h = s.Historia = u.Historia(); h.TrybTeraz = SladyTrybu.ZOpisu(s.Gra); bool dluga = s.Minuty >= 20; KlatkiSesji k = s.Klatki; List<Mecz> mecze = s.Mecze.Where(m => m.JestMeczem && m.NaCelu.HasValue).ToList();
             Ocena o = s.Ocena = new Ocena(h) { PominPlik = s.Plik, Starlink = u.Starlink, LegionToolkit = u.LegionToolkit, Dlss33 = Regex.IsMatch(h.Gra.Tekst, @"(?m)^DLSSPerfModeMP@0;[^=]*= Ultra Performance") };
             C("zegar karty", delegate { if (dluga) s.Zwalnianie = o.Zwalnia(mecze, s.Karta != null ? s.Karta.SrMhz : null, s.Karta != null ? s.Karta.SrC : null, u.WentylatoryMaks); log("Zegar karty w meczach: " + (s.Zwalnianie != null ? "UWAGA – " + s.Zwalnianie.Tekst + " – " + s.Zwalnianie.Rada : "stabilny")); });
             C("Doradca", delegate { s.Rada = o.Doradca(s.Karta, s.Procesor, s.Lacze.S, s.Bench != null ? s.Bench.Wynik : null, s.Roznice, k, s.TloBezSystemu, s.Zwalnianie, s.Awaria); log("Doradca: " + s.Rada.Tekst); });
@@ -68,8 +68,8 @@ namespace Steadyframe.Core
             log("Strażnik w tle: " + (s.Skoki.Count == 0 ? "bez skoków procesora i dysku w tle" : TloProcesow.OpisSkokow(s.Skoki.Take(3), CzyjProgram.Opis) + " – " + string.Join("; ", s.Skoki.Take(3).Select(x => x.Nazwa + ": " + CzyjProgram.Rada(x.Nazwa)))));
             C("mecze", delegate
             {
-                if (dluga && k != null) { if (mecze.Count > 0) s.Trend = o.TrendTeraz = h.TrendMeczy(s.Mecze, s.Plik); if (s.Trend == null) s.TrendSesji = Sesje(h, s.Plik); if (mecze.Count > 0) ZapisSesji.Mecze(u.Katalog, s.Plik, mecze); } s.OpisMeczow = k != null ? Mecze(h, mecze) : null;
-                if (s.Trend != null && k != null) log("Trend (mecze: " + s.Trend.N + "; zwykle = " + s.Trend.NHist + " ostatnich z tym samym generatorem klatek): na celu klatek " + k.NaCelu + "% vs " + L(s.Trend.NaCelu) + "% " + Strzalka(k.NaCelu, s.Trend.NaCelu, 3) + " · opóźnienie " + Liczby.Ms(k.Opozn) + " ms vs " + Liczby.Ms(s.Trend.Opozn) + " ms " + Strzalka(k.Opozn, s.Trend.Opozn, 0.3)); if (s.OpisMeczow != null) log(s.OpisMeczow);
+                if (dluga && k != null) { if (mecze.Count > 0) s.Trend = o.TrendTeraz = h.TrendMeczy(s.Mecze, s.Plik); if (s.Trend == null) s.TrendSesji = Sesje(h, s.Plik); } if (k != null && mecze.Count > 0 && (dluga || mecze.Any(m => m.Min >= Core.Autopilot.MinRajdu))) ZapisSesji.Mecze(u.Katalog, s.Plik, mecze); s.OpisMeczow = k != null ? Mecze(h, mecze) : null;
+                if (s.Trend != null && k != null) log("Trend (mecze: " + s.Trend.N + "; zwykle = " + s.Trend.NHist + " ostatnich z tym samym generatorem klatek): na celu klatek " + k.NaCelu + "% vs " + L(s.Trend.NaCelu) + "% " + Strzalka(k.NaCelu, s.Trend.NaCelu, 3) + " · opóźnienie " + Liczby.Ms(k.Opozn) + " ms vs " + Liczby.Ms(s.Trend.Opozn) + " ms " + Strzalka(k.Opozn, s.Trend.Opozn, 0.3)); if (s.OpisMeczow != null) log(s.OpisMeczow); List<string> tr = mecze.Where(m => m.Tryb.Length > 0).Select(m => Godzina(m.Od) + " " + SladyTrybu.Krotko(m.Tryb)).ToList(); if (tr.Count > 0) log("Tryb meczów: " + string.Join(", ", tr));
             });
             C("werdykty zmian", delegate
             {
@@ -86,7 +86,7 @@ namespace Steadyframe.Core
 
         static TrendSesji Sesje(Historia h, string pomin)
         {
-            bool bez = h.Cel == Historia.CelBezFg; List<Wiersz> r = h.Sesje.Where(x => x.T("fps_limit_proc").Length > 0 && !string.Equals(x.T("plik_lacza"), pomin, StringComparison.OrdinalIgnoreCase) && Liczby.Parse0(x["minuty"]) >= 20 && ((int)Math.Round(Liczby.Parse0(x["fps_limit"])) == Historia.CelBezFg) == bez).ToList(); if (r.Count > 5) r = r.GetRange(r.Count - 5, 5); if (r.Count < 3) return null;
+            bool bez = h.Cel == Historia.CelBezFg; List<Wiersz> r = h.Sesje.Where(x => h.TenSamTryb(x) && x.T("fps_limit_proc").Length > 0 && !string.Equals(x.T("plik_lacza"), pomin, StringComparison.OrdinalIgnoreCase) && Liczby.Parse0(x["minuty"]) >= 20 && ((int)Math.Round(Liczby.Parse0(x["fps_limit"])) == Historia.CelBezFg) == bez).ToList(); if (r.Count > 5) r = r.GetRange(r.Count - 5, 5); if (r.Count < 3) return null;
             Func<string, double?> sr = q => { double? v = Liczby.Srednia(r.Select(x => x.L(q))); return v.HasValue ? Math.Round(v.Value, 1) : (double?)null; }; return new TrendSesji { N = r.Count, NaCelu = sr("fps_limit_proc"), Opozn = sr("opozn_sr") };
         }
         public static string Godzina(double ms) { return new DateTimeOffset(621355968000000000L + (long)ms * 10000L, TimeSpan.Zero).ToLocalTime().ToString("HH:mm", Liczby.IC); }

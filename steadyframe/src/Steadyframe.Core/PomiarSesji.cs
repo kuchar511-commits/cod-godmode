@@ -76,7 +76,7 @@ namespace Steadyframe.Core
     }
 
     public sealed class PunktSesji { public DateTime T; public double? Ping, KartaC, KartaProc, KartaW, Rdzen, Fps, Opozn, Prawdz; }
-    public sealed class UstawieniaPomiaru { public string Katalog, Gra; public Historia Historia; public bool Starlink; public string[] Procesy = new string[0]; public Action<string> Log = t => { }; public Action<string> Skan = w => { }; }
+    public sealed class UstawieniaPomiaru { public string Katalog, Gra, Instalacja = ""; public Historia Historia; public bool Starlink; public string[] Procesy = new string[0]; public Action<string> Log = t => { }; public Action<string> Skan = w => { }; }
 
     public sealed class PomiarSesji : IDisposable
     {
@@ -106,6 +106,13 @@ namespace Steadyframe.Core
         {
             if (!File.Exists(Grpc) || stop.WaitOne(1000)) return; if (!Antena.Odpowiada()) { if (u.Starlink && lLacza.S.Siec.Length > 0 && lLacza.S.Siec.IndexOf("starlink", StringComparison.OrdinalIgnoreCase) < 0) u.Log("Starlink: sieć bez Starlinka (" + lLacza.S.Siec + ") – odczyt anteny pominięty"); return; }
             sl = new StarlinkSesji(start, StarlinkSesji.PlikObok(Plik)); u.Log("Starlink: odczyt anteny włączony (utrata pakietów, przerwy łącza satelitarnego, przeszkody)"); do CzytajAntene(); while (!stop.WaitOne(300000));
+        }
+        // ---------- tryb gry (Warzone, DMZ, multi) po plikach, które gra wczytuje ----------
+        volatile SladyTrybu slady; public string TrybTeraz { get { SladyTrybu s = slady; return s != null ? s.Teraz : ""; } }
+        void Tryby(int nr)
+        {
+            if (nr == 0) { try { string f = SladyTrybu.Folder(u.Instalacja); if (f != null) slady = new SladyTrybu(f, Plik, start); } catch (Exception e) { u.Log("Tryb gry: nie rozpoznam – " + e.Message); } return; }
+            if (slady != null && nr % 4 == 0) slady.Sprawdz(start);
         }
         void CzytajAntene() { try { sl.Dodaj(Antena.Zapytaj(Grpc, "get_history", 6), DateTime.Now); } catch (IOException e) { u.Log("Starlink: " + e.Message); } }
         /// <summary>Po Koniec(): ostatnie sekundy z anteny, wpis do historii i tekst do dziennika (null = bez Starlinka).</summary>
@@ -138,7 +145,7 @@ namespace Steadyframe.Core
         {
             ProbkaKarty k = karta.Czytaj(); ProbkaProcesora c = cpu != null ? cpu.Czytaj() : null; bool w = gra.WGrze(k, c != null ? c.Gra : null); OknoKlatek o = null; if (klatki != null) { o = klatki.Licznik.Okno(w); klatki.Pilnuj(); }
             int? an = Pinguj(ping, "192.168.100.1", 500), inn = Pinguj(ping, "1.1.1.1", 1000) ?? Pinguj(ping, "8.8.8.8", 1000); List<string> wpisy; bool obc = k != null && k.U >= 50; string tw = "";
-            if (tlo != null && nr % 4 == 0) { tlo.Probka(obc); tw = tlo.Wiersz; tlo.Wiersz = ""; }   // programy w tle co 20 s
+            Tryby(nr); if (tlo != null && nr % 4 == 0) { tlo.Probka(obc); tw = tlo.Wiersz; tlo.Wiersz = ""; }   // programy w tle co 20 s
             lock (blok)
             {
                 double sr = lLacza.SrInternet; WGrze = w; OstKarta = k; OstProcesor = c; OstKlatki = o; if (k != null) lKarty.Dodaj(k, karta.Pamiec); lProcesora.Dodaj(c, obc); wpisy = lLacza.Dodaj(t, an, inn);
@@ -153,7 +160,7 @@ namespace Steadyframe.Core
         public KartaSesji Karta() { lock (blok) return lKarty.Podsumowanie(); } public ProcesorSesji Procesor() { lock (blok) return lProcesora.Podsumowanie(); } public PrzerwaniaSesji Przerwania() { lock (blok) return lProcesora.Przerwania(); } public LicznikLacza Lacze { get { return lLacza; } } public TloProcesow Tlo { get { return tlo; } }
         public string BladKlatek { get { return klatki != null ? klatki.Blad : bladKlatek; } } public List<PunktSesji> Punkty() { lock (blok) return punkty.ToList(); }
         public KlatkiSesji Klatki(List<Mecz> mecze) { if (klatki == null) return null; KlatkiSesji s = KlatkiSesji.Z(klatki.Licznik.Sesja(), mecze); if (s != null) lock (blok) { s.Okna = zbieg.Okna; s.ZLacze = zbieg.ZLacze; s.ZKarta = zbieg.ZKarta; s.ZProcesor = zbieg.ZProcesor; } return s; }
-        public List<Mecz> Mecze() { double cel = u.Historia.Cel; return Podzial.Policz(Plik, cel > 0 ? cel : (double?)null, Core.Starlink.Wczytaj(Plik), Environment.ProcessorCount) ?? new List<Mecz>(); }
+        public List<Mecz> Mecze() { double cel = u.Historia.Cel; List<Mecz> m = Podzial.Policz(Plik, cel > 0 ? cel : (double?)null, Core.Starlink.Wczytaj(Plik), Environment.ProcessorCount) ?? new List<Mecz>(); SladyTrybu.Przypisz(m, Plik); return m; }
         /// <summary>Kończy pomiar i czeka, aż ostatnie okno trafi do podsumowania.</summary>
         public void Koniec() { if (zamkniete) return; zamkniete = true; stop.Set(); watek.Join(15000); slWatek.Join(10000); } public void Dispose() { Koniec(); }
 

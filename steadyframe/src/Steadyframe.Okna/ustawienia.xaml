@@ -206,12 +206,12 @@
               <RadioButton x:Name="PlatXbox" GroupName="plat" Content="Aplikacja Xbox (PC Game Pass)"/></StackPanel></StackPanel></Border>
           <Border Style="{StaticResource Wiersz}"><StackPanel><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
             <TextBlock Style="{StaticResource Ik}" Text="&#xE707;"/>
-            <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Style="{StaticResource WTytul}" Text="W co grasz"/><TextBlock Style="{StaticResource WOpis}" Text="Od tego zależą nazwy i porady w panelach, powiadomieniach i raporcie."/></StackPanel></Grid>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Style="{StaticResource WTytul}" Text="W co grasz"/><TextBlock Style="{StaticResource WOpis}" Text="Automatycznie: program sam rozpoznaje Warzone, DMZ i multi w każdym meczu i porównuje mecze tylko w tym samym trybie. Wybór jednego trybu zmienia nazwy i porady."/></StackPanel></Grid>
             <StackPanel Margin="42,10,0,0">
+              <RadioButton x:Name="TrybRozne" GroupName="trybgry" Content="Automatycznie"/>
               <RadioButton x:Name="TrybDmz" GroupName="trybgry" Content="DMZ"/>
               <RadioButton x:Name="TrybWz" GroupName="trybgry" Content="Warzone"/>
-              <RadioButton x:Name="TrybMp" GroupName="trybgry" Content="Multiplayer"/>
-              <RadioButton x:Name="TrybRozne" GroupName="trybgry" Content="Różne tryby"/></StackPanel></StackPanel></Border>
+              <RadioButton x:Name="TrybMp" GroupName="trybgry" Content="Multiplayer"/></StackPanel></StackPanel></Border>
           <TextBlock Text="Wygląd" Style="{StaticResource Grupa}"/>
           <Border Style="{StaticResource Wiersz}"><StackPanel><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
             <TextBlock Style="{StaticResource Ik}" Text="&#xE771;"/>

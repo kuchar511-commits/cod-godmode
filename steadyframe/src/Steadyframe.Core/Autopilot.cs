@@ -12,7 +12,7 @@ namespace Steadyframe.Core
 
     public static class Autopilot
     {
-        public const int Rajdy = 8, MinRajdu = 10;
+        public const int Rajdy = 8, MinRajdu = 10, MinTrybu = 3;
         static readonly string[][] Lista = { new[] { "model", "Model DLSS", "DLSSModelUI@0" }, new[] { "czasteczki", "Cząsteczki", "ParticleQuality@0" }, new[] { "modele", "Modele", "ModelQuality@0" }, new[] { "teren", "Teren", "TerrainQuality@0" }, new[] { "swiatlo", "Oświetlenie otoczenia", "AmbientLightingQuality@0" } };
         static readonly Regex Nietykalne = new Regex("^MaxFps|^CapFps|^NvidiaReflex|^ShadowQuality|^DLSSPerfMode|^DLSSFrameGen|Fov|^VSync", RegexOptions.IgnoreCase);
 
@@ -44,7 +44,18 @@ namespace Steadyframe.Core
         {
             Dictionary<string, string> p = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase); foreach (SesjaTestu s in t.Sesje) if (!string.IsNullOrEmpty(s.Plik)) p[s.Plik] = s.Wariant; List<MeczH>[] g = { new List<MeczH>(), new List<MeczH>() }; foreach (MeczH m in h.Mecze) { string w; if (m.Min >= MinRajdu && p.TryGetValue(m.Plik ?? "", out w)) g[w == "B" ? 1 : 0].Add(m); } return g;
         }
-        public static WynikTestu Wynik(Historia h, TestAutopilota t) { List<MeczH>[] g = Grupy(h, t); return Ocen(g[0], g[1], t.Kierunek == "ladniej"); }
+        /// <summary>Porównanie tylko w tych samych trybach: odpadają tryby, w których któryś wariant ma mniej niż 3 mecze, a przy kilku trybach wyniki są sprowadzone do wspólnego poziomu (BR, DMZ i multi mają inne klatki i opóźnienie).</summary>
+        public static List<MeczH>[] Porownywalne(List<MeczH>[] g)
+        {
+            List<string> t = g[0].Concat(g[1]).Select(m => m.Tryb).Distinct().ToList(); if (t.Count <= 1) return g; t = t.Where(x => g[0].Count(m => m.Tryb == x) >= MinTrybu && g[1].Count(m => m.Tryb == x) >= MinTrybu).ToList(); List<MeczH>[] w = g.Select(l => l.Where(m => t.Contains(m.Tryb)).Select(m => new MeczH { T = m.T, Min = m.Min, NaCelu = m.NaCelu, Opozn = m.Opozn, Prawdz = m.Prawdz, Karta95 = m.Karta95, P50Godz = m.P50Godz, P50Walka = m.P50Walka, MinWalki = m.MinWalki, P50Mapa = m.P50Mapa, Rodzaj = m.Rodzaj, Plik = m.Plik, Tryb = m.Tryb, Bez = m.Bez }).ToList()).ToArray(); if (t.Count <= 1) return w;
+            Wyrownaj(w, m => m.NaCelu, (m, v) => m.NaCelu = v); Wyrownaj(w, m => m.Opozn, (m, v) => m.Opozn = v); Wyrownaj(w, m => m.Prawdz, (m, v) => m.Prawdz = v); Wyrownaj(w, m => m.Karta95, (m, v) => m.Karta95 = v); Wyrownaj(w, m => m.MinWalki >= 5 ? m.P50Walka : null, (m, v) => m.P50Walka = v); return w;
+        }
+        static void Wyrownaj(List<MeczH>[] w, Func<MeczH, double?> czytaj, Action<MeczH, double?> zapisz)
+        {
+            Dictionary<string, double> sr = new Dictionary<string, double>(); double suma = 0; int n = 0; foreach (string t in w[0].Select(m => m.Tryb).Distinct().ToList()) { double? a = Liczby.Srednia(w[0].Where(m => m.Tryb == t).Select(czytaj)), b = Liczby.Srednia(w[1].Where(m => m.Tryb == t).Select(czytaj)); if (!a.HasValue || !b.HasValue) continue; sr[t] = (a.Value + b.Value) / 2; int k = w[0].Concat(w[1]).Count(m => m.Tryb == t && czytaj(m).HasValue); suma += sr[t] * k; n += k; }
+            if (n == 0) return; double cel = suma / n; foreach (MeczH m in w[0].Concat(w[1])) { double? v = czytaj(m); double s; if (!v.HasValue) continue; zapisz(m, sr.TryGetValue(m.Tryb, out s) ? Math.Max(0, v.Value - s + cel) : (double?)null); }
+        }
+        public static WynikTestu Wynik(Historia h, TestAutopilota t) { List<MeczH>[] g = Porownywalne(Grupy(h, t)); return Ocen(g[0], g[1], t.Kierunek == "ladniej"); }
         /// <summary>Nazwy grup ustawień, które Autopilot może zmieniać: { id, nazwa }.</summary>
         public static IEnumerable<string[]> DoWyboru { get { return Lista.Select(x => new[] { x[0], x[1] }); } }
 

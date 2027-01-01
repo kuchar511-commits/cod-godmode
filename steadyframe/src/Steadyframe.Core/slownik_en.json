@@ -3885,12 +3885,12 @@
 "What you play"
 ],
 [
-"Od tego zależą nazwy i porady w panelach, powiadomieniach i raporcie.",
-"Sets the names and tips in panels, notifications and the report."
+"Automatycznie: program sam rozpoznaje Warzone, DMZ i multi w każdym meczu i porównuje mecze tylko w tym samym trybie. Wybór jednego trybu zmienia nazwy i porady.",
+"Automatic: the app recognises Warzone, DMZ and multiplayer in every match and compares matches only within the same mode. Choosing one mode changes the names and tips."
 ],
 [
-"Różne tryby",
-"Different modes"
+"Automatycznie",
+"Automatic"
 ],
 [
 "MECZE PRZED / PO",
@@ -4649,6 +4649,14 @@
 [
 "^★ (.+)$",
 "★ $T1"
+],
+[
+"^najwięcej czasu na (.+): (\\d+)% \\((BR|DMZ|Multi), mecz (\\S+), poprzedni rekord (\\d+)%\\)$",
+"most time at $1: $2% ($3, match $4, previous record $5%)"
+],
+[
+"^najniższe opóźnienie: (.+) ms \\((BR|DMZ|Multi), mecz (\\S+), poprzedni rekord (.+) ms\\)$",
+"lowest latency: $1 ms ($2, match $3, previous record $4 ms)"
 ],
 [
 "^najwięcej czasu na (.+): (\\d+)% \\(mecz (\\S+), poprzedni rekord (\\d+)%\\)$",

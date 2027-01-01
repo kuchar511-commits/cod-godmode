@@ -337,10 +337,12 @@ const celS = f => { if (!f || Math.abs(f - CELN) <= 10) return (D && D.cel) || '
   const SKN = { sterownik: 'sterownik ' + (D.karta || 'NVIDIA'), gra: 'aktualizacja gry', windows: 'Windows', grafika: 'grafika (wzorzec)' };   // v30: producent karty
   const SKK = { sterownik: 'STEROWNIK', gra: 'GRA', windows: 'WINDOWS', grafika: 'GRAFIKA' };
   const wersje = (D.wersje || []).filter(v => v.od != null && v.p).sort((a, b) => a.od - b.od);
-  const meczeH = (D.meczeH || []).filter(m => m.t != null && m.lim != null), meczeW = (D.meczeH || []).filter(m => m.t != null);   // v51: lim tylko z meczów z tym samym celem klatek
+  // tryby (BR, DMZ, multi) mają inne klatki i opóźnienie: porównanie przed / po tylko w tym, w którym jest najwięcej meczów po obu stronach
+  const jedenTryb = (l, od, kon) => { const n = {}; l.forEach(m => { const k = m.tr || ''; n[k] = n[k] || [0, 0]; if (m.t < od) n[k][0]++; else if (m.t < kon) n[k][1]++; }); const k = Object.keys(n).sort((a, b) => Math.min(...n[b]) - Math.min(...n[a]) || n[b][1] - n[a][1])[0]; return l.filter(m => (m.tr || '') === k); };
+  const meczeH0 = (D.meczeH || []).filter(m => m.t != null && m.lim != null), meczeH = meczeH0, meczeW = (D.meczeH || []).filter(m => m.t != null);   // v51: lim tylko z meczów z tym samym celem klatek
   const strz = (d, thr) => d == null ? '' : d >= thr ? '▲' : d <= -thr ? '▼' : '=';
   const porownaj = (v, doT) => {
-    const nast = wersje.find(x => x.od > v.od), kon = Math.min(nast ? nast.od : Infinity, doT != null ? doT : Infinity);
+    const nast = wersje.find(x => x.od > v.od), kon = Math.min(nast ? nast.od : Infinity, doT != null ? doT : Infinity), meczeH = jedenTryb(meczeH0, v.od, kon);
     const sr = (l, p) => { let s = 0, w = 0; l.forEach(m => { if (m[p] != null) { const q = m.min || 1; s += m[p] * q; w += q; } }); return w ? s / w : null; };
     const o = { nPo: 0 };
     ['lekki', 'ciezki'].forEach(r => { const a = meczeH.filter(m => m.r === r && m.t < v.od).slice(-20), b = meczeH.filter(m => m.r === r && m.t >= v.od && m.t < kon);
@@ -444,11 +446,12 @@ const celS = f => { if (!f || Math.abs(f - CELN) <= 10) return (D && D.cel) || '
       const mh = (D.meczeH || []).filter(m => m.t != null && (m.min || 0) >= 10).sort((a, b) => a.t - b.t);
       const t0 = sesT(ost), t1 = t0 + (ost.min || 0) * 60000 + 60000, wOst = m => m.t >= t0 - 60000 && m.t <= t1;
       const dtm = ms => { const d = new Date(ms); return pad(d.getDate()) + '.' + pad(d.getMonth() + 1) + ' ' + hhmm(ms); };
-      const rL = mh.filter(m => m.lim != null).sort((a, b) => b.lim - a.lim)[0], rT = mh.filter(m => m.lat != null && m.lat > 0).sort((a, b) => a.lat - b.lat)[0];
+      const trO = mh.length ? mh[mh.length - 1].tr || '' : '', mhT = mh.filter(m => (m.tr || '') === trO), trS = trO ? ' · ' + trO : '';   // rekordy w trybie ostatniego meczu
+      const rL = mhT.filter(m => m.lim != null).sort((a, b) => b.lim - a.lim)[0], rT = mhT.filter(m => m.lat != null && m.lat > 0).sort((a, b) => a.lat - b.lat)[0];
       const w5 = mh.filter(m => m.p50w != null && m.wmin >= 5); let bieg = 0, maks = 0; w5.forEach(m => { if (m.p50w === 0) { bieg++; maks = Math.max(maks, bieg); } else bieg = 0; });
       const rek = [
-        rL ? { n: wOst(rL), l: 'Rekord ' + CEL + ' (mecz)', v: nf(rL.lim) + '%', s: 'mecz ' + dtm(rL.t) + (rL.r === 'ciezki' ? ' · ciężki' : ' · lekki') } : null,
-        rT ? { n: wOst(rT), l: 'Rekord opóźnienia (mecz)', v: nf(rT.lat, 1) + ' ms', s: 'mecz ' + dtm(rT.t) } : null,
+        rL ? { n: wOst(rL), l: 'Rekord ' + CEL + ' (mecz)', v: nf(rL.lim) + '%', s: 'mecz ' + dtm(rL.t) + (rL.r === 'ciezki' ? ' · ciężki' : ' · lekki') + trS } : null,
+        rT ? { n: wOst(rT), l: 'Rekord opóźnienia (mecz)', v: nf(rT.lat, 1) + ' ms', s: 'mecz ' + dtm(rT.t) + trS } : null,
         w5.length ? { n: bieg >= 3 && bieg === maks && w5.length && wOst(w5[w5.length - 1]), l: 'Seria bez przycięć w walce', v: bieg + ' ' + plural(bieg, 'mecz', 'mecze', 'meczów'), s: 'teraz · rekord ' + maks + ' ' + plural(maks, 'mecz', 'mecze', 'meczów') + ' (mecze ≥5 min walki)' } : null
       ].filter(x => x);
       $('rek').innerHTML = rek.map(r => `<div class="r${r.n ? ' nowy' : ''}">${esc(r.l)}<b>${esc(r.v)}</b>${esc(r.s)}</div>`).join('');
@@ -678,7 +681,7 @@ const celS = f => { if (!f || Math.abs(f - CELN) <= 10) return (D && D.cel) || '
     let nrL = 0; const nrW = m => m.typ === 'mecz' && !m.inst ? ++nrL : '<span class="d">–</span>';
     $('nMecze').textContent = mm.length ? nM + ' ' + plural(nM, 'mecz', 'mecze', 'meczów') + (nI ? ' · ' + nI + ' ' + plural(nI, 'zmiana instancji', 'zmiany instancji', 'zmian instancji') : '') + (nL ? ' · ' + nL + ' ' + plural(nL, 'odcinek lobby', 'odcinki lobby', 'odcinków lobby') : '') : '';
     $('tMecze').innerHTML = mm.length ? '<thead><tr><th class="l">#</th><th class="l">GODZINY</th><th>CZAS</th><th class="l">TYP</th><th>FPS</th><th>PRAWDZIWE</th><th>' + celS(s.fLim).toUpperCase() + '</th><th>OPÓŹN.</th><th>PRZYCIĘCIA ≥50 MS · ZBIEŻNE Z</th><th>GPU MAKS.</th><th>OBC. GPU</th><th>PING ŚR. / MAKS.</th><th>STARLINK UTRATA</th></tr></thead><tbody>' +
-      mm.map(m => `<tr class="${m.typ === 'mecz' && !m.inst ? '' : 'd'}" data-nr="${m.nr != null ? m.nr : ''}"><td class="l">${nrW(m)}</td><td class="l">${hhmm(m.od)}–${hhmm(m.do)}</td><td>${dur(m.min)}</td><td class="l ${m.typ === 'mecz' ? '' : 'd'}">${m.inst ? 'zmiana instancji' : m.typ === 'mecz' ? (m.gu95 != null ? (m.gu95 >= 30 ? 'mecz · ciężki' : 'mecz · lekki') : 'mecz') : 'lobby / oglądanie'}</td><td>${nf(m.fps)}</td><td>${nf(m.real)}</td><td class="${m.typ === 'mecz' && m.lim != null && m.lim < 40 ? 'w' : ''}">${m.lim != null ? m.lim + '%' : '—'}</td><td>${m.lat != null ? nf(m.lat, 1) + ' ms' : '—'}</td><td class="${przycWiersz(m).w ? 'w' : ''}">${przycWiersz(m).t}${m.przycz && m.p50g ? '<div class="d" style="font-size:11px;margin-top:2px">' + esc(przyczTxt(m.przycz, m.przTlo)) + '</div>' : ''}</td><td class="${m.gtMax >= 87 ? 'w' : ''}">${m.gtMax != null ? nf(m.gtMax) + ' °C' : '—'}</td><td>${m.gu != null ? nf(m.gu) + '%' : '—'}</td><td class="${cls(m.pingMax, 150)}">${m.ping != null ? nf(m.ping) + ' / ' + nf(m.pingMax) + ' ms' : '—'}</td><td class="${m.slU >= 0.5 ? 'w' : ''}">${m.slU != null ? nf(m.slU, 2) + '%' + (m.slS ? ' · ' + m.slS + ' s' : '') : '<span class="d">—</span>'}</td></tr>`).join('') + '</tbody>'
+      mm.map(m => `<tr class="${m.typ === 'mecz' && !m.inst ? '' : 'd'}" data-nr="${m.nr != null ? m.nr : ''}"><td class="l">${nrW(m)}</td><td class="l">${hhmm(m.od)}–${hhmm(m.do)}</td><td>${dur(m.min)}</td><td class="l ${m.typ === 'mecz' ? '' : 'd'}">${m.inst ? 'zmiana instancji' : m.typ === 'mecz' ? (m.gu95 != null ? (m.gu95 >= 30 ? 'mecz · ciężki' : 'mecz · lekki') : 'mecz') + (m.tr ? ' · ' + m.tr : '') : 'lobby / oglądanie'}</td><td>${nf(m.fps)}</td><td>${nf(m.real)}</td><td class="${m.typ === 'mecz' && m.lim != null && m.lim < 40 ? 'w' : ''}">${m.lim != null ? m.lim + '%' : '—'}</td><td>${m.lat != null ? nf(m.lat, 1) + ' ms' : '—'}</td><td class="${przycWiersz(m).w ? 'w' : ''}">${przycWiersz(m).t}${m.przycz && m.p50g ? '<div class="d" style="font-size:11px;margin-top:2px">' + esc(przyczTxt(m.przycz, m.przTlo)) + '</div>' : ''}</td><td class="${m.gtMax >= 87 ? 'w' : ''}">${m.gtMax != null ? nf(m.gtMax) + ' °C' : '—'}</td><td>${m.gu != null ? nf(m.gu) + '%' : '—'}</td><td class="${cls(m.pingMax, 150)}">${m.ping != null ? nf(m.ping) + ' / ' + nf(m.pingMax) + ' ms' : '—'}</td><td class="${m.slU >= 0.5 ? 'w' : ''}">${m.slU != null ? nf(m.slU, 2) + '%' + (m.slS ? ' · ' + m.slS + ' s' : '') : '<span class="d">—</span>'}</td></tr>`).join('') + '</tbody>'
       : '<tbody><tr><td class="l d">Brak podziału na mecze dla tej sesji (za mało pomiarów klatek).</td></tr></tbody>';
   }
   sel.addEventListener('change', renderSesja);
@@ -1010,7 +1013,7 @@ const celS = f => { if (!f || Math.abs(f - CELN) <= 10) return (D && D.cel) || '
   // ---------- v28: PORÓWNANIE STEROWNIKÓW (A/B) – mecze z historii meczów na okres każdej wersji, różnica względem poprzedniej (Welch) ----------
   function renderAB() {
     const st = (D.wersje || []).filter(v => v.sk === 'sterownik').map(v => ({ w: v.w, od: v.od == null ? -Infinity : v.od })).sort((a, b) => a.od - b.od);
-    const mh = lista(D.meczeH).filter(m => m.lim != null && m.t != null);
+    const mh0 = lista(D.meczeH).filter(m => m.lim != null && m.t != null), trO = mh0.length ? mh0.reduce((a, b) => b.t > a.t ? b : a).tr || '' : '', mh = mh0.filter(m => (m.tr || '') === trO);   // tylko tryb ostatniego meczu
     if (!st.length || !mh.length) { $('tAB').innerHTML = '<tbody><tr><td class="l d">Za mało meczów w historii.</td></tr></tbody>'; return; }
     const okr = st.map((v, i) => ({ w: v.w, od: v.od, do: i + 1 < st.length ? st[i + 1].od : Infinity }));
     const sts = a => { const n = a.length; if (!n) return null; const m = a.reduce((x, y) => x + y, 0) / n; const v = n > 1 ? a.reduce((x, y) => x + (y - m) ** 2, 0) / (n - 1) : 0; return { n, m, v }; };
