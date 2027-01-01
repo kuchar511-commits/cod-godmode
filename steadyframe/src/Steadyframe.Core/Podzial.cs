@@ -17,7 +17,7 @@ namespace Steadyframe.Core
     public sealed class Mecz
     {
         public string Tryb = ""; public bool JestMeczem; public int? Nr; public double Od, Do, Min; public bool Instancja;
-        public double? Fps, Prawdz, NaCelu, Opozn, P50Godz, KartaMaks, Karta, Ping, PingMaks, Utrata, Karta95, Zegar1, Zegar2, ZegarT, ZegarL1, ZegarL2, P50Walka, SekWalka;
+        public double? Fps, Prawdz, NaCelu, Opozn, P50Godz, KartaMaks, Karta, Ping, PingMaks, Utrata, Karta95, Zegar1, Zegar2, ZegarT, ZegarL1, ZegarL2, P50Walka, SekWalka, Zdarz;
         public int? SekUtrata; public double P50, P50Gra, SekGra;
         public Dictionary<string, int> Przyczyny; public SortedDictionary<string, int> Programy;
         public string Typ { get { return JestMeczem ? "mecz" : "lobby"; } }

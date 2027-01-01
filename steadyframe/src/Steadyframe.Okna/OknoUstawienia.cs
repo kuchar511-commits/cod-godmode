@@ -18,7 +18,7 @@ namespace Steadyframe.Okna
     /// <summary>Skąd strona bierze dane i komu oddaje akcje.</summary>
     public sealed class SrodowiskoUstawien
     {
-        public string Katalog, FolderGry, Komputer = "", Info = "", OpisPlatformy = "", TrybLegion = "", TrybZasilania = ""; public bool Legion, JakW20; public List<string> Glosniki = new List<string>(); public Pomocnik Pomocnik; public StartZWindows Start; public string[] Niegotowe = new string[0];
+        public string Katalog, FolderGry, Komputer = "", Info = "", OpisPlatformy = "", TrybLegion = "", TrybZasilania = ""; public bool Legion; public List<string> Glosniki = new List<string>(); public Pomocnik Pomocnik; public StartZWindows Start; public string[] Niegotowe = new string[0];
         public Func<string> StanWzorca = () => ""; public Func<bool> Wolne = () => true, Gra = () => false; public Func<StanAktualizacji> Akt = () => new StanAktualizacji(); public Func<string, string> Folder = f => null; public Func<List<ProgramWTle>> Otwarte = ProgramyWTle.Otwarte;
         /// <summary>Wzorzec: true = zapisz obecne ustawienia gry, false = przywróć; zwraca, czy się udało, i tekst wyniku.</summary>
         public Func<bool, KeyValuePair<bool, string>> Wzorzec = z => new KeyValuePair<bool, string>(false, ""); public Action<string> Akcja = a => { }, Log = t => { }; public Action PoZapisie = () => { }; public Action<string, Exception> Blad = (g, e) => { };
@@ -41,7 +41,7 @@ namespace Steadyframe.Okna
         /// <summary>chroma(siła, ruch): podgląd obwódki na oknie bez zapisu.</summary>
         public OknoUstawienia(SrodowiskoUstawien sr, Jezyk jezyk, Marka mk, Action<int, bool> podgladChromy)
         {
-            s = sr; j = jezyk; chroma = podgladChromy; Func<string, string> e = t => SecurityElement.Escape(j.Tr(t)); El = OknoKlocki.Parsuj(Uklad().Replace("%WL%", e("Włączone")).Replace("%WYL%", e("Wyłączone")).Replace("%NAZWA%", mk.Nazwa)); ((Border)El).Background = Brushes.Transparent; El.HorizontalAlignment = HorizontalAlignment.Left; Button zp = E<Button>("Zapisz"); zp.BorderBrush = P("#B4B9C1"); zp.Foreground = Brushes.Black; if (!s.JakW20) ((Grid)((Border)El).Child).RowDefinitions[1].Height = new GridLength(692);   // 2.0 zostawiało pusty pas pod „Zapisz”
+            s = sr; j = jezyk; chroma = podgladChromy; Func<string, string> e = t => SecurityElement.Escape(j.Tr(t)); El = OknoKlocki.Parsuj(Uklad().Replace("%WL%", e("Włączone")).Replace("%WYL%", e("Wyłączone")).Replace("%NAZWA%", mk.Nazwa)); ((Border)El).Background = Brushes.Transparent; El.HorizontalAlignment = HorizontalAlignment.Left; Button zp = E<Button>("Zapisz"); zp.BorderBrush = P("#B4B9C1"); zp.Foreground = Brushes.Black; ((Grid)((Border)El).Child).RowDefinitions[1].Height = new GridLength(692);   // 2.0 zostawiało pusty pas pod „Zapisz”
             nav = E<ListBox>("Nav"); szukaj = E<TextBox>("Szukaj"); programy = ProgramyWTle.Wczytaj(s.Katalog); Ustawienia u = Wczytaj(); JObj w = EdycjaWzorca.Wczytaj(s.Katalog);
             // stan z pliku ustawień
             for (int i = 0; i < Pola.Length; i += 2) Zazn(Pola[i], u.Wl(Pola[i + 1])); foreach (string[] q in Wybory) { string v = u.Dane.T(q[0]).ToLowerInvariant(); int i = 1; for (int k = 1; k < q.Length; k += 2) if (q[k] == v) i = k; E<RadioButton>(q[i + 1]).IsChecked = true; }

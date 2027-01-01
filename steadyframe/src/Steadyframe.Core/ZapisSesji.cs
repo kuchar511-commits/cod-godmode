@@ -33,7 +33,7 @@ namespace Steadyframe.Core
     public static class ZapisSesji
     {
         public static readonly string[] Kolumny = ("data;start;koniec;minuty;gra;wynik;ping_sr;ping_maks;antena_sr;przerwy;przerwy_s;skoki;gpu_sr_c;gpu_maks_c;gpu_sr_w;gpu_maks_w;gpu_sr_mhz;limit_mocy_proc;limit_temp_proc;benchmark;plik_lacza;gpu_obc_proc;gpu_pelne_proc;cpu_sr_proc;cpu_rdzen_proc;cpu_rdzen90_proc;cpu_p_mhz;fps_sr;fps_low1;fps_low01;przyc25;przyc50;fps_limit;fps_limit_proc;cpu_tlo;opozn_sr;opozn_99;fps_prawdz;przyc50_gra;gra_min;cpu_praca_mhz;cpu_limit_proc;przyc50_mecze;mecze_min;tlo_skoki;przyc50_walka;walka_min").Split(';');
-        public static readonly string[] KolumnyMeczow = { "plik_lacza", "data", "od", "do", "min", "rodzaj", "lim", "lat", "real", "gu", "gu95", "p50h", "p50w", "wmin", "p50p", "tryb" };
+        public static readonly string[] KolumnyMeczow = { "plik_lacza", "data", "od", "do", "min", "rodzaj", "lim", "lat", "real", "gu", "gu95", "p50h", "p50w", "wmin", "p50p", "tryb", "zdh" };
         static readonly string[] KolumnyAwarii = { "data", "czas", "moment", "app", "modul", "kod", "sterownik", "gra", "plik_lacza", "sygnatura", "winny", "mapa", "sek", "kompilacja", "raport" };
         public static string PlikSesji(string katalog) { return Path.Combine(katalog, "historia_sesji.csv"); } public static string PlikPunktu(string katalog) { return Path.Combine(katalog, "punkt_sesji.json"); }
         static string I(int? v) { return v.HasValue ? v.Value.ToString(Liczby.IC) : ""; } static int R(double v) { return (int)Math.Round(v); }
@@ -69,7 +69,7 @@ namespace Steadyframe.Core
         {
                 DateTime od = Lok(m.Od); bool gra = m.SekGra >= 60, walka = m.P50Walka.HasValue && m.SekWalka >= 60; Func<double?, string> f = v => v.HasValue ? v.Value.ToString(Liczby.IC) : "";
                 return new Dictionary<string, string> { { "plik_lacza", plikLacza }, { "data", od.ToString("yyyy-MM-dd", Liczby.IC) }, { "od", od.ToString("HH:mm", Liczby.IC) }, { "do", Lok(m.Do).ToString("HH:mm", Liczby.IC) }, { "min", Liczby.Ms(m.Min) }, { "rodzaj", Rodzaj(m) }, { "lim", f(m.NaCelu) }, { "lat", Liczby.Ms(m.Opozn) }, { "real", Liczby.Ms(m.Prawdz) }, { "gu", Liczby.Ms(m.Karta) }, { "gu95", f(m.Karta95) },
-                    { "p50h", gra ? Liczby.Ms(m.P50Gra * 3600.0 / m.SekGra) : "" }, { "p50w", walka ? Liczby.Ms(m.P50Walka.Value * 3600.0 / m.SekWalka.Value) : "" }, { "wmin", walka ? Liczby.Ms(m.SekWalka.Value / 60.0) : "" }, { "p50p", m.Min >= 5 ? Liczby.Ms(Math.Max(0.0, m.P50 - m.P50Gra) * 60.0 / m.Min) : "" }, { "tryb", m.Tryb } };   // p50p: przy mapie i menu
+                    { "p50h", gra ? Liczby.Ms(m.P50Gra * 3600.0 / m.SekGra) : "" }, { "p50w", walka ? Liczby.Ms(m.P50Walka.Value * 3600.0 / m.SekWalka.Value) : "" }, { "wmin", walka ? Liczby.Ms(m.SekWalka.Value / 60.0) : "" }, { "p50p", m.Min >= 5 ? Liczby.Ms(Math.Max(0.0, m.P50 - m.P50Gra) * 60.0 / m.Min) : "" }, { "tryb", m.Tryb }, { "zdh", m.Zdarz.HasValue ? Liczby.Ms(m.Zdarz) : "" } };   // p50p: przy mapie i menu
         }
 
         // ---------- sesja przerwana ----------

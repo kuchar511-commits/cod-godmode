@@ -4787,9 +4787,213 @@
 [
 "Tryb",
 "Mode"
+],
+[
+"OŚ CZASU PRZYCIĘĆ · KAŻDA KLATKA OD 50 MS",
+"STUTTER TIMELINE · EVERY FRAME FROM 50 MS"
+],
+[
+"DOCZYTYWANIE MAPY / DYSK",
+"MAP / DISK LOADING"
+],
+[
+"KOMPUTER LUB SIEĆ",
+"COMPUTER OR NETWORK"
+],
+[
+"NIC SIĘ NIE WYRÓŻNIA",
+"NOTHING STANDS OUT"
+],
+[
+"ZRZUT, KONIEC MECZU, LOBBY",
+"DROP, MATCH END, LOBBY"
+],
+[
+"DUŻO DANYCH MAPY",
+"HEAVY MAP LOADING"
+],
+[
+"Brak dokładnych czasów przycięć dla tej sesji – zapis działa od wersji 2.7",
+"No exact stutter times for this session – recorded since version 2.7"
+],
+[
+"Bez przycięć od 50 ms",
+"No stutters of 50 ms or more"
+],
+[
+"Zrzut, koniec meczu albo lobby",
+"Drop, match end or lobby"
+],
+[
+"Doczytywanie",
+"Loading"
+],
+[
+"Komputer lub sieć",
+"Computer or network"
+],
+[
+"Nic się nie wyróżnia",
+"Nothing stands out"
+],
+[
+"Przycięcie:",
+"Stutter:"
+],
+[
+"doczytywanie mapy",
+"map loading"
+],
+[
+"wolny odczyt z dysku",
+"slow disk read"
+],
+[
+"odczyt z dysku",
+"disk read"
+],
+[
+"karta na 95–100%",
+"GPU at 95–100%"
+],
+[
+"rdzeń procesora na 95–100%",
+"CPU core at 95–100%"
+],
+[
+"Lobby i nierozpoznane",
+"Lobby and unrecognised"
+],
+[
+"Lobby i nierozpoznane:",
+"Lobby and unrecognised:"
+],
+[
+"SYGNAŁ +3 °C",
+"SIGNAL +3 °C"
+],
+[
+"Za mało sesji z ostatnich 21 dni do porównania z początkiem okresu.",
+"Not enough sessions from the last 21 days to compare with the start of the period."
+],
+[
+"Karta grzeje się bardziej niż kiedyś",
+"The GPU runs hotter than it used to"
+],
+[
+"Cel: mniej przycięć w BR. Liczą się tylko mecze BR.",
+"Goal: fewer stutters in BR. Only BR matches count."
+],
+[
+"może być mniej przycięć w BR",
+"may reduce stutters in BR"
+],
+[
+"Pamięć karty dla gry",
+"Game's GPU memory"
+],
+[
+"Tekstury",
+"Textures"
+],
+[
+"mniej przycięć w walce",
+"fewer stutters in combat"
+],
+[
+"W nawiasach: zmiana względem poprzedniego tygodnia",
+"In brackets: change vs the previous week"
+],
+[
+"W nawiasach",
+"In brackets"
+],
+[
+"Brak pomiaru klatek dla tej sesji – działa od 7.11.2026 (PresentMon; konto w grupie „Performance Log Users”)",
+"No frame measurement for this session (PresentMon needs the account in the “Performance Log Users” group)"
+],
+[
+"Brak pomiaru opóźnienia dla tej sesji – działa od 7.11.2026 (znaczniki Reflex z gry)",
+"No latency measurement for this session (it uses the game’s Reflex markers)"
+],
+[
+"Brak podziału na mecze dla tej sesji (za mało pomiarów klatek).",
+"No match split for this session (too few frame measurements)."
 ]
 ],
 "wz": [
+[
+"^Od (\\d\\d\\.\\d\\d) sesje z generatorem klatek – mają inną temperaturę przy tej samej mocy, więc nowy punkt odniesienia dopiero się zbiera \\(sesji: (\\d+)\\)\\.$",
+"Since $1 you play with the frame generator – the temperature at the same power is different, so a new reference is still being collected (sessions: $2)."
+],
+[
+"^Od (\\d\\d\\.\\d\\d) sesje bez generatora klatek – mają inną temperaturę przy tej samej mocy, więc nowy punkt odniesienia dopiero się zbiera \\(sesji: (\\d+)\\)\\.$",
+"Since $1 you play without the frame generator – the temperature at the same power is different, so a new reference is still being collected (sessions: $2)."
+],
+[
+"^(BR|DMZ|Multi): ([\\d.,]+) h, (\\d+)% czasu na limicie( \\([^)]*\\))?, (.+)$",
+"$1: $2 h, $3% of time at cap$4, $T5"
+],
+[
+"^(BR|DMZ|Multi): ([\\d.,]+) h, (\\d+)% czasu na ([^,]+), (.+)$",
+"$1: $2 h, $3% of time at $4, $T5"
+],
+[
+"^(BR|DMZ|Multi): ([\\d.,]+) h, (.+)$",
+"$1: $2 h, $T3"
+],
+[
+"^([\\d.,]+ ms(?: \\([^)]*\\))?), przycięcia (.+)$",
+"$1, stutters $2"
+],
+[
+"^przycięcia ([\\d.,]+/h(?: \\([^)]*\\))?)$",
+"stutters $1"
+],
+[
+"^W trakcie meczów: (\\d+)$",
+"During matches: $1"
+],
+[
+"^doczytywanie: (\\d+)$",
+"loading: $1"
+],
+[
+"^komputer lub sieć: (\\d+)$",
+"computer or network: $1"
+],
+[
+"^nic się nie wyróżnia: (\\d+)$",
+"nothing stands out: $1"
+],
+[
+"^zrzut, koniec meczu i lobby: (\\d+)$",
+"drop, match end and lobby: $1"
+],
+[
+"^Karta jest o (.+) °C cieplejsza przy tej samej mocy niż na początku okresu – sprawdź kurz w wylotach i radiatorze, wolne wloty pod laptopem i temperaturę w pokoju\\.$",
+"The GPU is $1 °C hotter at the same power than at the start of the period – check for dust in the vents and heatsink, keep the intakes under the laptop clear and check the room temperature."
+],
+[
+"^O (.+) °C więcej przy tej samej mocy \\((\\d+) W\\), od kilku sesji\\. Wyczyść wyloty i radiator z kurzu, odsłoń wloty pod laptopem i sprawdź temperaturę w pokoju\\.$",
+"$1 °C more at the same power ($2 W) for several sessions. Clean dust from the vents and heatsink, clear the intakes under the laptop and check the room temperature."
+],
+[
+"^Pamięć karty dla gry: (\\S+) → (\\S+)$",
+"Game's GPU memory: $1 → $2"
+],
+[
+"^Tekstury: najwyższe → wysokie$",
+"Textures: highest → high"
+],
+[
+"^Tekstury: (\\S+) → (\\S+)$",
+"Textures: $1 → $2"
+],
+[
+"^Wątki renderowania: (\\S+) → (\\S+)$",
+"Render threads: $1 → $2"
+],
 [
 "^(\\d+) w (\\d+) min walki · norma do (\\d+)/h$",
 "$1 in $2 min of combat · target up to $3/h"

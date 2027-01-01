@@ -81,11 +81,10 @@ namespace Steadyframe.Core
         }
 
         /// <summary>Obecne ustawienia gry i sterownika stają się wzorcem; poprzedni trafia do kopii zapasowych.</summary>
-        public static bool JakW20;   // tylko porównania: zapis wzorca gubi części bez pliku, jak w 2.0
         public WynikKontroli Zapisz()
         {
             WynikKontroli w = new WynikKontroli(); if (graDziala()) { w.Pominieto = true; w.Wpisy.Add("POMINIETO: gra jest uruchomiona"); return w; } JObj st = null; try { if (File.Exists(Plik)) st = Json.Obiekt(File.ReadAllText(Plik)); } catch (FormatException) { } JObj wz = new JObj();
-            foreach (KeyValuePair<string, string> p in PlikiGry()) { if (p.Value == null || !File.Exists(p.Value)) { if (!JakW20 && p.Key != "ustawienia" && st != null && st.O(p.Key) != null) wz[p.Key] = st[p.Key]; continue; }   /* brak pliku profilu nie kasuje tej części wzorca (2.0 ją gubi) */ string t = File.ReadAllText(p.Value); JObj s = new JObj(); foreach (string k in p.Key == "ustawienia" ? KluczeGry.Ustawienia : p.Key == "profil" ? KluczeGry.Profil : KluczeGry.ProfilWZ) { Match m = Wzor(k).Match(t); if (m.Success) s[k] = m.Groups[2].Value.Trim(); } wz[p.Key] = s; }
+            foreach (KeyValuePair<string, string> p in PlikiGry()) { if (p.Value == null || !File.Exists(p.Value)) { if (p.Key != "ustawienia" && st != null && st.O(p.Key) != null) wz[p.Key] = st[p.Key]; continue; }   /* brak pliku profilu nie kasuje tej części wzorca (2.0 ją gubi) */ string t = File.ReadAllText(p.Value); JObj s = new JObj(); foreach (string k in p.Key == "ustawienia" ? KluczeGry.Ustawienia : p.Key == "profil" ? KluczeGry.Profil : KluczeGry.ProfilWZ) { Match m = Wzor(k).Match(t); if (m.Success) s[k] = m.Groups[2].Value.Trim(); } wz[p.Key] = s; }
             if (wz.O("ustawienia") == null) { w.Wpisy.Add("BRAK PLIKU GRY - wzorzec bez zmian"); return w; }
             if (st != null && st.O("audio") != null) wz["audio"] = st["audio"]; JObj nv = NvidiaTeraz() ?? (st != null ? st.O("nvidia") : null); if (nv != null) wz["nvidia"] = nv;
             if (st != null) foreach (string p in wz.Klucze) { if (p == "audio") continue; JObj n = wz.O(p), b = st.O(p); foreach (string k in n.Klucze) if (b == null || !b.Ma(k)) w.Wpisy.Add("Nowy klucz (" + p + "): " + k + " = " + n.T(k)); else if (!Ten(b.T(k), n.T(k))) w.Wpisy.Add("Zmiana (" + p + "): " + k + "  " + b.T(k) + " -> " + n.T(k)); }

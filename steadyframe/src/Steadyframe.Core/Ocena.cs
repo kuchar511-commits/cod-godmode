@@ -60,7 +60,7 @@ namespace Steadyframe.Core
     public sealed class Ocena
     {
         static readonly CultureInfo PL = CultureInfo.GetCultureInfo("pl-PL"); readonly Historia h; public bool Starlink, LegionToolkit, Dlss33; public string PominPlik = ""; /// <summary>Tylko do porównania ze skryptami: przy remisie najpierw informacja.</summary>
-        public bool RemisInformacja; public Trend TrendTeraz; public string Analiza = "";
+        public Trend TrendTeraz; public string Analiza = "";
         public Ocena(Historia hist) { h = hist; }
 
         public string StanKlatek(double? naCelu, double limit, double? graMin, bool naZywo)
@@ -123,7 +123,7 @@ namespace Steadyframe.Core
                 List<string> cz = new List<string>(); if (k != null) cz.Add("klatki " + k.Fps + " fps (1% low " + k.Low1 + ", przycięć ≥50 ms" + (k.P50Walka.HasValue ? " w walce: " + k.P50Walka : k.P50Mecze.HasValue ? " w meczach: " + k.P50Mecze : k.P50Gra.HasValue ? " w grze: " + k.P50Gra : ": " + k.P50) + ")");
                 if (g != null) cz.Add("karta " + g.SrObc + "%"); if (c != null) cz.Add("procesor " + c.SrCalosc + "% (rdzeń " + c.SrRdzen + "%)"); if (l != null && l.PingSr.HasValue) cz.Add("ping " + l.PingSr + " ms"); return new Rada { Tekst = "wszystko w normie" + (cz.Count > 0 ? ": " + string.Join(", ", cz) : "") + ".", Stan = "ok" };
             }
-            List<R> top = r.OrderByDescending(x => x.W).ThenBy(x => (x.S == "info") == RemisInformacja ? 0 : 1).Take(2).ToList();   // przy równej wadze najpierw rada, z którą można coś zrobić
+            List<R> top = r.OrderByDescending(x => x.W).ThenBy(x => x.S == "info" ? 1 : 0).Take(2).ToList();   // przy równej wadze najpierw rada, z którą można coś zrobić
              return new Rada { Tekst = string.Join(" ", top.Select((x, i) => i == 0 ? x.T : Duza(x.T))), Stan = top[0].S };
         }
         public static string Duza(string s) { return string.IsNullOrEmpty(s) ? s : s.Substring(0, 1).ToUpper() + s.Substring(1); }

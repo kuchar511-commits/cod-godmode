@@ -69,16 +69,16 @@ namespace Steadyframe.Core
     /// <summary>Stan Autopilota w autopilot.json – ten sam plik i układ co w 2.0.</summary>
     public sealed class StanAutopilota
     {
-        public bool Wl; public string Zgoda = "", Info = ""; public List<string> Lista = new List<string> { "model", "czasteczki", "modele", "teren", "swiatlo" }; public TestAutopilota Test; public List<ZmianaUstawienia> Wgrane = new List<ZmianaUstawienia>();
+        public bool Wl; public string Zgoda = "", Info = ""; public List<string> Lista = new List<string> { "model", "czasteczki", "modele", "teren", "swiatlo", "pamiec", "tekstury", "watki" }; public TestAutopilota Test; public List<ZmianaUstawienia> Wgrane = new List<ZmianaUstawienia>();
         public static StanAutopilota Wczytaj(string p)
         {
             StanAutopilota s = new StanAutopilota(); JObj j; try { if (!File.Exists(p)) return s; j = Json.Obiekt(File.ReadAllText(p)); } catch (FormatException) { return s; }
-            s.Wl = j.B("wl"); s.Zgoda = j.T("zgoda"); s.Info = j.T("info"); if (j["lista"] != null) s.Lista = j.Lista("lista").Select(Json.Tekst).Where(x => x.Length > 0).ToList(); foreach (JObj w in j.Lista("wgrze").OfType<JObj>()) if (w.T("k").Length > 0) s.Wgrane.Add(new ZmianaUstawienia { K = w.T("k"), B = w.T("w") });
+            s.Wl = j.B("wl"); s.Zgoda = j.T("zgoda"); s.Info = j.T("info"); if (j["lista"] != null) s.Lista = j.Lista("lista").Select(Json.Tekst).Where(x => x.Length > 0).ToList(); if (j["lista"] != null && !j.B("plynnosc")) s.Lista.AddRange(Autopilot.Plynnosc.Where(x => !s.Lista.Contains(x)));   /* lista sprzed 2.8 */ foreach (JObj w in j.Lista("wgrze").OfType<JObj>()) if (w.T("k").Length > 0) s.Wgrane.Add(new ZmianaUstawienia { K = w.T("k"), B = w.T("w") });
             JObj t = j.O("test"); if (t == null) return s; s.Test = new TestAutopilota { Id = t.T("id"), Nazwa = t.T("nazwa"), Kierunek = t.T("kierunek"), Start = t.T("start"), Kopia = t.T("kopia"), Wersje = t.T("wersje"), Zmiany = t.Lista("zmiany").OfType<JObj>().Select(z => new ZmianaUstawienia { K = z.T("k"), A = z.T("a"), B = z.T("b") }).ToList(), Sesje = t.Lista("sesje").OfType<JObj>().Select(x => new SesjaTestu { Plik = x.T("plik"), Wariant = x.T("war"), Czas = x.T("czas") }).ToList() }; return s;
         }
         public void Zapisz(string p)
         {
-            JObj j = new JObj(); j["wl"] = Wl; j["zgoda"] = Zgoda; j["lista"] = Lista; JObj t = null;
+            JObj j = new JObj(); j["wl"] = Wl; j["zgoda"] = Zgoda; j["lista"] = Lista; j["plynnosc"] = true; JObj t = null;
             if (Test != null) { t = new JObj(); t["id"] = Test.Id; t["nazwa"] = Test.Nazwa; t["kierunek"] = Test.Kierunek; t["zmiany"] = Test.Zmiany.Select(z => { JObj o = new JObj(); o["k"] = z.K; o["a"] = z.A; o["b"] = z.B; return o; }).ToList(); t["start"] = Test.Start; t["kopia"] = Test.Kopia; t["wersje"] = Test.Wersje; t["sesje"] = Test.Sesje.Select(x => { JObj o = new JObj(); o["plik"] = x.Plik; o["war"] = x.Wariant; o["czas"] = x.Czas; return o; }).ToList(); }
             j["test"] = t; j["info"] = Info; j["wgrze"] = Wgrane.Select(z => { JObj o = new JObj(); o["k"] = z.K; o["w"] = z.B; return o; }).ToList(); Pliki.ZapiszBezpiecznie(p, Json.Zapisz(j), false);
         }
@@ -137,7 +137,7 @@ namespace Steadyframe.Core
             if (s.Test == null)
             {
                 if (!File.Exists(Wzorzec)) return ""; Propozycja p = Autopilot.Kolejka(h, File.ReadAllText(Wzorzec), s.Lista, 1).FirstOrDefault(); if (p == null) return ""; string kd = Path.Combine(katalog, "_kopie_zapasowe"), k = "COD_wzorzec.json.backup_" + DateTime.Now.ToString("yyyyMMdd_HHmmss", Liczby.IC) + "_autopilot"; Directory.CreateDirectory(kd); File.Copy(Wzorzec, Path.Combine(kd, k), true);
-                s.Test = new TestAutopilota { Id = p.Id, Nazwa = p.Nazwa, Kierunek = p.Szybciej ? "szybciej" : "ladniej", Start = DateTime.Now.ToString("s", Liczby.IC), Kopia = k, Wersje = WersjeTeraz(h), Zmiany = new List<ZmianaUstawienia> { new ZmianaUstawienia { K = p.Klucz, A = p.A, B = p.B } } }; log("Autopilot: nowy test – " + p.Nazwa);
+                s.Test = new TestAutopilota { Id = p.Id, Nazwa = p.Nazwa, Kierunek = p.Kierunek, Start = DateTime.Now.ToString("s", Liczby.IC), Kopia = k, Wersje = WersjeTeraz(h), Zmiany = new List<ZmianaUstawienia> { new ZmianaUstawienia { K = p.Klucz, A = p.A, B = p.B } } }; log("Autopilot: nowy test – " + p.Nazwa);
             }
             TestAutopilota t = s.Test; string w = WersjeTeraz(h); if (t.Wersje != w) { t.Wersje = w; if (t.Sesje.Count > 0) { t.Sesje.Clear(); log("Autopilot: aktualizacja gry, sterownika lub Windows – test liczony od nowa"); } }
             t.Sesje.RemoveAll(x => string.IsNullOrEmpty(x.Plik)); List<MeczH>[] g = Autopilot.Grupy(h, t); MeczH om = g[0].Concat(g[1]).OrderBy(m => m.T).LastOrDefault(); string tr = om != null ? om.Tryb : ""; int a = g[0].Count(m => m.Tryb == tr), b = g[1].Count(m => m.Tryb == tr);   /* ten sam tryb co ostatnio */ string ost = t.Sesje.Count > 0 ? t.Sesje[t.Sesje.Count - 1].Wariant : "B", war = b < a ? "B" : a < b ? "A" : ost == "A" ? "B" : "A";
@@ -147,7 +147,7 @@ namespace Steadyframe.Core
         /// <summary>Po sesji: rajdy przypisane do wariantu, decyzja bez klikania.</summary>
         public void PoSesji(string plikLacza)
         {
-            StanAutopilota s = StanAutopilota.Wczytaj(Plik); TestAutopilota t = s.Test; if (t == null || string.IsNullOrEmpty(plikLacza) || t.Sesje.Count == 0 || !string.IsNullOrEmpty(t.Sesje[t.Sesje.Count - 1].Plik)) return; t.Sesje[t.Sesje.Count - 1].Plik = plikLacza; s.Zapisz(Plik); WynikTestu w = Autopilot.Wynik(historia(), t); int cel = 2 * Autopilot.Rajdy;
+            StanAutopilota s = StanAutopilota.Wczytaj(Plik); TestAutopilota t = s.Test; if (t == null || string.IsNullOrEmpty(plikLacza) || t.Sesje.Count == 0 || !string.IsNullOrEmpty(t.Sesje[t.Sesje.Count - 1].Plik)) return; t.Sesje[t.Sesje.Count - 1].Plik = plikLacza; s.Zapisz(Plik); WynikTestu w = Autopilot.Wynik(historia(), t); int cel = w.Cel;
             log("Autopilot: " + t.Nazwa + " – rajdy " + w.Policzone + " z " + cel + (w.Decyzja.Length == 0 ? " · " + w.Stan : "") + (w.NA > 0 && w.NB > 0 ? " · opóźnienie A " + Liczby.Ms(w.OpoznA) + " / B " + Liczby.Ms(w.OpoznB) + " ms" : "")); if (w.Decyzja.Length > 0) Zakoncz(w.Decyzja, w.Powod, w);
         }
         static string F(double? v) { return v.HasValue ? Math.Round(v.Value, 1).ToString(Liczby.IC).Replace('.', ',') : ""; }

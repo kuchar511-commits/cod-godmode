@@ -60,7 +60,7 @@ namespace Steadyframe
             if (otoczenie == null)
             {
                 Historia h = new Historia(S.Katalog, PlikGry.Wczytaj(Path.Combine(S.Gra, "s.1.0.cod26.txt")), ust.TrybGry, DateTime.Now); otoczenie = new Otoczenie { Komputer = komputer, CelGry = h.Etykieta(null), Platforma = pl.Id, PlatformaNazwa = pl.Nazwa, LegionToolkit = File.Exists(Sprawdzenie.LegionExe), OptLegion = ust.Wl("optLegion"), Ukryte = ukryte };
-                StanAutopilota a = StanAutopilota.Wczytaj(S.Autopilot); if (a.Wl && a.Test != null) { WynikTestu n = Autopilot.Wynik(h, a.Test); otoczenie.ApNazwa = a.Test.Nazwa; otoczenie.ApStan = n.Stan; otoczenie.ApCel = 2 * Autopilot.Rajdy; otoczenie.ApN = n.Policzone; otoczenie.ApF = otoczenie.ApN / (double)otoczenie.ApCel; }
+                StanAutopilota a = StanAutopilota.Wczytaj(S.Autopilot); if (a.Wl && a.Test != null) { WynikTestu n = Autopilot.Wynik(h, a.Test); otoczenie.ApNazwa = a.Test.Nazwa; otoczenie.ApStan = n.Stan; otoczenie.ApCel = n.Cel; otoczenie.ApN = n.Policzone; otoczenie.ApF = otoczenie.ApN / (double)otoczenie.ApCel; }
             }
             bool b; int? p; otoczenie.Zasilacz = Komputer.Zasilacz(out b, out p); otoczenie.MaBaterie = b; otoczenie.Bateria = p; otoczenie.Teraz = DateTime.Now; otoczenie.Sprawdzam = sprawdzam; otoczenie.GraDziala = gra; return otoczenie;
         }

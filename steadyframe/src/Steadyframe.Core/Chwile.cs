@@ -64,6 +64,52 @@ namespace Steadyframe.Core
         public void Dispose() { stop.Set(); watek.Join(5000); }
     }
 
+    /// <summary>Środek meczu (bez zrzutu i końca rundy) i progi „dużo jak na ten mecz”.</summary>
+    public sealed class ProgiMeczu { public long Od, Do; public int Mapa; public double Dysk; }
+    /// <summary>Odczytany plik chwil: przycięcia, doczytane fragmenty mapy i dysk co sekundę.</summary>
+    public sealed class PlikChwil
+    {
+        public readonly List<Przyciecie> Przyciecia = new List<Przyciecie>(); readonly Dictionary<long, int> mapa = new Dictionary<long, int>(); readonly Dictionary<long, double[]> dysk = new Dictionary<long, double[]>(); public bool JestMapa { get { return mapa.Count > 0; } } public bool JestDysk { get { return dysk.Count > 0; } }
+        public PlikChwil(string plik)
+        {
+            foreach (string x in Csv.Linie(plik)) { string[] k = x.Split(';'); double t; if (k.Length < 2 || !double.TryParse(k[1], System.Globalization.NumberStyles.Float, Liczby.IC, out t)) continue; long s = (long)Math.Floor(t / 1000); if (k[0] == "m") { int n; mapa.TryGetValue(s, out n); mapa[s] = n + 1; } else if (k[0] == "d" && k.Length >= 4) dysk[s] = new[] { Liczby.Parse(k[2]) ?? 0, Liczby.Parse(k[3]) ?? 0 }; else if (k[0] == "p") Przyciecia.Add(new Przyciecie { T = t, Ms = k.Length > 2 ? Liczby.Parse(k[2]) ?? 50 : 50 }); } Przyciecia.Sort((a, b) => a.T.CompareTo(b.T));
+        }
+        static PlikChwil ost; static string klucz; static readonly object blok = new object(); /// <summary>Ostatnio czytany plik zostaje w pamięci tylko na czas liczenia jednej sesji (trzy analizy czytają to samo).</summary>
+        public static PlikChwil Wczytaj(string plik) { FileInfo f = new FileInfo(plik); string k = f.FullName + "|" + f.Length + "|" + f.LastWriteTimeUtc.Ticks; lock (blok) { if (k != klucz) { ost = new PlikChwil(plik); klucz = k; } return ost; } } public static void Zwolnij() { lock (blok) { ost = null; klucz = null; } }
+        /// <summary>Seria przycięć obok siebie (do 2 s) = jedno zdarzenie; klatki od 300 ms to ekrany ładowania.</summary>
+        public List<Przyciecie> Zdarzenia() { List<Przyciecie> w = new List<Przyciecie>(); double ost = double.MinValue; foreach (Przyciecie p in Przyciecia) { if (p.Ms >= 300) continue; if (p.T - ost > 2000) w.Add(p); ost = p.T; } return w; }
+        int Mapa4(long s) { int r = 0, n; for (long q = s - 4; q <= s; q++) if (mapa.TryGetValue(q, out n)) r += n; return r; }
+        public ProgiMeczu Progi(Mecz m)
+        {
+            ProgiMeczu g = new ProgiMeczu { Od = (long)(m.Od / 1000) + 90, Do = (long)(m.Do / 1000) - 30 }; if (g.Do - g.Od < 120) return null; List<double> mb = new List<double>(); List<int> mp = new List<int>(); for (long s = g.Od; s <= g.Do; s++) { double[] v; mb.Add(dysk.TryGetValue(s, out v) ? v[0] : 0); mp.Add(Mapa4(s)); }
+            mb.Sort(); mp.Sort(); g.Dysk = Math.Max(20, mb[(int)(0.9 * (mb.Count - 1))]); g.Mapa = Math.Max(2, mp[(int)(0.9 * (mp.Count - 1))]); return g;   // mapa doczytuje się prawie cały czas – liczą się tylko chwile, gdy idzie jej najwięcej
+        }
+        public bool DuzaMapa(long s, ProgiMeczu g) { return Mapa4(s) > g.Mapa; } public bool DuzyDysk(long s, ProgiMeczu g) { double[] v; for (long q = s - 2; q <= s + 1; q++) if (dysk.TryGetValue(q, out v) && v[0] > g.Dysk) return true; return false; } public bool WolnyDysk(long s) { double[] v; for (long q = s - 2; q <= s + 1; q++) if (dysk.TryGetValue(q, out v) && v[1] >= 15) return true; return false; }
+        /// <summary>Zdarzenia w środku meczu na godzinę – bez zrzutu, końca rundy i ładowania, więc mniej przypadku niż w „przycięciach w walce”.</summary>
+        public double? NaGodzine(Mecz m, List<Przyciecie> zd) { ProgiMeczu g = Progi(m); return g == null ? (double?)null : Math.Round(zd.Count(p => p.T / 1000 >= g.Od && p.T / 1000 <= g.Do) * 3600.0 / (g.Do - g.Od + 1), 1); }
+        public static void Uzupelnij(string plikLacza, List<Mecz> l) { string p = ZapisChwil.PlikObok(plikLacza); if (!File.Exists(p) || l.Count == 0) return; PlikChwil f = PlikChwil.Wczytaj(p); List<Przyciecie> zd = f.Zdarzenia(); foreach (Mecz m in l) if (m.JestMeczem) m.Zdarz = f.NaGodzine(m, zd); }
+    }
+
+    /// <summary>Jedno przycięcie na osi czasu: Rodzaj „l” = ładowanie, zrzut albo koniec rundy, „d” = doczytywanie, „s” = komputer lub sieć, „n” = nic się nie wyróżnia.</summary>
+    public sealed class PunktOsi { public double T, Ms; public string Rodzaj = "n"; public List<string> Co = new List<string>(); }
+    public static class OsPrzyciec
+    {
+        /// <summary>null = sesja sprzed dokładnych pomiarów (przed wersją 2.7). pasy: okresy dużego doczytywania mapy i dysku { od, do, 0 = mapa / 1 = dysk }.</summary>
+        public static List<PunktOsi> Policz(string plikLacza, List<Mecz> mecze, List<double[]> pasy)
+        {
+            string p = ZapisChwil.PlikObok(plikLacza); if (!File.Exists(p)) return null; PlikChwil f = PlikChwil.Wczytaj(p); List<Okno> w = Podzial.Okna(plikLacza) ?? new List<Okno>(); double pS = w.Where(x => x.Ping.HasValue).Select(x => x.Ping.Value).DefaultIfEmpty(30).Average(), ping = Math.Max(100, 2 * pS); double? dM = Liczby.Mediana(w.Select(x => x.Dpc)); double dpc = Math.Max(20, 1.6 * (dM ?? 0));
+            var mm = mecze.Where(m => m.JestMeczem).Select(m => new { M = m, G = f.Progi(m) }).ToList(); foreach (var m in mm) if (m.G != null) for (int k = 0; k < 2; k++) { double od = -1; for (long s = m.G.Od; s <= m.G.Do + 1; s++) { bool t = s <= m.G.Do && (k == 0 ? f.DuzaMapa(s, m.G) : f.DuzyDysk(s, m.G)); if (t && od < 0) od = s; if (!t && od >= 0) { pasy.Add(new[] { od * 1000, s * 1000.0, k }); od = -1; } } }
+            List<PunktOsi> l = new List<PunktOsi>(); int oi = 0; foreach (Przyciecie x in f.Przyciecia)
+            {
+                PunktOsi q = new PunktOsi { T = x.T, Ms = Math.Round(x.Ms) }; long s = (long)Math.Floor(x.T / 1000); var m = mm.FirstOrDefault(y => x.T >= y.M.Od && x.T <= y.M.Do); ProgiMeczu g = m != null ? m.G : null; if (g == null || s < g.Od || s > g.Do || x.Ms >= 300) { q.Rodzaj = "l"; l.Add(q); continue; }
+                if (f.DuzaMapa(s, g)) q.Co.Add("doczytywanie mapy"); if (f.WolnyDysk(s)) q.Co.Add("wolny odczyt z dysku"); else if (f.DuzyDysk(s, g)) q.Co.Add("odczyt z dysku"); int dc = q.Co.Count; while (oi < w.Count && w[oi].T < x.T) oi++; Okno o = oi < w.Count && w[oi].T - x.T <= 10000 ? w[oi] : null;   // okno 5 s, w którym było przycięcie
+                if (o != null) { if (o.KartaProc >= 95) q.Co.Add("karta na 95–100%"); if (string.Equals(o.Limit, "moc", StringComparison.OrdinalIgnoreCase)) q.Co.Add("limit mocy karty"); if (o.RdzenMaks >= 95) q.Co.Add("rdzeń procesora na 95–100%"); if (!o.Ping.HasValue || o.Ping > ping) q.Co.Add("skok pingu"); if (o.Dpc >= dpc) q.Co.Add("przerwania sterowników"); if (o.Tlo.Length > 0) q.Co.Add("program w tle: " + Regex.Replace(o.Tlo.Split('|')[0], @"\s+[\d,]+( MB/s|%).*$", "")); }
+                q.Rodzaj = dc > 0 ? "d" : q.Co.Count > 0 ? "s" : "n"; l.Add(q);
+            }
+            return l;
+        }
+    }
+
     public sealed class Czynnik
     {
         public string Id, Nazwa; public int N, Z; public double Zwykle; public double? Wariancja;   // N przycięć, Z z czynnikiem; Zwykle = udział czasu z czynnikiem
@@ -115,17 +161,11 @@ namespace Steadyframe.Core
         }
         static void Sekundy(string plik, List<Mecz> l, Action<string, bool, int> dod, List<double> prz, AnalizaPrzyciec a)
         {
-            Dictionary<long, int> mapa = new Dictionary<long, int>(); Dictionary<long, double[]> dysk = new Dictionary<long, double[]>(); Dictionary<long, int> p = new Dictionary<long, int>(); List<double> wszystkie = new List<double>();
-            foreach (string x in Csv.Linie(plik)) { string[] k = x.Split(';'); double t; if (k.Length < 2 || !double.TryParse(k[1], System.Globalization.NumberStyles.Float, Liczby.IC, out t)) continue; long s = (long)Math.Floor(t / 1000); if (k[0] == "m") { int n; mapa.TryGetValue(s, out n); mapa[s] = n + 1; } else if (k[0] == "d" && k.Length >= 4) dysk[s] = new[] { Liczby.Parse(k[2]) ?? 0, Liczby.Parse(k[3]) ?? 0 }; else if (k[0] == "p") { if (k.Length < 3 || Liczby.Parse(k[2]) < 300) wszystkie.Add(t); } }
-            wszystkie.Sort(); double ost = double.MinValue; foreach (double t in wszystkie) { if (t - ost > 2000) p[(long)Math.Floor(t / 1000)] = 1; ost = t; } a.Chwile = true; a.N = 0; bool jestMapa = mapa.Count > 0, jestDysk = dysk.Count > 0;
+            PlikChwil f = PlikChwil.Wczytaj(plik); List<double> wszystkie = f.Przyciecia.Where(p => p.Ms < 300).Select(p => p.T).ToList(); HashSet<long> zd = new HashSet<long>(f.Zdarzenia().Select(p => (long)Math.Floor(p.T / 1000))); a.Chwile = true; a.N = 0;
             foreach (Mecz m in l)
             {
-                long od = (long)(m.Od / 1000) + 90, d = (long)(m.Do / 1000) - 30; if (d - od < 120) continue; prz.AddRange(wszystkie.Where(t => t / 1000 >= od && t / 1000 <= d)); List<double> mb = new List<double>(); for (long s = od; s <= d; s++) { double[] v; mb.Add(dysk.TryGetValue(s, out v) ? v[0] : 0); } mb.Sort(); double prog = Math.Max(20, mb[(int)(0.9 * (mb.Count - 1))]); Func<long, int> pl = s => { int r = 0, n; for (long q = s - 4; q <= s; q++) if (mapa.TryGetValue(q, out n)) r += n; return r; }; List<int> mp9 = new List<int>(); for (long s = od; s <= d; s++) mp9.Add(pl(s)); mp9.Sort(); int progM = Math.Max(2, mp9[(int)(0.9 * (mp9.Count - 1))]);   // mapa doczytuje się prawie cały czas – liczą się tylko chwile, gdy idzie jej najwięcej
-                for (long s = od; s <= d; s++)
-                {
-                    int ile; p.TryGetValue(s, out ile); a.N += ile; bool mp = pl(s) > progM, ds = false, wo = false; for (long q = s - 2; q <= s + 1; q++) { double[] v; if (dysk.TryGetValue(q, out v)) { if (v[0] > prog) ds = true; if (v[1] >= 15) wo = true; } }   // ta sama sekunda ±: znacznik klatki przychodzi z małym opóźnieniem
-                    if (jestMapa) dod("mapa", mp, ile); if (jestDysk) { dod("dysk", ds, ile); dod("wolny", wo, ile); }
-                }
+                ProgiMeczu g = f.Progi(m); if (g == null) continue; prz.AddRange(wszystkie.Where(t => t / 1000 >= g.Od && t / 1000 <= g.Do));
+                for (long s = g.Od; s <= g.Do; s++) { int ile = zd.Contains(s) ? 1 : 0; a.N += ile; if (f.JestMapa) dod("mapa", f.DuzaMapa(s, g), ile); if (f.JestDysk) { dod("dysk", f.DuzyDysk(s, g), ile); dod("wolny", f.WolnyDysk(s), ile); } }
             }
         }
         /// <summary>Stały odstęp między przycięciami (5–120 s), np. program odzywający się co 30 s; 0 = brak rytmu.</summary>

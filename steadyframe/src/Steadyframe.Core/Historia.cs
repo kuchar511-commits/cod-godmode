@@ -9,7 +9,7 @@ namespace Steadyframe.Core
 {
     public sealed class MeczH
     {
-        public DateTime T; public double? Min, NaCelu, Opozn, Prawdz, Karta95, P50Godz, P50Walka, MinWalki, P50Mapa; public string Rodzaj, Plik, Tryb = ""; public bool Bez;
+        public DateTime T; public double? Min, NaCelu, Opozn, Prawdz, Karta95, P50Godz, P50Walka, MinWalki, P50Mapa, Zdarz; public string Rodzaj, Plik, Tryb = ""; public bool Bez;
     }
     public sealed class Norma { public int N; public double NaCelu; public double? Opozn; }
     public sealed class WynikWelcha { public double A, B, D, T; public int Pewnosc; }
@@ -19,7 +19,8 @@ namespace Steadyframe.Core
     public sealed class Rekordy { public List<string> Lista = new List<string>(); public MeczH NajCel, NajOpozn; public int SeriaM, SeriaMMax, SeriaS, SeriaSMax; public bool Czysta; }
     public sealed class PorownanieZmiany { public string Skladnik, W; public double Przed, Po; public int NPrzed, NPo; }
     public sealed class Trend { public double NaCeluTeraz, NaCelu; public double? Opozn; public int N, NHist; }
-    public sealed class Tydzien { public int N, NL, NC; public double Godz; public double? Opozn, Ping, PrzMecze, PrzWalka, Lekkie, Ciezkie, KartaC, LimitMocy; }
+    public sealed class Tydzien { public int N, NL, NC; public double Godz; public List<TydzienTrybu> Tryby = new List<TydzienTrybu>(); public double? Opozn, Ping, PrzMecze, PrzWalka, Lekkie, Ciezkie, KartaC, LimitMocy; }
+    public sealed class TydzienTrybu { public string Tryb; public int N; public double Godz; public double? NaCelu, Opozn, PrzWalka; }
     public sealed class PodsumowanieTygodnia { public DateTime Od, Do; public Tydzien A, B; public double? NajC, NajL; public string Tytul, Tekst; public bool Ostrzezenie; }
 
     public sealed class Historia
@@ -116,7 +117,7 @@ namespace Steadyframe.Core
                 { DateTime? s = Czas.ZPliku("lacze_" + m.Groups[1].Value + "_" + m.Groups[2].Value); if (s.HasValue) { double p = (s.Value - popDo.Value).TotalMinutes; lacz = p >= -1 && p <= 3 && (od.Value - s.Value).TotalMinutes <= 3; } string t1 = pop.T("tryb"), t2 = r.T("tryb"); if (t1.Length > 0 && t2.Length > 0 && t1 != t2) lacz = false; }
                 if (!lacz) { pop = r.Kopia(); popDo = d; popPlik = plik; wyn.Add(pop); continue; }
                 double m1 = Liczby.Parse0(pop["min"]), m2 = Liczby.Parse0(r["min"]), w1 = Liczby.Parse0(pop["wmin"]), w2 = Liczby.Parse0(r["wmin"]);
-                foreach (string k in new[] { "lim", "lat", "real", "gu", "gu95", "p50h", "p50p", "p50w" })
+                foreach (string k in new[] { "lim", "lat", "real", "gu", "gu95", "p50h", "p50p", "p50w", "zdh" })
                 {
                     if (!pop.Ma(k)) continue; double? a = pop.L(k), b = r.L(k); double q1 = k == "p50w" ? w1 : m1, q2 = k == "p50w" ? w2 : m2;
                     pop[k] = Txt(a.HasValue && b.HasValue && q1 + q2 > 0 ? Math.Round((a.Value * q1 + b.Value * q2) / (q1 + q2), 1) : a ?? b);
@@ -141,7 +142,7 @@ namespace Steadyframe.Core
                         if (d1.HasValue && o2.HasValue && ZmianaInstancji(Liczby.Parse0(w[i]["min"]), (o2.Value - d1.Value).TotalMinutes) && Dmz(w[i])) continue;
                     }
                     Wiersz r = w[i]; DateTime? t = Czas.Minuta(r["data"] + " " + r["od"]); if (!t.HasValue) continue; string pl = r.T("plik_lacza"); bool bz; if (!celBez.TryGetValue(pl, out bz)) bz = BezTeraz;
-                    wyn.Add(new MeczH { T = t.Value, Min = r.L("min"), Rodzaj = r.T("rodzaj"), NaCelu = r.L("lim"), Opozn = r.L("lat"), Prawdz = r.L("real"), Karta95 = r.L("gu95"), P50Godz = r.L("p50h"), P50Walka = r.L("p50w"), MinWalki = r.L("wmin"), P50Mapa = r.L("p50p"), Plik = pl, Bez = bz, Tryb = TrybWiersza(r) });
+                    wyn.Add(new MeczH { T = t.Value, Min = r.L("min"), Rodzaj = r.T("rodzaj"), NaCelu = r.L("lim"), Opozn = r.L("lat"), Prawdz = r.L("real"), Karta95 = r.L("gu95"), P50Godz = r.L("p50h"), P50Walka = r.L("p50w"), MinWalki = r.L("wmin"), P50Mapa = r.L("p50p"), Zdarz = r.L("zdh"), Plik = pl, Bez = bz, Tryb = TrybWiersza(r) });
                 }
                 mecze = wyn.OrderBy(x => x.T).ToList(); return mecze;
             }
@@ -282,11 +283,16 @@ namespace Steadyframe.Core
                 foreach (SesT x in s) if (x.PM.HasValue && x.MM > 0) { p += x.PM.Value; q += x.MM.Value; } else if (x.PG.HasValue && x.GM > 0) { p += x.PG.Value; q += x.GM.Value; }
                 foreach (MeczH x in m) if (x.P50Walka.HasValue && x.MinWalki > 0) { wP += x.P50Walka.Value * x.MinWalki.Value / 60.0; wM += x.MinWalki.Value; }
                 List<MeczH> mL = m.Where(x => x.Rodzaj == "lekki").ToList(), mC = m.Where(x => x.Rodzaj == "ciezki").ToList(); Func<MeczH, double?> lim = x => x.Bez == bezT ? x.NaCelu : null; List<SesT> s20 = s.Where(x => x.Min >= 20).ToList();
-                return new Tydzien { N = s.Count, Godz = s.Count > 0 ? s.Sum(x => x.Min.Value) / 60.0 : 0.0, Opozn = Liczby.SredniaWazona(s, x => x.Opozn, x => x.Min), Ping = Liczby.SredniaWazona(s, x => x.Ping, x => x.Min), PrzMecze = q >= 10 ? p * 60.0 / q : (double?)null, PrzWalka = wM >= 10 ? wP * 60.0 / wM : (double?)null,
+                return new Tydzien { Tryby = TrybyTygodnia(m, bezT), N = s.Count, Godz = s.Count > 0 ? s.Sum(x => x.Min.Value) / 60.0 : 0.0, Opozn = Liczby.SredniaWazona(s, x => x.Opozn, x => x.Min), Ping = Liczby.SredniaWazona(s, x => x.Ping, x => x.Min), PrzMecze = q >= 10 ? p * 60.0 / q : (double?)null, PrzWalka = wM >= 10 ? wP * 60.0 / wM : (double?)null,
                     Lekkie = Liczby.SredniaWazona(mL, lim, x => x.Min), Ciezkie = Liczby.SredniaWazona(mC, lim, x => x.Min), NL = mL.Count, NC = mC.Count, KartaC = Liczby.SredniaWazona(s20, x => x.C, x => x.Min), LimitMocy = Liczby.SredniaWazona(s20, x => x.Lm, x => x.Min) };
             };
             Tydzien naj = null; for (int i = 1; i <= 4; i++) { Tydzien t = licz(pon.AddDays(-7 * i), pon.AddDays(-7 * (i - 1))); if (t.KartaC.HasValue && (naj == null || t.KartaC < naj.KartaC)) naj = t; }
             PodsumowanieTygodnia w = new PodsumowanieTygodnia { Od = pon, Do = pon.AddDays(6), A = licz(pon, pon.AddDays(7)), B = licz(pon.AddDays(-7), pon), NajC = naj != null ? naj.KartaC : null, NajL = naj != null ? naj.LimitMocy : null }; Opisz(w); return w;
+        }
+        /// <summary>Mecze tygodnia osobno dla BR, DMZ i multi (średnie ważone czasem meczu albo walki).</summary>
+        static List<TydzienTrybu> TrybyTygodnia(List<MeczH> m, bool bez)
+        {
+            return new[] { "wz", "dmz", "mp" }.Select(t => m.Where(x => x.Tryb == t).ToList()).Where(l => l.Count > 0).Select(l => { double wm = l.Where(x => x.P50Walka.HasValue).Sum(x => x.MinWalki ?? 0); return new TydzienTrybu { Tryb = l[0].Tryb, N = l.Count, Godz = l.Sum(x => x.Min ?? 0) / 60.0, NaCelu = Liczby.SredniaWazona(l, x => x.Bez == bez ? x.NaCelu : null, x => x.Min), Opozn = Liczby.SredniaWazona(l, x => x.Opozn, x => x.Min), PrzWalka = wm >= 10 ? Liczby.SredniaWazona(l, x => x.P50Walka, x => x.MinWalki) : null }; }).ToList();
         }
         static string Roz(double? x, double? y, double prog)
         {
@@ -296,11 +302,15 @@ namespace Steadyframe.Core
         void Opisz(PodsumowanieTygodnia p)
         {
             Tydzien a = p.A, b = p.B; if (a.N == 0) return; List<string> cz = new List<string>(); Func<double?, string> c0 = v => ((int)Math.Round(v.Value)).ToString(Liczby.IC);
-            List<string> k = new List<string>(); if (a.Lekkie.HasValue) k.Add("lekkie " + c0(a.Lekkie) + "%" + Roz(a.Lekkie, b.Lekkie, 2)); if (a.Ciezkie.HasValue) k.Add("ciężkie " + c0(a.Ciezkie) + "%" + Roz(a.Ciezkie, b.Ciezkie, 2)); if (k.Count > 0) cz.Add(Etykieta(null) + " – " + string.Join(", ", k));
-            if (a.Opozn.HasValue) cz.Add("opóźnienie " + Liczby.Ms(a.Opozn) + " ms" + Roz(a.Opozn, b.Opozn, 0.3));
-            if (a.PrzWalka.HasValue) cz.Add("przycięcia w walce " + Liczby.Ms(a.PrzWalka) + "/h" + Roz(a.PrzWalka, b.PrzWalka, 0.9)); else if (a.PrzMecze.HasValue) cz.Add("przycięcia w meczach " + c0(a.PrzMecze) + "/h" + Roz(a.PrzMecze, b.PrzMecze, 2));
+            if (a.Tryby.Count > 1) foreach (TydzienTrybu t in a.Tryby)   // kilka trybów: każdy osobno, bo mają inne klatki, opóźnienie i przycięcia
+            {
+                TydzienTrybu q = b.Tryby.FirstOrDefault(x => x.Tryb == t.Tryb) ?? new TydzienTrybu(); List<string> w = new List<string> { Liczby.Ms(Math.Round(t.Godz, 1)) + " h" }; if (t.NaCelu.HasValue) w.Add(c0(t.NaCelu) + "% czasu " + (Cel < 30 ? "na limicie" : "na " + Etykieta(null)) + Roz(t.NaCelu, q.NaCelu, 2)); if (t.Opozn.HasValue) w.Add(Liczby.Ms(Math.Round(t.Opozn.Value, 1)) + " ms" + Roz(t.Opozn, q.Opozn, 0.3)); if (t.PrzWalka.HasValue) w.Add("przycięcia " + c0(t.PrzWalka) + "/h" + Roz(t.PrzWalka, q.PrzWalka, 1)); cz.Add(SladyTrybu.Krotko(t.Tryb) + ": " + string.Join(", ", w));
+            }
+            bool jeden = a.Tryby.Count < 2; List<string> k = new List<string>(); if (jeden && a.Lekkie.HasValue) k.Add("lekkie " + c0(a.Lekkie) + "%" + Roz(a.Lekkie, b.Lekkie, 2)); if (jeden && a.Ciezkie.HasValue) k.Add("ciężkie " + c0(a.Ciezkie) + "%" + Roz(a.Ciezkie, b.Ciezkie, 2)); if (k.Count > 0) cz.Add(Etykieta(null) + " – " + string.Join(", ", k));
+            if (jeden && a.Opozn.HasValue) cz.Add("opóźnienie " + Liczby.Ms(a.Opozn) + " ms" + Roz(a.Opozn, b.Opozn, 0.3));
+            if (jeden) { if (a.PrzWalka.HasValue) cz.Add("przycięcia w walce " + Liczby.Ms(a.PrzWalka) + "/h" + Roz(a.PrzWalka, b.PrzWalka, 0.9)); else if (a.PrzMecze.HasValue) cz.Add("przycięcia w meczach " + c0(a.PrzMecze) + "/h" + Roz(a.PrzMecze, b.PrzMecze, 2)); }
             if (a.KartaC.HasValue) cz.Add("karta " + c0(a.KartaC) + " °C" + Roz(a.KartaC, b.KartaC, 1) + (a.LimitMocy.HasValue ? ", limit mocy " + c0(a.LimitMocy) + "% czasu" : ""));
-            string ost = ""; if (a.KartaC.HasValue && p.NajC.HasValue && a.KartaC - p.NajC >= 3) ost = " Karta cieplejsza o " + c0(a.KartaC - p.NajC) + " °C niż w najlepszym z 4 poprzednich tygodni – sprawdź kurz w wylotach i radiatorze, wolne wloty pod laptopem i temperaturę w pokoju.";
+            WynikTermiki cieplo = Termika.Licz(this); string ost = ""; if (a.KartaC.HasValue && p.NajC.HasValue && a.KartaC - p.NajC >= 3 && (cieplo == null || cieplo.Roz >= 2)) ost = " Karta cieplejsza o " + c0(a.KartaC - p.NajC) + " °C niż w najlepszym z 4 poprzednich tygodni – sprawdź kurz w wylotach i radiatorze, wolne wloty pod laptopem i temperaturę w pokoju.";
             int nM = a.NL + a.NC; cz.Add(a.N + " " + Liczby.Odmiana(a.N, "sesja", "sesje", "sesji") + (nM > 0 ? ", " + nM + " " + Liczby.Odmiana(nM, "mecz", "mecze", "meczów") : ""));
             p.Tytul = string.Format(Liczby.IC, "Tydzień {0:dd.MM}–{1:dd.MM}: {2} h gry", p.Od, p.Do, Liczby.Ms(a.Godz)) + (b.N > 0 ? " (" + (a.Godz >= b.Godz ? "+" : "−") + Liczby.Ms(Math.Abs(a.Godz - b.Godz)) + " h)" : "");
             p.Tekst = string.Join(" · ", cz) + (b.N > 0 ? ". W nawiasach: zmiana względem poprzedniego tygodnia." : "") + ost; p.Ostrzezenie = ost.Length > 0;

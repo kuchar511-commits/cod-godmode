@@ -54,6 +54,28 @@ namespace Steadyframe.Core
         }
     }
 
+    public sealed class WynikTermiki { public int Moc, N; public double Baza, Teraz, Roz; }
+    /// <summary>Temperatura karty sprowadzona do tej samej mocy. Cięższy tryb gry grzeje bardziej, bo karta bierze więcej prądu – to nie jest sygnał. Ten sam rachunek co wykres termiki w raporcie.</summary>
+    public static class Termika
+    {
+        public const double Prog = 3;
+        /// <summary>Ostatnie 3–5 sesji (21 dni) na tle pierwszych 40% sesji z 90 dni, z tym samym stanem generatora klatek; null = za mało sesji.</summary>
+        public static WynikTermiki Licz(Historia h)
+        {
+            Wiersz osw = h.Sesje.LastOrDefault(s => s.L("gpu_sr_c").HasValue && s.L("minuty") >= 20); if (osw == null) return null; bool bez = Historia.FgSesji(osw) == 1;   // bez generatora klatek procesor liczy więcej klatek i grzeje wspólny radiator – porównuję tylko takie same sesje
+            var p = h.Sesje.Where(s => (Historia.FgSesji(s) == 1) == bez).Select(s => new { T = Czas.Minuta(s["data"] + " " + s["start"]), C = s.L("gpu_sr_c"), W = s.L("gpu_sr_w"), M = s.L("minuty") }).Where(x => x.T.HasValue && x.C.HasValue && x.W > 40 && x.M >= 20 && x.T >= h.Teraz.Date.AddDays(-90)).OrderBy(x => x.T).ToList(); if (p.Count < 8) return null;
+            double mW = p.Average(x => x.W.Value), mC = p.Average(x => x.C.Value), cov = p.Sum(x => (x.W.Value - mW) * (x.C.Value - mC)), v = p.Sum(x => (x.W.Value - mW) * (x.W.Value - mW)), b = Math.Min(0.3, Math.Max(0, v > 0 ? cov / v : 0)); List<double> ws = p.Select(x => x.W.Value).OrderBy(x => x).ToList(); int moc = (int)Math.Floor(ws[ws.Count / 2] / 5 + 0.5) * 5;
+            List<double?> n = p.Select(x => (double?)(x.C.Value + b * (moc - x.W.Value))).ToList(); int ile = Math.Max(3, (int)Math.Floor(p.Count * 0.4)); List<double?> o = n.Where((x, i) => i >= Math.Max(ile, p.Count - 5) && p[i].T >= h.Teraz.Date.AddDays(-21)).ToList(); if (o.Count < 3 || (p[p.Count - o.Count].T.Value - p[ile - 1].T.Value).TotalDays < 14) return null;   // początek musi być co najmniej 2 tygodnie wcześniej
+            WynikTermiki w = new WynikTermiki { Moc = moc, N = o.Count, Baza = Liczby.Mediana(n.Take(ile)).Value, Teraz = Liczby.Mediana(o).Value }; w.Roz = Math.Round(w.Teraz - w.Baza, 1); return w;
+        }
+        /// <summary>Jedno powiadomienie, gdy karta jest cieplejsza od 3 °C przez kilka sesji; kolejne dopiero po powrocie do normy albo po 30 dniach.</summary>
+        public static Powiadomienie Sygnal(WynikTermiki w, string plikStanu, DateTime teraz)
+        {
+            if (w == null) return null; List<Odchylenie> l = new List<Odchylenie>(); if (w.Roz >= Prog) l.Add(new Odchylenie { Tryb = "karta", Co = "termika", Teraz = w.Teraz, Zwykle = w.Baza }); if (Pogorszenie.Nowe(plikStanu, l, w.Roz < Prog - 1 ? new[] { "karta" } : new string[0], teraz).Count == 0) return null;
+            return new Powiadomienie { Tytul = "Karta grzeje się bardziej niż kiedyś", Tekst = "O " + Liczby.Ms(w.Roz) + " °C więcej przy tej samej mocy (" + w.Moc + " W), od kilku sesji. Wyczyść wyloty i radiator z kurzu, odsłoń wloty pod laptopem i sprawdź temperaturę w pokoju.", Akcja = "diagnoza", Stan = "warn", Wazne = true };
+        }
+    }
+
     public static class KopiaHistorii
     {
         public const int Ile = 10; static readonly Regex Nazwa = new Regex(@"^Steadyframe_historia_\d{4}-\d\d-\d\d_\d{4}\.zip$", RegexOptions.IgnoreCase);
