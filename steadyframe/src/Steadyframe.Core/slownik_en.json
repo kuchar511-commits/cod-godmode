@@ -4771,9 +4771,29 @@
 [
 "Przycięcia w walce – doczytywanie dużych fragmentów mapy",
 "Stutters in combat – loading large parts of the map"
+],
+[
+"NORMA DO",
+"TARGET UP TO"
 ]
 ],
 "wz": [
+[
+"^norma do (\\d+)/h$",
+"target up to $1/h"
+],
+[
+"^(\\d+) min walki · norma do (\\d+)/h$",
+"$1 min of combat · target up to $2/h"
+],
+[
+"^Przycięcia w walce: ([\\d.,]+) \\(([\\d.,]+)/h, norma do (\\d+)/h\\)$",
+"Stutters in combat: $1 ($2/h, target up to $3/h)"
+],
+[
+"^Przycięcia w meczach: ([\\d.,]+) \\(([\\d.,]+)/h, norma do (\\d+)/h\\)$",
+"Stutters in matches: $1 ($2/h, target up to $3/h)"
+],
 [
 "^(.+) – za mało porównywalnych meczów \\((\\d+) przed, (\\d+) po, potrzeba po 5; brakuje (\\d+)\\)$",
 "$T1 – not enough comparable matches ($2 before, $3 after, 5 each needed; $4 to go)"

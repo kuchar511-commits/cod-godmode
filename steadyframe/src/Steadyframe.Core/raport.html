@@ -320,8 +320,9 @@ const celS = f => { if (!f || Math.abs(f - CELN) <= 10) return (D && D.cel) || '
     if (s.p50m != null && s.mMin != null && s.mMin > 0) { const wOk = s.p50w != null && s.wMin != null && s.wMin > 0; return { n: s.p50m, min: s.mMin, h: s.p50m * 60 / s.mMin, wn: wOk ? s.p50w : null, wh: wOk ? s.p50w * 60 / s.wMin : null, wmin: wOk ? s.wMin : null }; }
     return null;
   };
+  const prU = s => s.pU || 12, prM = s => s.pM || 25, prT = tr => (D.progi || {})[tr] || 12;   // progi przycięć osobno dla BR, DMZ i multi
   const przycWiersz = m => { const h = m.p50g != null ? (m.sekG >= 60 ? m.p50g * 3600 / m.sekG : null) : m.p50h; const wh = m.sekW >= 60 ? m.p50w * 3600 / m.sekW : null;   // v36: w walce
-    return { t: wh != null ? 'w walce ' + nf(m.p50w) + ' · ' + nf(wh, 1) + '/h · cały mecz ' + nf(m.p50g != null ? m.p50g : m.p50) : nf(m.p50g != null ? m.p50g : m.p50) + (h != null ? ' · ' + nf(h) + '/h' : ''), w: wh != null ? wh >= 12 : (h != null && h >= 60) }; };   // v37: najpierw walka
+    return { t: wh != null ? 'w walce ' + nf(m.p50w) + ' · ' + nf(wh, 1) + '/h · cały mecz ' + nf(m.p50g != null ? m.p50g : m.p50) : nf(m.p50g != null ? m.p50g : m.p50) + (h != null ? ' · ' + nf(h) + '/h' : ''), w: wh != null ? wh >= prT(m.tr) : (h != null && h >= 60) }; };   // v37: najpierw walka
   // v21: z czym zbiegały się przycięcia w meczu (jedno przycięcie może mieć kilka przyczyn; „bez związku” = żadna z nich)
   const PRZN = { gpu: 'karta 95–100%', moc: 'limit mocy karty', cpu: 'rdzeń CPU 95%+', ping: 'skok pingu', sl: 'utrata Starlink', tlo: 'program w tle', dpc: 'przerwania sterowników', bez: 'bez związku', kp: 'klatka: silnik gry', kk: 'klatka: karta', kw: 'klatka: wyświetlanie' };   // v34
   const PRZR = { gpu: 'z kartą na 95–100% – pomoże DLSS 33% albo niższy limit FPS', moc: 'z limitem mocy karty – pomoże niższy limit FPS albo lżejsze ustawienia', cpu: 'z rdzeniem procesora na 95–100% – zamknij programy w tle',
@@ -410,12 +411,12 @@ const celS = f => { if (!f || Math.abs(f - CELN) <= 10) return (D && D.cel) || '
   // ---------- v39: tablica wyników – ostatnia sesja na tle 7 ostatnich (≥10 min), rekordy meczów i seria bez przycięć w walce ----------
   try {
     const CEL = D.cel || '240 Hz';
-    const sq = ses.filter(s => (s.min || 0) >= 10).sort((a, b) => sesT(a) - sesT(b)).slice(-7);
+    const sW = ses.filter(s => (s.min || 0) >= 10).sort((a, b) => sesT(a) - sesT(b)), sT = sW.length ? sW.filter(s => (s.tr || '') === (sW[sW.length - 1].tr || '')) : [], sq = (sT.length >= 2 ? sT : sW).slice(-7);   // na tle sesji w tym samym trybie
     const pwS = s => { const p = przycMecze(s); if (p && p.wh != null) return p.wh; return (s.p50w != null && s.wMin >= 5) ? s.p50w * 60 / s.wMin : null; };
     const med = a => { const v = a.filter(x => x != null).sort((x, y) => x - y); return v.length ? (v.length % 2 ? v[(v.length - 1) / 2] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2) : null; };
     const dmy = s => { const d = new Date(sesT(s)); return pad(d.getDate()) + '.' + pad(d.getMonth() + 1); };
     const kaf = [
-      { l: 'Przycięcia w walce', u: '/h', f: pwS, d: 1, ml: true, prog: 0.5, kc: v => v == null ? 'var(--dim2)' : v < 3 ? 'var(--ok)' : v < 12 ? 'var(--warn)' : 'var(--crit)' },
+      { l: 'Przycięcia w walce', u: '/h', f: pwS, d: 1, ml: true, prog: 0.5, norma: s => prU(s), kc: (v, s) => v == null ? 'var(--dim2)' : v < prU(s) ? 'var(--ok)' : v < 2 * prU(s) ? 'var(--warn)' : 'var(--crit)', dod: s => 'norma do ' + nf(prU(s)) + '/h' },
       { l: 'Czas na ' + CEL, u: '%', f: s => tenCel(s) ? s.fLimP : null, d: 0, ml: false, prog: 2, kc: v => v == null ? 'var(--dim2)' : v >= 70 ? 'var(--ok)' : v >= 40 ? 'var(--warn)' : 'var(--crit)' },
       { l: 'Opóźnienie PC', u: 'ms', f: s => s.lat, d: 1, ml: true, prog: 0.3, kc: () => 'var(--lat)' },
       { l: 'Karta graficzna', u: '°C', f: s => s.gT, d: 0, ml: true, prog: 1, kc: () => 'var(--temp)', dod: s => s.limMoc != null ? 'limit mocy ' + nf(s.limMoc) + '%' : '' }
@@ -426,7 +427,7 @@ const celS = f => { if (!f || Math.abs(f - CELN) <= 10) return (D && D.cel) || '
       $('tw').innerHTML = kaf.map(k => {
         const vals = sq.map(k.f), v = vals[vals.length - 1], zw = med(vals.slice(0, -1));
         let por = '';
-        if (v != null && zw != null) { const dd = v - zw; por = Math.abs(dd) < k.prog ? 'jak zwykle (' + nf(zw, k.d) + ')' : `<b class="${(k.ml ? dd < 0 : dd > 0) ? 'o' : 'w'}">${dd > 0 ? '▲' : '▼'} ${nf(Math.abs(dd), k.d)}</b> vs zwykle ${nf(zw, k.d)}`; }
+        if (v != null && zw != null) { const dd = v - zw; por = Math.abs(dd) < k.prog ? 'jak zwykle (' + nf(zw, k.d) + ')' : `<b class="${(k.ml ? dd < 0 : dd > 0) ? 'o' : k.norma && v < k.norma(ost) ? '' : 'w'}">${dd > 0 ? '▲' : '▼'} ${nf(Math.abs(dd), k.d)}</b> vs zwykle ${nf(zw, k.d)}`; }
         else if (v == null) por = 'brak pomiaru w ostatniej sesji';
         const ex = k.dod ? k.dod(ost) : ''; if (ex) por += (por ? ' · ' : '') + ex;
         const ok = vals.map((x, i) => [i, x]).filter(p => p[1] != null);
@@ -440,7 +441,7 @@ const celS = f => { if (!f || Math.abs(f - CELN) <= 10) return (D && D.cel) || '
           svg = `<div style="position:relative;margin-top:8px;height:50px">${svg}${ok.map(p => `<i title="${esc(dmy(sq[p[0]]) + ' · ' + nf(p[1], k.d) + ' ' + k.u)}" style="position:absolute;left:calc(${(X(p[0]) / W * 100).toFixed(2)}% - ${p[0] === vals.length - 1 ? 5 : 3.5}px);top:${(Y(p[1]) - (p[0] === vals.length - 1 ? 5 : 3.5)).toFixed(1)}px;width:${p[0] === vals.length - 1 ? 10 : 7}px;height:${p[0] === vals.length - 1 ? 10 : 7}px;border-radius:50%;background:${p[0] === vals.length - 1 ? 'var(--kc,var(--acc))' : 'rgba(255,255,255,.55)'};box-shadow:0 0 0 2px rgba(11,12,16,.9)"></i>`).join('')}</div>`;
           svg += `<div class="xd"><span>${esc(dmy(sq[0]))}</span><span>${esc(dmy(ost))}</span></div>`;
         } else svg = '<div class="xd" style="margin-top:14px"><span>przebieg po co najmniej 2 sesjach</span></div>';
-        return `<div class="k" style="--kc:${k.kc(v)}"><div class="l">${esc(k.l)}</div><div class="v">${v != null ? nf(v, v === 0 ? 0 : k.d) : '—'}<small>${esc(k.u)}</small></div><div class="d" title="${esc(por.replace(/<[^>]+>/g, ''))}">${por}</div>${svg}</div>`;
+        return `<div class="k" style="--kc:${k.kc(v, ost)}"><div class="l">${esc(k.l)}</div><div class="v">${v != null ? nf(v, v === 0 ? 0 : k.d) : '—'}<small>${esc(k.u)}</small></div><div class="d" title="${esc(por.replace(/<[^>]+>/g, ''))}">${por}</div>${svg}</div>`;
       }).join('');
       // rekordy meczów (≥10 min) i seria bez przycięć w walce
       const mh = (D.meczeH || []).filter(m => m.t != null && (m.min || 0) >= 10).sort((a, b) => a.t - b.t);
@@ -448,7 +449,7 @@ const celS = f => { if (!f || Math.abs(f - CELN) <= 10) return (D && D.cel) || '
       const dtm = ms => { const d = new Date(ms); return pad(d.getDate()) + '.' + pad(d.getMonth() + 1) + ' ' + hhmm(ms); };
       const trO = mh.length ? mh[mh.length - 1].tr || '' : '', mhT = mh.filter(m => (m.tr || '') === trO), trS = trO ? ' · ' + trO : '';   // rekordy w trybie ostatniego meczu
       const rL = mhT.filter(m => m.lim != null).sort((a, b) => b.lim - a.lim)[0], rT = mhT.filter(m => m.lat != null && m.lat > 0).sort((a, b) => a.lat - b.lat)[0];
-      const w5 = mh.filter(m => m.p50w != null && m.wmin >= 5); let bieg = 0, maks = 0; w5.forEach(m => { if (m.p50w === 0) { bieg++; maks = Math.max(maks, bieg); } else bieg = 0; });
+      const w5 = mhT.filter(m => m.p50w != null && m.wmin >= 5); let bieg = 0, maks = 0; w5.forEach(m => { if (m.p50w === 0) { bieg++; maks = Math.max(maks, bieg); } else bieg = 0; });
       const rek = [
         rL ? { n: wOst(rL), l: 'Rekord ' + CEL + ' (mecz)', v: nf(rL.lim) + '%', s: 'mecz ' + dtm(rL.t) + (rL.r === 'ciezki' ? ' · ciężki' : ' · lekki') + trS } : null,
         rT ? { n: wOst(rT), l: 'Rekord opóźnienia (mecz)', v: nf(rT.lat, 1) + ' ms', s: 'mecz ' + dtm(rT.t) + trS } : null,
@@ -555,7 +556,7 @@ const celS = f => { if (!f || Math.abs(f - CELN) <= 10) return (D && D.cel) || '
     // v8: klatki z meczu (przycięcia ≥50 ms, z czym się zbiegały – z serii co 5 s), limit FPS, procesor w tle
     const gH = s.p50g != null && s.graMin > 0 ? s.p50g * 60 / s.graMin : null;   // v18: przycięcia w samej grze – próg 25/h
     const pmD = przycMecze(s);   // v20: najpierw same mecze (bez menu, lobby, ekranów ładowania)
-    if (pmD ? (pmD.wh != null ? pmD.wh >= 12 : (pmD.h != null && pmD.h >= 25)) : (gH != null ? gH >= 25 : (s.p50 != null && s.min > 0 && s.p50 * 60 / s.min >= 6))) {   // v36: w walce – próg 12/h
+    if (pmD ? (pmD.wh != null ? pmD.wh >= prU(s) : (pmD.h != null && pmD.h >= prM(s))) : (gH != null ? gH >= 25 : (s.p50 != null && s.min > 0 && s.p50 * 60 / s.min >= 6))) {   // w walce – próg trybu: 45/h BR, 12/h DMZ i multi
       const z = serie[s.plik]; let ok = 0, zN = 0, zG = 0, zC = 0;
       if (z && z.fh) { const pv = z.p.filter(v => v != null), pS = pv.length ? pv.reduce((a, b) => a + b, 0) / pv.length : 30;
         z.fh.forEach((h, i) => { if (!h) return; ok++; if (z.p[i] == null || z.p[i] > Math.max(100, 2 * pS)) zN++; if (z.gu && z.gu[i] >= 95) zG++; if (z.cm && z.cm[i] >= 95) zC++; }); }
@@ -615,7 +616,7 @@ const celS = f => { if (!f || Math.abs(f - CELN) <= 10) return (D && D.cel) || '
       ['ZEGAR', s.gMhz != null ? nf(s.gMhz) + ' MHz' : '—'], ['OBCIĄŻENIE GPU', s.gU != null ? s.gU + '% · na limicie ' + s.gFull + '%' : '—', s.gFull >= 20 ? 'w' : ''], ['LIMIT MOCY', s.limMoc != null ? s.limMoc + '% czasu' : '—']
     ];
     chips.push(['CPU', s.cT != null ? s.cT + '% · rdzeń ' + s.cM + '% · P ' + nf((s.cPr != null ? s.cPr : s.cMhz) / 1000, 1) + ' GHz' + (s.cLim != null ? (s.cLim > 0 ? ' · limit ' + s.cLim + '%' : ' · bez limitu') : '') : '—', s.cLim >= 10 ? 'w' : '']);   // v18
-    if (s.fps != null) { chips.push(['KLATKI', s.fps + ' fps · 1% low ' + nf(s.fLow) + ' · 0,1% ' + nf(s.fLow01) + (s.fReal != null ? ' · prawdziwe ' + nf(s.fReal) : '')]); const pmC = przycMecze(s); if (pmC && pmC.wh != null) chips.push(['PRZYCIĘCIA W WALCE', nf(pmC.wn) + ' · ' + nf(pmC.wh, 1) + '/h · ' + dur(pmC.wmin) + ' walki' + (s.p50 != null ? ' · poza walką ' + nf(Math.max(0, s.p50 - pmC.wn)) + ' (nie liczone)' : ''), pmC.wh >= 12 ? 'w' : 'o']); else if (pmC) chips.push(['PRZYCIĘCIA W MECZACH', nf(pmC.n) + (pmC.h != null ? ' · ' + nf(pmC.h, 1) + '/h' : '') + ' · ' + dur(pmC.min) + ' gry · z lobby i killcamami ' + nf(s.p50), pmC.h != null && pmC.h >= 25 ? 'w' : 'o']); else if (s.p50g != null && s.graMin > 0) chips.push(['PRZYCIĘCIA W GRZE', nf(s.p50g) + ' · ' + nf(s.p50g * 60 / s.graMin, 1) + '/h · z lobby i killcamami ' + nf(s.p50), s.p50g * 60 / s.graMin >= 25 ? 'w' : 'o']); else chips.push(['PRZYCIĘCIA ≥50 MS', nf(s.p50) + (s.min > 0 ? ' · ' + nf(s.p50 * 60 / s.min, 1) + '/h' : ''), s.p50 * 60 / Math.max(1, s.min) >= 6 ? 'w' : 'o']); }   // v18
+    if (s.fps != null) { chips.push(['KLATKI', s.fps + ' fps · 1% low ' + nf(s.fLow) + ' · 0,1% ' + nf(s.fLow01) + (s.fReal != null ? ' · prawdziwe ' + nf(s.fReal) : '')]); const pmC = przycMecze(s); if (pmC && pmC.wh != null) chips.push(['PRZYCIĘCIA W WALCE', nf(pmC.wn) + ' · ' + nf(pmC.wh, 1) + '/h · ' + dur(pmC.wmin) + ' walki' + (s.p50 != null ? ' · poza walką ' + nf(Math.max(0, s.p50 - pmC.wn)) + ' (nie liczone)' : ''), pmC.wh >= prU(s) ? 'w' : 'o']); else if (pmC) chips.push(['PRZYCIĘCIA W MECZACH', nf(pmC.n) + (pmC.h != null ? ' · ' + nf(pmC.h, 1) + '/h' : '') + ' · ' + dur(pmC.min) + ' gry · z lobby i killcamami ' + nf(s.p50), pmC.h != null && pmC.h >= 25 ? 'w' : 'o']); else if (s.p50g != null && s.graMin > 0) chips.push(['PRZYCIĘCIA W GRZE', nf(s.p50g) + ' · ' + nf(s.p50g * 60 / s.graMin, 1) + '/h · z lobby i killcamami ' + nf(s.p50), s.p50g * 60 / s.graMin >= 25 ? 'w' : 'o']); else chips.push(['PRZYCIĘCIA ≥50 MS', nf(s.p50) + (s.min > 0 ? ' · ' + nf(s.p50 * 60 / s.min, 1) + '/h' : ''), s.p50 * 60 / Math.max(1, s.min) >= 6 ? 'w' : 'o']); }   // v18
     if (s.lat != null) {   // v11: od odczytu pada do obrazu (Reflex); v13: porównanie z poprzednią sesją – priorytet: jak najniżej
       const ip = ses.indexOf(s), pp = ses.slice(0, ip).reverse().find(x => x.lat != null && x.min >= 10);
       const d = pp ? s.lat - pp.lat : null;
@@ -633,7 +634,7 @@ const celS = f => { if (!f || Math.abs(f - CELN) <= 10) return (D && D.cel) || '
     // v43: 4 główne liczby, 6 pomiarów, reszta po kliknięciu (ostrzeżenia, których nie ma wyżej, zawsze widoczne)
     const pmG = przycMecze(s), wh = pmG && pmG.wh != null ? pmG : null, CELT = celS(s.fLim);
     $('sgl').innerHTML = [
-      ['Przycięcia w walce', wh ? nf(wh.wn) : '—', '', wh ? 'w ' + dur(wh.wmin) + ' walki' : 'brak pomiaru', wh && wh.wh >= 12],
+      ['Przycięcia w walce', wh ? nf(wh.wn) : '—', '', wh ? 'w ' + dur(wh.wmin) + ' walki · norma do ' + nf(prU(s)) + '/h' : 'brak pomiaru', wh && wh.wh >= prU(s)],
       [s.fLim && s.fLim < CELN - 10 && !bezFg(s) ? 'Czas na limicie klatek' : 'Czas na ' + CELT, s.fLimP != null ? nf(s.fLimP) : '—', '%', s.fReal != null ? 'prawdziwe klatki ' + nf(s.fReal) + '/s' : '', s.fLimP != null && s.fLimP < 40],
       ['Opóźnienie PC', s.lat != null ? nf(s.lat, 1) : '—', 'ms', s.lat99 != null ? 'najgorszy 1% ' + nf(s.lat99, 1) + ' ms' : '', false],
       ['Karta graficzna', s.gT != null ? nf(s.gT) : '—', '°C', s.gTMax != null ? 'maks. ' + nf(s.gTMax) + ' °C' : '', s.gTMax >= 90]
@@ -996,8 +997,8 @@ const celS = f => { if (!f || Math.abs(f - CELN) <= 10) return (D && D.cel) || '
     const g = {}, W = (x, v, w, k) => { if (v != null && w > 0) { x[k] += v * w; x[k + 'w'] += w; } };
     lista(D.meczeH).forEach(m => { if (!m.tr || !(m.min > 0)) return; const x = g[m.tr] || (g[m.tr] = { n: 0, min: 0, l: 0, lw: 0, o: 0, ow: 0, p: 0, pw: 0 }); x.n++; x.min += m.min; W(x, m.lim, m.min, 'l'); W(x, m.lat, m.min, 'o'); W(x, m.p50w, m.wmin, 'p'); });
     const k = Object.keys(g); $('nTryby').textContent = k.length ? 'tryb każdego meczu rozpoznaje się sam' : 'pojawi się po pierwszym meczu';
-    $('tTryby').innerHTML = k.length ? '<thead><tr><th class="l">TRYB</th><th>MECZE</th><th>CZAS GRY</th><th>240 HZ</th><th>OPÓŹNIENIE</th><th>PRZYCIĘCIA W WALCE</th></tr></thead><tbody>' +
-      k.sort((a, b) => g[b].min - g[a].min).map(t => { const x = g[t]; return `<tr><td class="l">${esc(t)}</td><td>${x.n}</td><td>${dur(x.min)}</td><td>${x.lw ? nf(x.l / x.lw) + '%' : '—'}</td><td>${x.ow ? nf(x.o / x.ow, 1) + ' ms' : '—'}</td><td>${x.pw ? nf(x.p / x.pw, 1) + '/h' : '—'}</td></tr>`; }).join('') + '</tbody>' : '';
+    $('tTryby').innerHTML = k.length ? '<thead><tr><th class="l">TRYB</th><th>MECZE</th><th>CZAS GRY</th><th>240 HZ</th><th>OPÓŹNIENIE</th><th>PRZYCIĘCIA W WALCE</th><th>NORMA DO</th></tr></thead><tbody>' +
+      k.sort((a, b) => g[b].min - g[a].min).map(t => { const x = g[t]; return `<tr><td class="l">${esc(t)}</td><td>${x.n}</td><td>${dur(x.min)}</td><td>${x.lw ? nf(x.l / x.lw) + '%' : '—'}</td><td>${x.ow ? nf(x.o / x.ow, 1) + ' ms' : '—'}</td><td>${x.pw ? nf(x.p / x.pw, 1) + '/h' : '—'}</td><td>${nf(prT(t))}/h</td></tr>`; }).join('') + '</tbody>' : '';
   }
   // ---------- v31: TESTY USTAWIEŃ (A/B) – test w toku i zakończone (historia_testow.csv) ----------
   function renderTesty() {

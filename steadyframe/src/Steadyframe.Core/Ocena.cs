@@ -11,11 +11,22 @@ namespace Steadyframe.Core
     public sealed class ProcesorSesji { public int SrCalosc, SrRdzen, GoracyProc, SrMhz; public int? SrGra, PracaMhz, LimitProc, LimitDo; }
     public sealed class LaczeSesji { public int Przerwy, Skoki, Pomiary, InternetOk, AntenaOk; public bool TrwaPrzerwa; public double InternetSuma, PrzerwySek, AntenaPrzerwy; public string Siec = ""; public int? PingSr { get { return InternetOk > 0 ? (int)Math.Round(InternetSuma / InternetOk) : (int?)null; } } }
     public sealed class ProgramTla { public string Nazwa; public double Proc; }
-    public sealed class OcenaPrzyciec { public double N; public double? NaGodz; public int Min; public string Gdzie = ""; public bool Uwaga; }
+    /// <summary>Progi przycięć osobno dla trybu. BR na dużej mapie przycina w walce średnio ok. 25 razy na godzinę na dobrym komputerze, DMZ i multi prawie wcale.</summary>
+    public static class Progi
+    {
+        /// <summary>Przycięcia w walce na godzinę, od których jest uwaga (żółto); od dwa razy większych – alarm (czerwono).</summary>
+        public static double Uwaga(string tryb) { return tryb == "wz" ? 45 : 12; }
+        /// <summary>To samo na cały mecz (z doczytywaniem na początku i końcu).</summary>
+        public static double UwagaMecz(string tryb) { return tryb == "wz" ? 75 : 25; }
+        /// <summary>Sesja z kilkoma trybami: progi ważone czasem walki.</summary>
+        public static double Wazony<T>(IEnumerable<T> l, Func<T, string> tryb, Func<T, double> waga, Func<string, double> prog) { double s = 0, w = 0; foreach (T x in l) { double q = waga(x); if (q <= 0) continue; s += q * prog(tryb(x)); w += q; } return w > 0 ? s / w : prog(""); }
+    }
+    public sealed class OcenaPrzyciec { public double N; public double? NaGodz; /// <summary>Próg uwagi na godzinę; 0 = bez progu trybu.</summary>
+        public double Prog; public int Min; public string Gdzie = ""; public bool Uwaga; }
 
     public sealed class KlatkiSesji
     {
-        public int Fps, Low1, Low01, MaksMs, P25, P50, Limit, Okna, ZLacze, ZKarta, ZProcesor; public double Min, P50Godz; public int? NaCelu, Prawdz, FpsGra, Low1Gra, GraMin, P50Gra, P50Mecze, MeczeMin, NMecze, P50Walka, WalkaMin, RodzSilnik, RodzKarta, RodzObraz; public double? Opozn, Opozn99, P50GraGodz, P50MeczeGodz, P50WalkaGodz; public bool OdWejscia, BezFg; public Dictionary<string, int> Przyczyny;
+        public int Fps, Low1, Low01, MaksMs, P25, P50, Limit, Okna, ZLacze, ZKarta, ZProcesor; public double Min, P50Godz; public int? NaCelu, Prawdz, FpsGra, Low1Gra, GraMin, P50Gra, P50Mecze, MeczeMin, NMecze, P50Walka, WalkaMin, RodzSilnik, RodzKarta, RodzObraz; public double? Opozn, Opozn99, P50GraGodz, P50MeczeGodz, P50WalkaGodz; public bool OdWejscia, BezFg; public double ProgWalka = Progi.Uwaga(""), ProgMecze = Progi.UwagaMecz(""); public Dictionary<string, int> Przyczyny;
         static int I(double? v) { return (int)Math.Round(v ?? 0); }
         /// <summary>Z pomiaru klatek (sekcja „sesja” pliku klatek) i podziału na mecze; null = za mało klatek.</summary>
         public static KlatkiSesji Z(JObj s, List<Mecz> mecze)
@@ -27,7 +38,7 @@ namespace Steadyframe.Core
                 RodzSilnik = s.Ma("rp") ? I(L("rp")) : (int?)null, RodzKarta = s.Ma("rk") ? I(L("rk")) : (int?)null, RodzObraz = s.Ma("rw") ? I(L("rw")) : (int?)null };
             if (mecze != null)
             {
-                List<Mecz> m = mecze.Where(x => x.JestMeczem && x.NaCelu.HasValue).ToList(); double p = m.Sum(x => x.P50Gra), sek = m.Sum(x => x.SekGra); List<Mecz> w = m.Where(x => x.P50Walka.HasValue && x.SekWalka >= 60).ToList(); k1.P50Mecze = I(p); k1.NMecze = m.Count; k1.MeczeMin = I(sek / 60.0); if (sek >= 60) k1.P50MeczeGodz = Math.Round(p * 3600.0 / sek, 1);
+                List<Mecz> m = mecze.Where(x => x.JestMeczem && x.NaCelu.HasValue).ToList(); double p = m.Sum(x => x.P50Gra), sek = m.Sum(x => x.SekGra); List<Mecz> w = m.Where(x => x.P50Walka.HasValue && x.SekWalka >= 60).ToList(); k1.P50Mecze = I(p); k1.NMecze = m.Count; k1.ProgMecze = Progi.Wazony(m, x => x.Tryb, x => x.SekGra, Progi.UwagaMecz); k1.ProgWalka = Progi.Wazony(w, x => x.Tryb, x => x.SekWalka.Value, Progi.Uwaga); k1.MeczeMin = I(sek / 60.0); if (sek >= 60) k1.P50MeczeGodz = Math.Round(p * 3600.0 / sek, 1);
                 if (w.Count > 0) { double pw = w.Sum(x => x.P50Walka.Value), sw = w.Sum(x => x.SekWalka.Value); k1.P50Walka = I(pw); k1.P50WalkaGodz = Math.Round(pw * 3600.0 / sw, 1); k1.WalkaMin = I(sw / 60.0); }
                 if (m.Count > 0) k1.Przyczyny = Podzial.Przyczyny.ToDictionary(k => k, k => m.Sum(x => x.Przyczyny[k]));
             }
@@ -35,7 +46,7 @@ namespace Steadyframe.Core
         }
         public OcenaPrzyciec Przyciecia()
         {
-            if (P50WalkaGodz.HasValue) return new OcenaPrzyciec { N = P50Walka.Value, NaGodz = P50WalkaGodz, Min = WalkaMin.Value, Gdzie = "w walce", Uwaga = P50WalkaGodz >= 12 }; if (P50Mecze.HasValue) return new OcenaPrzyciec { N = P50Mecze.Value, NaGodz = P50MeczeGodz, Min = MeczeMin ?? 0, Gdzie = "w meczach", Uwaga = P50MeczeGodz >= 25 };
+            if (P50WalkaGodz.HasValue) return new OcenaPrzyciec { N = P50Walka.Value, NaGodz = P50WalkaGodz, Min = WalkaMin.Value, Gdzie = "w walce", Uwaga = P50WalkaGodz >= ProgWalka, Prog = ProgWalka }; if (P50Mecze.HasValue) return new OcenaPrzyciec { N = P50Mecze.Value, NaGodz = P50MeczeGodz, Min = MeczeMin ?? 0, Gdzie = "w meczach", Uwaga = P50MeczeGodz >= ProgMecze, Prog = ProgMecze };
             return new OcenaPrzyciec { N = P50Gra ?? P50, NaGodz = P50GraGodz ?? P50Godz, Min = P50GraGodz.HasValue ? GraMin ?? 0 : I(Min), Gdzie = P50Gra.HasValue ? "w grze" : "", Uwaga = P50GraGodz.HasValue ? P50GraGodz >= 25 : P50Godz >= 6 };
         }
     }

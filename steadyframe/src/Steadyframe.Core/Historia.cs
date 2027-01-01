@@ -77,6 +77,8 @@ namespace Steadyframe.Core
         /// <summary>Tryb właśnie granej albo ocenianej sesji; null = taki jak w ostatniej sesji.</summary>
         public string TrybTeraz;
         public string TrybSesji(string plik) { string g; return graSesji.TryGetValue(plik ?? "", out g) ? SladyTrybu.ZOpisu(g) : ""; }
+        /// <summary>Próg przycięć w walce dla sesji, według trybów jej meczów.</summary>
+        public double ProgSesji(string plik, Func<string, double> prog) { List<MeczH> l = Mecze.Where(m => Rowne(m.Plik, plik) && m.MinWalki > 0).ToList(); return l.Count > 0 ? Progi.Wazony(l, m => m.Tryb, m => m.MinWalki.Value, prog) : prog(TrybSesji(plik).Length > 0 || Tryb != "wz" ? TrybSesji(plik) : Tryb); }
         string TrybWiersza(Wiersz r) { string t = r.T("tryb"); return t.Length > 0 ? t : TrybSesji(r.T("plik_lacza")); }
         bool Dmz(Wiersz r) { string t = r.T("tryb"); return t.Length > 0 ? t == "dmz" : SesjaDmz(r.T("plik_lacza")); }
         string Klasa { get { string t = TrybTeraz ?? (Sesje.Count > 0 ? SladyTrybu.ZOpisu(Sesje[Sesje.Count - 1].T("gra")) : ""); return t.Length > 0 ? t : Tryb; } }
@@ -252,9 +254,9 @@ namespace Steadyframe.Core
                 List<MeczH> st = stare.Where(m => m.Tryb == tb).ToList(), nw = nowe.Where(m => m.Tryb == tb).ToList(); if (st.Count < 5) continue; string gdzie = kilka && tb.Length > 0 ? SladyTrybu.Krotko(tb) + ", " : ""; MeczH s = cel1(st), n = cel1(nw); if (s != null && n != null && n.NaCelu > s.NaCelu) r.Lista.Add(string.Format(Liczby.IC, "najwięcej czasu na {0}: {1}% ({4}mecz {2:HH:mm}, poprzedni rekord {3}%)", Etykieta(null), (int)Math.Round(n.NaCelu.Value), n.T, (int)Math.Round(s.NaCelu.Value), gdzie));
                 s = op1(st); n = op1(nw); if (s != null && n != null && n.Opozn < s.Opozn - 0.05) r.Lista.Add(string.Format(Liczby.IC, "najniższe opóźnienie: {0} ms ({3}mecz {1:HH:mm}, poprzedni rekord {2} ms)", Liczby.Ms(n.Opozn), n.T, Liczby.Ms(s.Opozn), gdzie));
             }
-            List<MeczH> w5 = mec.Where(m => m.P50Walka.HasValue && m.MinWalki >= 5).OrderBy(m => m.T).ToList(); int bieg = 0, maks = 0; foreach (MeczH m in w5) if (m.P50Walka == 0) bieg++; else { maks = Math.Max(maks, bieg); bieg = 0; }
+            string trS = TrybSesji(plik); List<MeczH> w5 = mec.Where(m => m.P50Walka.HasValue && m.MinWalki >= 5 && m.Tryb == ot).OrderBy(m => m.T).ToList(); int bieg = 0, maks = 0; foreach (MeczH m in w5) if (m.P50Walka == 0) bieg++; else { maks = Math.Max(maks, bieg); bieg = 0; }
             r.SeriaM = bieg; r.SeriaMMax = Math.Max(bieg, maks); if (w5.Count > 0 && Rowne(w5[w5.Count - 1].Plik, plik) && bieg >= 3) r.Lista.Add((bieg > maks ? "rekordowa seria: " : "seria: ") + bieg + " " + Liczby.Odmiana(bieg, "mecz", "mecze", "meczów") + " z rzędu bez przycięć w walce");
-            List<Wiersz> hs = Sesje.Where(s => Liczby.Parse0(s["walka_min"]) >= 5 && s.L("przyc50_walka").HasValue).ToList(); int bS = 0, mS = 0; foreach (Wiersz s in hs) if (s.L("przyc50_walka") == 0) bS++; else { mS = Math.Max(mS, bS); bS = 0; }
+            List<Wiersz> hs = Sesje.Where(s => Liczby.Parse0(s["walka_min"]) >= 5 && s.L("przyc50_walka").HasValue && SladyTrybu.ZOpisu(s.T("gra")) == trS).ToList(); int bS = 0, mS = 0; foreach (Wiersz s in hs) if (s.L("przyc50_walka") == 0) bS++; else { mS = Math.Max(mS, bS); bS = 0; }
             r.SeriaS = bS; r.SeriaSMax = Math.Max(bS, mS);
             if (hs.Count > 0 && Rowne(hs[hs.Count - 1].T("plik_lacza"), plik) && bS >= 1) { r.Czysta = true; r.Lista.Add("czysta sesja: 0 przycięć w " + (int)Math.Round(hs[hs.Count - 1].L("walka_min").Value) + " min walki" + (bS >= 2 ? " – " + bS + ". z rzędu" + (bS > mS ? " (rekord)" : "") : "")); }
             return r;
