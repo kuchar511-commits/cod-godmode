@@ -18,11 +18,11 @@ namespace Steadyframe.Okna
     public sealed class Marka { public string Nazwa = "Steadyframe", Wersja = "", Ikona, Znak = Steadyframe.Okna.Znak.Napis1, Znak2 = Steadyframe.Okna.Znak.Napis2; public double SkalaZnaku = 0.4, OdstepZnaku = 88, SzerokoscZnaku = Steadyframe.Okna.Znak.SzerokoscNapisu; public Func<string, ImageSource> IkonaStanu; }   // Ikona: plik zamiast rysunku
     public sealed class DaneKarty
     {
-        public DateTime Start; public string Koniec = "", Gra = "", Cel = ""; public double Min; public double? NaCelu, Opozn, Prawdz, Walka, WalkaN, WalkaMin, KartaC, KartaMaks, LimitMocy; public List<MeczH> Mecze = new List<MeczH>(); public Rekordy Rekordy;
+        public DateTime Start; public string Koniec = "", Gra = "", Cel = ""; public double Min; public double? NaCelu, Opozn, Prawdz, Walka, WalkaN, WalkaMin, KartaC, KartaMaks, LimitMocy; public double Prog = Progi.Uwaga(""); public List<MeczH> Mecze = new List<MeczH>(); public Rekordy Rekordy;
         public static DaneKarty Z(Historia h, string plik)
         {
             Wiersz s = h.Sesje.LastOrDefault(x => Liczby.Parse0(x["minuty"]) >= 5 && (string.IsNullOrEmpty(plik) || string.Equals(x["plik_lacza"], plik, StringComparison.OrdinalIgnoreCase))); if (s == null) return null; DateTime? t = Czas.Minuta(s["data"] + " " + s["start"]); if (!t.HasValue) return null; string pl = s.T("plik_lacza"); double? wM = s.L("walka_min"), wP = s.L("przyc50_walka");
-            return new DaneKarty { Start = t.Value, Koniec = s.T("koniec"), Min = Liczby.Parse0(s["minuty"]), Gra = string.Join(" + ", s.T("gra").Split(new[] { " + " }, StringSplitOptions.None).Where(x => x.Length > 0 && x != "COD HQ")), Cel = h.Etykieta(s["fps_limit"]), NaCelu = s.L("fps_limit_proc"), Opozn = s.L("opozn_sr"), Prawdz = s.L("fps_prawdz"), Walka = wP.HasValue && wM >= 5 ? Math.Round(wP.Value * 60.0 / wM.Value, 1) : (double?)null, WalkaN = wP, WalkaMin = wM, KartaC = s.L("gpu_sr_c"), KartaMaks = s.L("gpu_maks_c"), LimitMocy = s.L("limit_mocy_proc"),
+            return new DaneKarty { Start = t.Value, Koniec = s.T("koniec"), Min = Liczby.Parse0(s["minuty"]), Gra = string.Join(" + ", s.T("gra").Split(new[] { " + " }, StringSplitOptions.None).Where(x => x.Length > 0 && x != "COD HQ")), Cel = h.Etykieta(s["fps_limit"]), NaCelu = s.L("fps_limit_proc"), Opozn = s.L("opozn_sr"), Prawdz = s.L("fps_prawdz"), Walka = wP.HasValue && wM >= 5 ? Math.Round(wP.Value * 60.0 / wM.Value, 1) : (double?)null, Prog = h.ProgSesji(pl, Progi.Uwaga), WalkaN = wP, WalkaMin = wM, KartaC = s.L("gpu_sr_c"), KartaMaks = s.L("gpu_maks_c"), LimitMocy = s.L("limit_mocy_proc"),
                 Mecze = pl.Length > 0 ? h.Mecze.Where(m => string.Equals(m.Plik, pl, StringComparison.OrdinalIgnoreCase)).ToList() : new List<MeczH>(), Rekordy = pl.Length > 0 ? h.RekordySesji(pl) : null };
         }
     }
@@ -64,7 +64,7 @@ namespace Steadyframe.Okna
             string[][] kf = {
                 new[] { "Czas na " + d.Cel, d.NaCelu.HasValue ? I(d.NaCelu).ToString() : "—", "%", Ocen(d.NaCelu, 70, 40, false), d.Prawdz.HasValue ? "prawdziwe klatki " + I(d.Prawdz) + "/s" : "limit klatek w meczach" },
                 new[] { "Opóźnienie PC", S(d.Opozn), "ms", Ak, "średnio w meczach" },
-                new[] { "Przycięcia w walce", S(d.Walka), "/h", Ocen(d.Walka, 3, 12, true), d.WalkaN.HasValue && d.WalkaMin.HasValue && d.WalkaMin != 0 ? I(d.WalkaN) + " w " + I(d.WalkaMin) + " min walki" : "brak minut walki" },
+                new[] { "Przycięcia w walce", S(d.Walka), "/h", Ocen(d.Walka, d.Prog, 2 * d.Prog, true), d.WalkaN.HasValue && d.WalkaMin.HasValue && d.WalkaMin != 0 ? I(d.WalkaN) + " w " + I(d.WalkaMin) + " min walki" : "brak minut walki" },
                 new[] { "Karta graficzna", d.KartaC.HasValue ? I(d.KartaC).ToString() : "—", "°C", Ak, string.Join(" · ", new[] { d.KartaMaks.HasValue ? "maks. " + I(d.KartaMaks) + " °C" : null, d.LimitMocy.HasValue ? "limit " + I(d.LimitMocy) + "%" : null }.Where(x => x != null)) } };
             double kw = (R - L - 3 * 24) / 4;
             for (int i = 0; i < 4; i++)

@@ -16,6 +16,8 @@ namespace Steadyframe.Core
     {
         /// <summary>Przycięcia w walce na godzinę, od których jest uwaga (żółto); od dwa razy większych – alarm (czerwono).</summary>
         public static double Uwaga(string tryb) { return tryb == "wz" ? 45 : 12; }
+        /// <summary>Stan wyniku względem progu: w normie, uwaga, a od dwukrotności alarm – ta sama zasada w każdym miejscu programu.</summary>
+        public static string Stan(double? naGodz, double prog) { return !naGodz.HasValue ? "off" : naGodz < prog ? "ok" : naGodz < 2 * prog ? "warn" : "crit"; }
         /// <summary>To samo na cały mecz (z doczytywaniem na początku i końcu).</summary>
         public static double UwagaMecz(string tryb) { return tryb == "wz" ? 75 : 25; }
         /// <summary>Sesja z kilkoma trybami: progi ważone czasem walki.</summary>

@@ -227,7 +227,7 @@ table.krotka tbody tr:nth-child(n+11){display:none}
   <div class="kpis" id="kpis"></div>
 
   <section id="s-sesja">
-    <div class="sh"><h2>SESJA</h2><div class="ctl"><button class="btn" id="prev" title="Starsza sesja">‹ starsza</button><select id="sel" aria-label="Wybór sesji"></select><button class="btn" id="next" title="Nowsza sesja">nowsza ›</button></div></div>
+    <div class="sh"><h2>SESJA</h2><div class="ctl"><div class="seg" id="segTr"></div><button class="btn" id="prev" title="Starsza sesja">‹ starsza</button><select id="sel" aria-label="Wybór sesji"></select><button class="btn" id="next" title="Nowsza sesja">nowsza ›</button></div></div>
     <div class="sg" id="sgl"></div>
     <div class="pom" id="sst"></div>
     <button class="btn wiecej" id="wiecejPom">Pokaż wszystkie pomiary</button>
@@ -418,8 +418,8 @@ const celS = f => { if (!f || Math.abs(f - CELN) <= 10) return (D && D.cel) || '
     const kaf = [
       { l: 'Przycięcia w walce', u: '/h', f: pwS, d: 1, ml: true, prog: 0.5, norma: s => prU(s), kc: (v, s) => v == null ? 'var(--dim2)' : v < prU(s) ? 'var(--ok)' : v < 2 * prU(s) ? 'var(--warn)' : 'var(--crit)', dod: s => 'norma do ' + nf(prU(s)) + '/h' },
       { l: 'Czas na ' + CEL, u: '%', f: s => tenCel(s) ? s.fLimP : null, d: 0, ml: false, prog: 2, kc: v => v == null ? 'var(--dim2)' : v >= 70 ? 'var(--ok)' : v >= 40 ? 'var(--warn)' : 'var(--crit)' },
-      { l: 'Opóźnienie PC', u: 'ms', f: s => s.lat, d: 1, ml: true, prog: 0.3, kc: () => 'var(--lat)' },
-      { l: 'Karta graficzna', u: '°C', f: s => s.gT, d: 0, ml: true, prog: 1, kc: () => 'var(--temp)', dod: s => s.limMoc != null ? 'limit mocy ' + nf(s.limMoc) + '%' : '' }
+      { l: 'Opóźnienie PC', u: 'ms', f: s => s.lat, d: 1, ml: true, prog: 0.3, kc: (v, s, zw) => v == null ? 'var(--dim2)' : v <= (zw != null ? zw + 2 : 26) ? 'var(--ok)' : v <= (zw != null ? zw + 8 : 35) ? 'var(--warn)' : 'var(--crit)' },
+      { l: 'Karta graficzna', u: '°C', f: s => s.gT, d: 0, ml: true, prog: 1, kc: (v, s) => v == null ? 'var(--dim2)' : s.gTMax >= 90 ? 'var(--warn)' : 'var(--ok)', dod: s => s.limMoc != null ? 'limit mocy ' + nf(s.limMoc) + '%' : '' }
     ];
     if (sq.length) {
       const ost = sq[sq.length - 1];
@@ -441,7 +441,7 @@ const celS = f => { if (!f || Math.abs(f - CELN) <= 10) return (D && D.cel) || '
           svg = `<div style="position:relative;margin-top:8px;height:50px">${svg}${ok.map(p => `<i title="${esc(dmy(sq[p[0]]) + ' · ' + nf(p[1], k.d) + ' ' + k.u)}" style="position:absolute;left:calc(${(X(p[0]) / W * 100).toFixed(2)}% - ${p[0] === vals.length - 1 ? 5 : 3.5}px);top:${(Y(p[1]) - (p[0] === vals.length - 1 ? 5 : 3.5)).toFixed(1)}px;width:${p[0] === vals.length - 1 ? 10 : 7}px;height:${p[0] === vals.length - 1 ? 10 : 7}px;border-radius:50%;background:${p[0] === vals.length - 1 ? 'var(--kc,var(--acc))' : 'rgba(255,255,255,.55)'};box-shadow:0 0 0 2px rgba(11,12,16,.9)"></i>`).join('')}</div>`;
           svg += `<div class="xd"><span>${esc(dmy(sq[0]))}</span><span>${esc(dmy(ost))}</span></div>`;
         } else svg = '<div class="xd" style="margin-top:14px"><span>przebieg po co najmniej 2 sesjach</span></div>';
-        return `<div class="k" style="--kc:${k.kc(v, ost)}"><div class="l">${esc(k.l)}</div><div class="v">${v != null ? nf(v, v === 0 ? 0 : k.d) : '—'}<small>${esc(k.u)}</small></div><div class="d" title="${esc(por.replace(/<[^>]+>/g, ''))}">${por}</div>${svg}</div>`;
+        return `<div class="k" style="--kc:${k.kc(v, ost, zw)}"><div class="l">${esc(k.l)}</div><div class="v">${v != null ? nf(v, v === 0 ? 0 : k.d) : '—'}<small>${esc(k.u)}</small></div><div class="d" title="${esc(por.replace(/<[^>]+>/g, ''))}">${por}</div>${svg}</div>`;
       }).join('');
       // rekordy meczów (≥10 min) i seria bez przycięć w walce
       const mh = (D.meczeH || []).filter(m => m.t != null && (m.min || 0) >= 10).sort((a, b) => a.t - b.t);
@@ -536,7 +536,9 @@ const celS = f => { if (!f || Math.abs(f - CELN) <= 10) return (D && D.cel) || '
   const sel = $('sel');
   let zakresDni = 30;   // v25: 7 / 30 / 90 dni
   const dfmt = s => { const d = pd(s.data); return pad(d.getDate()) + '.' + pad(d.getMonth() + 1) + '.' + d.getFullYear(); };
-  sel.innerHTML = list.map((s, i) => `<option value="${i}">${dfmt(s)} · ${esc(s.start)}–${esc(s.koniec)} · ${dur(s.min)}${s.wynik === 'w toku' ? ' · W TOKU' : ''}</option>`).join('') || '<option>Brak zapisanych sesji</option>';
+  let filtrTr = '';   // wybór trybu sesji: '' = wszystkie
+  const maTr = (s, t) => !t || lista(s.trs).includes(t);
+  const opcje = () => sel.innerHTML = list.map((s, i) => !maTr(s, filtrTr) ? '' : `<option value="${i}">${dfmt(s)} · ${esc(s.start)}–${esc(s.koniec)} · ${dur(s.min)}${lista(s.trs).length ? ' · ' + esc(lista(s.trs).join(' + ')) : ''}${s.wynik === 'w toku' ? ' · W TOKU' : ''}</option>`).join('') || '<option>Brak zapisanych sesji</option>'; opcje();
   // Doradca po sesji – te same reguły co w trybie gry (Get-Doradca): 1–2 najważniejsze wnioski albo „w normie”
   function doradca(s) {
     const r = [];
@@ -866,12 +868,16 @@ const celS = f => { if (!f || Math.abs(f - CELN) <= 10) return (D && D.cel) || '
     a.download = 'steadyframe_' + nazwa + '_' + new Date().toISOString().slice(0, 10) + '.csv'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
   }
   document.querySelectorAll('button.csv').forEach(b => b.addEventListener('click', () => csv($(b.dataset.t), b.dataset.n)));
-  function updNav() { $('prev').disabled = sel.selectedIndex >= list.length - 1; $('next').disabled = sel.selectedIndex <= 0;
+  function updNav() { $('prev').disabled = sel.selectedIndex >= sel.options.length - 1; $('next').disabled = sel.selectedIndex <= 0;
     document.querySelectorAll('#tSes tr.akt').forEach(r => r.classList.remove('akt')); const r = document.querySelector(`#tSes tr[data-i="${sel.value}"]`); if (r) r.classList.add('akt'); }
-  function pokazSesje(i) { if (i < 0 || i >= list.length) return; sel.value = String(i); renderSesja(); sortable($('tMecze')); updNav(); }
-  $('prev').addEventListener('click', () => pokazSesje(sel.selectedIndex + 1));
-  $('next').addEventListener('click', () => pokazSesje(sel.selectedIndex - 1));
+  function pokazSesje(i) { if (!(i >= 0 && i < list.length)) return; if (!maTr(list[i], filtrTr)) { filtrTr = ''; opcje(); segTr(); } sel.value = String(i); renderSesja(); sortable($('tMecze')); updNav(); }
+  $('prev').addEventListener('click', () => { const o = sel.options[sel.selectedIndex + 1]; if (o) pokazSesje(+o.value); });
+  $('next').addEventListener('click', () => { const o = sel.options[sel.selectedIndex - 1]; if (o) pokazSesje(+o.value); });
   sel.addEventListener('change', () => { sortable($('tMecze')); updNav(); });
+  const trJest = ['BR', 'DMZ', 'Multi'].filter(t => list.some(s => maTr(s, t)));
+  function segTr() { const e = $('segTr'); if (trJest.length < 2) { e.style.display = 'none'; return; } e.innerHTML = [''].concat(trJest).map(t => `<button data-t="${t}" class="${t === filtrTr ? 'on' : ''}">${t || 'WSZYSTKIE'}</button>`).join('');
+    e.querySelectorAll('button').forEach(b => b.addEventListener('click', () => { const s = list[+sel.value]; filtrTr = b.dataset.t; opcje(); segTr(); pokazSesje(s && maTr(s, filtrTr) ? list.indexOf(s) : +sel.options[0].value); })); }
+  segTr();
   function podepnijSesje() { $('tSes').querySelectorAll('tr.klik').forEach(tr => tr.addEventListener('click', () => { pokazSesje(+tr.dataset.i); $('s-sesja').scrollIntoView({ behavior: 'smooth' }); })); sortable($('tSes')); updNav(); }
   $('zakres').querySelectorAll('button').forEach(b => b.addEventListener('click', () => { zakresDni = +b.dataset.d; $('zakres').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); renderDni(); podepnijSesje(); }));
 

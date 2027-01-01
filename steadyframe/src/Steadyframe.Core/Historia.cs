@@ -77,6 +77,8 @@ namespace Steadyframe.Core
         /// <summary>Tryb właśnie granej albo ocenianej sesji; null = taki jak w ostatniej sesji.</summary>
         public string TrybTeraz;
         public string TrybSesji(string plik) { string g; return graSesji.TryGetValue(plik ?? "", out g) ? SladyTrybu.ZOpisu(g) : ""; }
+        /// <summary>Tryby meczów sesji w kolejności grania; bez meczów – z opisu sesji.</summary>
+        public List<string> TrybySesji(string plik) { List<string> l = Mecze.Where(m => Rowne(m.Plik, plik) && m.Tryb.Length > 0).Select(m => m.Tryb).Distinct().ToList(); string t = TrybSesji(plik); if (l.Count == 0 && t.Length > 0) l.Add(t); return l; }
         /// <summary>Próg przycięć w walce dla sesji, według trybów jej meczów.</summary>
         public double ProgSesji(string plik, Func<string, double> prog) { List<MeczH> l = Mecze.Where(m => Rowne(m.Plik, plik) && m.MinWalki > 0).ToList(); return l.Count > 0 ? Progi.Wazony(l, m => m.Tryb, m => m.MinWalki.Value, prog) : prog(TrybSesji(plik).Length > 0 || Tryb != "wz" ? TrybSesji(plik) : Tryb); }
         string TrybWiersza(Wiersz r) { string t = r.T("tryb"); return t.Length > 0 ? t : TrybSesji(r.T("plik_lacza")); }
