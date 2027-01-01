@@ -31,7 +31,10 @@ namespace Steadyframe.Okna
         public static bool GraDziala() { return Procesy.Lista(Nazwy).Count > 0; }   // jedna migawka, bez otwierania procesów
         static long pw, pc; public static double Procesor() { long w, j, u; if (!GetSystemTimes(out w, out j, out u)) return -1; long dw = w - pw, dc = j + u - pc; bool raz = pc == 0; pw = w; pc = j + u; return raz || dc <= 0 ? -1 : Math.Max(0, Math.Min(100, (dc - dw) * 100.0 / dc)); }
         public static double[] Ram() { Pamiec m = new Pamiec(); return GlobalMemoryStatusEx(m) ? new[] { (m.Razem - m.Wolne) / 1073741824.0, m.Razem / 1073741824.0 } : new double[] { -1, -1 }; }
-        public static void OddajPamiec() { GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); using (System.Diagnostics.Process p = System.Diagnostics.Process.GetCurrentProcess()) EmptyWorkingSet(p.Handle); }
+        static int oddaje;
+        /// <summary>W tle: czekanie na sprzątanie obiektów potrafi trwać tyle, ile żyje wątek trybu gry (obiekty COM), więc nigdy na wątku okien.</summary>
+        public static void OddajPamiec() { if (System.Threading.Interlocked.Exchange(ref oddaje, 1) != 0) return; System.Threading.Tasks.Task.Factory.StartNew(delegate { try { OddajTeraz(); } finally { oddaje = 0; } }, System.Threading.CancellationToken.None, System.Threading.Tasks.TaskCreationOptions.LongRunning, System.Threading.Tasks.TaskScheduler.Default); }
+        static void OddajTeraz() { GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); using (System.Diagnostics.Process p = System.Diagnostics.Process.GetCurrentProcess()) EmptyWorkingSet(p.Handle); }
         static DispatcherTimer sprzatanie;
         /// <summary>2 s po zamknięciu okna: animacje WPF zamkniętych okien liczą się w tle, dopóki pamięć nie zostanie zwolniona (ok. 2% rdzenia).</summary>
         public static void SprzatajPoOknie() { if (sprzatanie == null) { sprzatanie = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) }; sprzatanie.Tick += delegate { if (PanelOkno.Otwarty || PodgladOkno.Widoczny) return; sprzatanie.Stop(); OddajPamiec(); }; } sprzatanie.Stop(); sprzatanie.Start(); }

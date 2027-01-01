@@ -66,10 +66,10 @@ namespace Steadyframe.Core
 
     public sealed class Czynnik
     {
-        public string Id, Nazwa; public int N, Z; public double Zwykle;   // N przycięć, Z z czynnikiem; Zwykle = udział czasu z czynnikiem
-        public double Udzial { get { return N > 0 ? Z / (double)N : 0; } } public double Ile { get { return Udzial / Math.Max(Zwykle, 0.01); } } public double Pewnosc { get { double p = Math.Min(0.99, Math.Max(Zwykle, 0.005)); return N > 0 ? (Z - N * p) / Math.Sqrt(N * p * (1 - p)) : 0; } }
-        /// <summary>Wyraźnie częściej przy przycięciach niż zwykle i dotyczy co najmniej co trzeciego.</summary>
-        public bool Winny { get { return N >= 8 && Udzial >= 0.33 && Ile >= 1.7 && Pewnosc >= 3.5; } }
+        public string Id, Nazwa; public int N, Z; public double Zwykle; public double? Wariancja;   // N przycięć, Z z czynnikiem; Zwykle = udział czasu z czynnikiem
+        public double Udzial { get { return N > 0 ? Z / (double)N : 0; } } public double Ile { get { return Udzial / Math.Max(Zwykle, 0.01); } } public double Pewnosc { get { double p = Math.Min(0.99, Math.Max(Zwykle, 0.005)); return N > 0 ? (Z - N * p) / Math.Sqrt(Wariancja.HasValue ? Math.Max(Wariancja.Value, N * 0.005 * 0.995) : N * p * (1 - p)) : 0; } }
+        /// <summary>Wyraźnie częściej przy przycięciach niż zwykle i dotyczy co najmniej co czwartego.</summary>
+        public bool Winny { get { return N >= 8 && Udzial >= 0.25 && Ile >= 1.7 && Pewnosc >= 3.5; } }
         public string Tekst { get { return Nazwa + " przy " + (int)Math.Round(100 * Udzial) + "% przycięć (zwykle " + (Zwykle > 0 && Zwykle < 0.005 ? "<1" : ((int)Math.Round(100 * Zwykle)).ToString(Liczby.IC)) + "% czasu)"; } }
     }
     public sealed class AnalizaPrzyciec
@@ -82,9 +82,9 @@ namespace Steadyframe.Core
         /// <summary>Do raportu i Doradcy: przyczyna albo – gdy były dokładne pomiary – że nic się nie wyróżnia; "" = za mało danych.</summary>
         public string Opis { get { return Przyczyna.Length > 0 ? Przyczyna : Chwile && N >= 8 ? "w chwilach przycięć nic się nie wyróżnia (mapa, dysk, karta, procesor, ping, programy w tle) – najpewniej silnik gry" : ""; } }
 
-        static readonly Dictionary<string, string> Nazwy = new Dictionary<string, string> { { "mapa", "doczytywanie mapy" }, { "dysk", "odczyt z dysku" }, { "wolny", "wolny odczyt z dysku" }, { "gpu", "karta na 95–100%" }, { "moc", "limit mocy karty" }, { "cpu", "rdzeń procesora na 95–100%" }, { "ping", "skok pingu" }, { "tlo", "program w tle" }, { "dpc", "przerwania sterowników" }, { "zegar", "spadek zegara karty" } };
+        static readonly Dictionary<string, string> Nazwy = new Dictionary<string, string> { { "mapa", "doczytywanie dużych fragmentów mapy" }, { "dysk", "odczyt z dysku" }, { "wolny", "wolny odczyt z dysku" }, { "gpu", "karta na 95–100%" }, { "moc", "limit mocy karty" }, { "cpu", "rdzeń procesora na 95–100%" }, { "ping", "skok pingu" }, { "tlo", "program w tle" }, { "dpc", "przerwania sterowników" }, { "zegar", "spadek zegara karty" } };
 
-        /// <summary>null = brak meczu albo pomiarów. Mecze liczone od drugiej minuty, bez ostatnich 10 s.</summary>
+        /// <summary>null = brak meczu albo pomiarów. Mecze bez pierwszych 90 i ostatnich 30 s (zrzut, koniec rundy). Seria przycięć obok siebie = jedno zdarzenie, klatki od 300 ms to ekrany ładowania.</summary>
         public static AnalizaPrzyciec Policz(string plikLacza, IEnumerable<Mecz> mecze)
         {
             List<Okno> w = Podzial.Okna(plikLacza); List<Mecz> l = mecze.Where(m => m.JestMeczem && m.Min >= 5).ToList(); if (w == null || l.Count == 0) return null; AnalizaPrzyciec a = new AnalizaPrzyciec();
@@ -92,26 +92,38 @@ namespace Steadyframe.Core
             double pS = w.Where(x => x.Ping.HasValue).Select(x => x.Ping.Value).DefaultIfEmpty(30).Average(), ping = Math.Max(100, 2 * pS); double? dM = Liczby.Mediana(w.Select(x => x.Dpc)); double dpc = Math.Max(20, 1.6 * (dM ?? 0));
             foreach (Mecz m in l)
             {
-                double od = m.Od + 60000, d = m.Do - 10000; List<Okno> q = w.Where(x => x.T >= od && x.T <= d && x.Fps > 0 && !(x.Opozn > 80)).ToList(); double? mhz = Liczby.Mediana(q.Where(x => x.KartaProc >= 50).Select(x => x.KartaMhz));
+                double od = m.Od + 90000, d = m.Do - 30000; List<Okno> q = w.Where(x => x.T >= od && x.T <= d && x.Fps > 0 && !(x.Opozn > 80)).ToList(); double? mhz = Liczby.Mediana(q.Where(x => x.KartaProc >= 50).Select(x => x.KartaMhz));
                 foreach (Okno x in q)
                 {
-                    int ile = (int)Math.Round(x.P50 ?? 0); a.N += ile; dod("gpu", x.KartaProc >= 95, ile); dod("moc", string.Equals(x.Limit, "moc", StringComparison.OrdinalIgnoreCase), ile); dod("cpu", x.RdzenMaks >= 95, ile); dod("ping", !x.Ping.HasValue || x.Ping > ping, ile); dod("dpc", x.Dpc >= dpc, ile); bool t = false; for (int i = x.I; i <= Math.Min(w.Count - 1, x.I + 4); i++) if (w[i].Tlo.Length > 0) t = true; dod("tlo", t, ile); if (mhz > 0) dod("zegar", x.KartaProc >= 50 && x.KartaMhz < 0.9 * mhz, ile);
+                    int ile = x.P50 > 0 ? 1 : 0; a.N += ile; dod("gpu", x.KartaProc >= 95, ile); dod("moc", string.Equals(x.Limit, "moc", StringComparison.OrdinalIgnoreCase), ile); dod("cpu", x.RdzenMaks >= 95, ile); dod("ping", !x.Ping.HasValue || x.Ping > ping, ile); dod("dpc", x.Dpc >= dpc, ile); bool t = false; for (int i = x.I; i <= Math.Min(w.Count - 1, x.I + 4); i++) if (w[i].Tlo.Length > 0) t = true; dod("tlo", t, ile); if (mhz > 0) dod("zegar", x.KartaProc >= 50 && x.KartaMhz < 0.9 * mhz, ile);
                 }
             }
             string cp = ZapisChwil.PlikObok(plikLacza); List<double> prz = new List<double>(); if (File.Exists(cp)) Sekundy(cp, l, dod, prz, a);
             foreach (KeyValuePair<string, int[]> x in lic) if (x.Value[1] > 0) a.Czynniki.Add(new Czynnik { Id = x.Key, Nazwa = Nazwy[x.Key], N = x.Value[3], Z = x.Value[2], Zwykle = x.Value[0] / (double)x.Value[1] }); a.Okres = Rytm(prz); return a;
         }
+        /// <summary>Kilka sesji razem: każda porównana z własnym tłem, więc różnice między sesjami nie udają przyczyny.</summary>
+        public static AnalizaPrzyciec Razem(List<AnalizaPrzyciec> l)
+        {
+            AnalizaPrzyciec w = new AnalizaPrzyciec { N = l.Sum(a => a.N), Chwile = l.All(a => a.Chwile) }; foreach (IGrouping<string, Czynnik> g in l.SelectMany(a => a.Czynniki).GroupBy(c => c.Id)) { int n = g.Sum(c => c.N); if (n == 0) continue; w.Czynniki.Add(new Czynnik { Id = g.Key, Nazwa = g.First().Nazwa, N = n, Z = g.Sum(c => c.Z), Zwykle = g.Sum(c => c.N * c.Zwykle) / n, Wariancja = g.Sum(c => c.N * c.Zwykle * (1 - c.Zwykle)) }); } return w;
+        }
+        /// <summary>Ostatnie sesje z dokładnymi pomiarami (do 8), tylko mecze w danym trybie; null = mniej niż 2 sesje.</summary>
+        public static AnalizaPrzyciec ZOstatnich(string katalog, string tryb, double cel, int watki, out int sesji)
+        {
+            List<AnalizaPrzyciec> l = new List<AnalizaPrzyciec>(); sesji = 0; string k = Path.Combine(katalog, "logi_lacza"); if (!Directory.Exists(k)) return null;
+            foreach (string c in Directory.GetFiles(k, "chwile_*.csv").OrderByDescending(x => x, StringComparer.OrdinalIgnoreCase).Take(8)) { string p = Path.Combine(k, Path.GetFileName(c).Replace("chwile_", "lacze_")); if (!File.Exists(p)) continue; List<Mecz> m = Podzial.Policz(p, cel, null, watki); if (m == null) continue; SladyTrybu.Przypisz(m, p); AnalizaPrzyciec a = Policz(p, m.Where(x => x.Tryb == tryb)); if (a != null && a.Chwile && a.N > 0) l.Add(a); }
+            sesji = l.Count; return l.Count >= 2 ? Razem(l) : null;
+        }
         static void Sekundy(string plik, List<Mecz> l, Action<string, bool, int> dod, List<double> prz, AnalizaPrzyciec a)
         {
-            HashSet<long> mapa = new HashSet<long>(); Dictionary<long, double[]> dysk = new Dictionary<long, double[]>(); Dictionary<long, int> p = new Dictionary<long, int>(); List<double> wszystkie = new List<double>();
-            foreach (string x in Csv.Linie(plik)) { string[] k = x.Split(';'); double t; if (k.Length < 2 || !double.TryParse(k[1], System.Globalization.NumberStyles.Float, Liczby.IC, out t)) continue; long s = (long)Math.Floor(t / 1000); if (k[0] == "m") mapa.Add(s); else if (k[0] == "d" && k.Length >= 4) dysk[s] = new[] { Liczby.Parse(k[2]) ?? 0, Liczby.Parse(k[3]) ?? 0 }; else if (k[0] == "p") { int n; p.TryGetValue(s, out n); p[s] = n + 1; wszystkie.Add(t); } }
-            a.Chwile = true; bool jestMapa = mapa.Count > 0, jestDysk = dysk.Count > 0;
+            Dictionary<long, int> mapa = new Dictionary<long, int>(); Dictionary<long, double[]> dysk = new Dictionary<long, double[]>(); Dictionary<long, int> p = new Dictionary<long, int>(); List<double> wszystkie = new List<double>();
+            foreach (string x in Csv.Linie(plik)) { string[] k = x.Split(';'); double t; if (k.Length < 2 || !double.TryParse(k[1], System.Globalization.NumberStyles.Float, Liczby.IC, out t)) continue; long s = (long)Math.Floor(t / 1000); if (k[0] == "m") { int n; mapa.TryGetValue(s, out n); mapa[s] = n + 1; } else if (k[0] == "d" && k.Length >= 4) dysk[s] = new[] { Liczby.Parse(k[2]) ?? 0, Liczby.Parse(k[3]) ?? 0 }; else if (k[0] == "p") { if (k.Length < 3 || Liczby.Parse(k[2]) < 300) wszystkie.Add(t); } }
+            wszystkie.Sort(); double ost = double.MinValue; foreach (double t in wszystkie) { if (t - ost > 2000) p[(long)Math.Floor(t / 1000)] = 1; ost = t; } a.Chwile = true; a.N = 0; bool jestMapa = mapa.Count > 0, jestDysk = dysk.Count > 0;
             foreach (Mecz m in l)
             {
-                long od = (long)(m.Od / 1000) + 60, d = (long)(m.Do / 1000) - 10; if (d - od < 120) continue; prz.AddRange(wszystkie.Where(t => t / 1000 >= od && t / 1000 <= d)); List<double> mb = new List<double>(); for (long s = od; s <= d; s++) { double[] v; mb.Add(dysk.TryGetValue(s, out v) ? v[0] : 0); } mb.Sort(); double prog = Math.Max(20, mb[(int)(0.9 * (mb.Count - 1))]);
+                long od = (long)(m.Od / 1000) + 90, d = (long)(m.Do / 1000) - 30; if (d - od < 120) continue; prz.AddRange(wszystkie.Where(t => t / 1000 >= od && t / 1000 <= d)); List<double> mb = new List<double>(); for (long s = od; s <= d; s++) { double[] v; mb.Add(dysk.TryGetValue(s, out v) ? v[0] : 0); } mb.Sort(); double prog = Math.Max(20, mb[(int)(0.9 * (mb.Count - 1))]); Func<long, int> pl = s => { int r = 0, n; for (long q = s - 4; q <= s; q++) if (mapa.TryGetValue(q, out n)) r += n; return r; }; List<int> mp9 = new List<int>(); for (long s = od; s <= d; s++) mp9.Add(pl(s)); mp9.Sort(); int progM = Math.Max(2, mp9[(int)(0.9 * (mp9.Count - 1))]);   // mapa doczytuje się prawie cały czas – liczą się tylko chwile, gdy idzie jej najwięcej
                 for (long s = od; s <= d; s++)
                 {
-                    int ile; p.TryGetValue(s, out ile); bool mp = false, ds = false, wo = false; for (long q = s - 2; q <= s + 1; q++) { if (mapa.Contains(q)) mp = true; double[] v; if (dysk.TryGetValue(q, out v)) { if (v[0] > prog) ds = true; if (v[1] >= 15) wo = true; } }   // ta sama sekunda ±: znacznik klatki przychodzi z małym opóźnieniem
+                    int ile; p.TryGetValue(s, out ile); a.N += ile; bool mp = pl(s) > progM, ds = false, wo = false; for (long q = s - 2; q <= s + 1; q++) { double[] v; if (dysk.TryGetValue(q, out v)) { if (v[0] > prog) ds = true; if (v[1] >= 15) wo = true; } }   // ta sama sekunda ±: znacznik klatki przychodzi z małym opóźnieniem
                     if (jestMapa) dod("mapa", mp, ile); if (jestDysk) { dod("dysk", ds, ile); dod("wolny", wo, ile); }
                 }
             }

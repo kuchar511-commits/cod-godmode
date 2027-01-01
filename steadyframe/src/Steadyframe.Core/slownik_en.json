@@ -725,10 +725,6 @@
 "Unstable ping"
 ],
 [
-"Oznacz sesję:",
-"Tag session:"
-],
-[
 "ranked",
 "ranked"
 ],
@@ -1659,14 +1655,6 @@
 [
 "MOMENT NIEZNANY",
 "UNKNOWN MOMENT"
-],
-[
-"TAGI SESJI",
-"SESSION TAGS"
-],
-[
-"TAG",
-"TAG"
 ],
 [
 "BENCHMARK",
@@ -4641,10 +4629,6 @@
 "The skin is ready – turn it on in Rainmeter: Rainmeter icon → Skins → Steadyframe → Status → Status.ini"
 ],
 [
-"oznacz sesję w panelu końcowym (ranked, luźna, ze znajomymi, krótka) – tu pojawi się porównanie",
-"tag a session in the end panel (ranked, casual, with friends, short) – the comparison appears here"
-],
-[
 "Kopia historii po każdej sesji",
 "History backup after every session"
 ],
@@ -4767,6 +4751,26 @@
 [
 "Dziennik diagnostyczny",
 "Diagnostic log"
+],
+[
+"TRYBY",
+"MODES"
+],
+[
+"TRYB",
+"MODE"
+],
+[
+"tryb każdego meczu rozpoznaje się sam",
+"the mode of every match is recognised by itself"
+],
+[
+"pojawi się po pierwszym meczu",
+"appears after the first match"
+],
+[
+"Przycięcia w walce – doczytywanie dużych fragmentów mapy",
+"Stutters in combat – loading large parts of the map"
 ]
 ],
 "wz": [
@@ -4871,8 +4875,8 @@
 "$1 stutters in $2 min of combat. $T3."
 ],
 [
-"^[Dd]oczytywanie mapy przy (\\d+)% przycięć \\(zwykle (<?\\d+)% czasu\\)$",
-"map streaming at $1% of stutters (usually $2% of the time)"
+"^[Dd]oczytywanie dużych fragmentów mapy przy (\\d+)% przycięć \\(zwykle (<?\\d+)% czasu\\)$",
+"loading large parts of the map at $1% of stutters (usually $2% of the time)"
 ],
 [
 "^[Oo]dczyt z dysku przy (\\d+)% przycięć \\(zwykle (<?\\d+)% czasu\\)$",

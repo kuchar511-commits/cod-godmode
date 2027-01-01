@@ -258,8 +258,8 @@ table.krotka tbody tr:nth-child(n+11){display:none}
     <div class="chart" style="margin:14px 0"><div class="ct"><span>CZAS NA 240 HZ W MECZACH (%)</span><span class="lg"><span><i style="background:var(--ok)"></i>LEKKIE</span><span><i style="background:var(--low)"></i>CIĘŻKIE</span></span></div><div class="cv" id="cTygP"></div></div>
     <div class="scroll"><table id="tTyg"></table></div>
     <div class="chart" style="margin-top:18px"><div class="ct"><span id="tTermT">TERMIKA KARTY · TEMPERATURA PRZY TEJ SAMEJ MOCY</span><span class="lg"><span><i style="background:var(--temp)"></i>SESJA (°C)</span></span></div><div class="cv" id="cTerm"></div><div class="note" id="nTerm" style="margin:8px 4px 0"></div></div>
-    <div class="ct" style="margin:22px 4px 0"><span>TAGI SESJI · PORÓWNANIE</span><span class="note" id="nTagi"></span></div>
-    <div class="scroll" style="margin-top:6px"><table id="tTagi"></table></div>
+    <div class="ct" style="margin:22px 4px 0"><span>TRYBY · PORÓWNANIE</span><span class="note" id="nTryby"></span></div>
+    <div class="scroll" style="margin-top:6px"><table id="tTryby"></table></div>
   </section>
 
   <section id="s-godz">
@@ -535,7 +535,7 @@ const celS = f => { if (!f || Math.abs(f - CELN) <= 10) return (D && D.cel) || '
   const sel = $('sel');
   let zakresDni = 30;   // v25: 7 / 30 / 90 dni
   const dfmt = s => { const d = pd(s.data); return pad(d.getDate()) + '.' + pad(d.getMonth() + 1) + '.' + d.getFullYear(); };
-  sel.innerHTML = list.map((s, i) => `<option value="${i}">${dfmt(s)} · ${esc(s.start)}–${esc(s.koniec)} · ${dur(s.min)}${s.wynik === 'w toku' ? ' · W TOKU' : ''}${(D.tagi || {})[s.plik] ? ' · ' + esc((D.tagi || {})[s.plik]).toUpperCase() : ''}</option>`).join('') || '<option>Brak zapisanych sesji</option>';
+  sel.innerHTML = list.map((s, i) => `<option value="${i}">${dfmt(s)} · ${esc(s.start)}–${esc(s.koniec)} · ${dur(s.min)}${s.wynik === 'w toku' ? ' · W TOKU' : ''}</option>`).join('') || '<option>Brak zapisanych sesji</option>';
   // Doradca po sesji – te same reguły co w trybie gry (Get-Doradca): 1–2 najważniejsze wnioski albo „w normie”
   function doradca(s) {
     const r = [];
@@ -991,15 +991,13 @@ const celS = f => { if (!f || Math.abs(f - CELN) <= 10) return (D && D.cel) || '
       g.map(a => `<tr><td class="l">${esc(a.ost)}</td><td class="${a.n >= 2 && a.moment === 'mecz' ? 'w' : ''}">${a.n}</td><td class="l">${esc(a.lob ? 'w lobby' : gd[a.moment] || 'moment nieznany')}${lista(a.min).length ? ` <span class="d">· ${lista(a.min).slice(-5).join(', ')} min</span>` : ''}</td><td class="l">${esc(a.przyczyna)}</td><td class="l">${esc(a.stan)}</td><td class="l d">${esc(a.szczeg)}</td></tr>`).join('') + '</tbody>';
   }
 
-  // ---------- v28: TAGI SESJI – porównanie sesji oznaczonych w panelu końcowym ----------
-  function renderTagi() {
-    const T = D.tagi || {}, g = {};
-    ses.forEach(s => { const t = T[s.plik]; if (!t) return; const x = g[t] || (g[t] = { n: 0, min: 0, lw: 0, l: 0, ow: 0, o: 0, pw: 0, p: 0 }); x.n++; x.min += s.min || 0;
-      if (s.fLimP != null && s.min && tenCel(s)) { x.l += s.fLimP * s.min; x.lw += s.min; } if (s.lat != null && s.min) { x.o += s.lat * s.min; x.ow += s.min; } if (s.ping != null && s.min) { x.p += s.ping * s.min; x.pw += s.min; } });
-    const k = Object.keys(g);
-    $('nTagi').textContent = k.length ? 'średnie ważone czasem sesji' : 'oznacz sesję w panelu końcowym (ranked, luźna, ze znajomymi, krótka) – tu pojawi się porównanie';
-    $('tTagi').innerHTML = k.length ? '<thead><tr><th class="l">TAG</th><th>SESJE</th><th>CZAS GRY</th><th>240 HZ</th><th>OPÓŹNIENIE</th><th>PING ŚR.</th></tr></thead><tbody>' +
-      k.sort((a, b) => g[b].min - g[a].min).map(t => { const x = g[t]; return `<tr><td class="l">${esc(t)}</td><td>${x.n}</td><td>${dur(x.min)}</td><td>${x.lw ? nf(x.l / x.lw) + '%' : '—'}</td><td>${x.ow ? nf(x.o / x.ow, 1) + ' ms' : '—'}</td><td>${x.pw ? nf(x.p / x.pw) + ' ms' : '—'}</td></tr>`; }).join('') + '</tbody>' : '';
+  // ---------- 2.8: TRYBY – porównanie trybów rozpoznanych samoczynnie (zamiast ręcznych tagów) ----------
+  function renderTryby() {
+    const g = {}, W = (x, v, w, k) => { if (v != null && w > 0) { x[k] += v * w; x[k + 'w'] += w; } };
+    lista(D.meczeH).forEach(m => { if (!m.tr || !(m.min > 0)) return; const x = g[m.tr] || (g[m.tr] = { n: 0, min: 0, l: 0, lw: 0, o: 0, ow: 0, p: 0, pw: 0 }); x.n++; x.min += m.min; W(x, m.lim, m.min, 'l'); W(x, m.lat, m.min, 'o'); W(x, m.p50w, m.wmin, 'p'); });
+    const k = Object.keys(g); $('nTryby').textContent = k.length ? 'tryb każdego meczu rozpoznaje się sam' : 'pojawi się po pierwszym meczu';
+    $('tTryby').innerHTML = k.length ? '<thead><tr><th class="l">TRYB</th><th>MECZE</th><th>CZAS GRY</th><th>240 HZ</th><th>OPÓŹNIENIE</th><th>PRZYCIĘCIA W WALCE</th></tr></thead><tbody>' +
+      k.sort((a, b) => g[b].min - g[a].min).map(t => { const x = g[t]; return `<tr><td class="l">${esc(t)}</td><td>${x.n}</td><td>${dur(x.min)}</td><td>${x.lw ? nf(x.l / x.lw) + '%' : '—'}</td><td>${x.ow ? nf(x.o / x.ow, 1) + ' ms' : '—'}</td><td>${x.pw ? nf(x.p / x.pw, 1) + '/h' : '—'}</td></tr>`; }).join('') + '</tbody>' : '';
   }
   // ---------- v31: TESTY USTAWIEŃ (A/B) – test w toku i zakończone (historia_testow.csv) ----------
   function renderTesty() {
@@ -1028,7 +1026,7 @@ const celS = f => { if (!f || Math.abs(f - CELN) <= 10) return (D && D.cel) || '
       rows.map((o, i) => { const p = i ? rows[i - 1] : null; return `<tr><td class="l">${esc(o.w)}</td><td>${kom(o, 'lekki')}</td><td>${kom(o, 'ciezki')}</td><td>${o.lekkiL ? nf(o.lekkiL.m, 1) : '—'} / ${o.ciezkiL ? nf(o.ciezkiL.m, 1) : '—'} ms</td><td class="l">${p ? roz(o.lekki, p.lekki) : '—'}</td><td class="l">${p ? roz(o.ciezki, p.ciezki) : '—'}</td></tr>`; }).reverse().join('') + '</tbody>';
   }
 
-  function renderAll() { renderSesja(); renderDni(); renderTygodnie(); try { renderTermika(); } catch (e) { } try { renderTagi(); } catch (e) { } try { renderAwarie(); } catch (e) { } try { renderStabilnosc(); } catch (e) { } try { renderAB(); } catch (e) { } try { renderTesty(); } catch (e) { } renderGodziny(); renderBench(); try { renderWerdykty(); } catch (e) { } renderWersje(); ['tMecze', 'tTyg', 'tBench', 'tWer'].forEach(id => sortable($(id))); podepnijSesje(); }
+  function renderAll() { renderSesja(); renderDni(); renderTygodnie(); try { renderTermika(); } catch (e) { } try { renderTryby(); } catch (e) { } try { renderAwarie(); } catch (e) { } try { renderStabilnosc(); } catch (e) { } try { renderAB(); } catch (e) { } try { renderTesty(); } catch (e) { } renderGodziny(); renderBench(); try { renderWerdykty(); } catch (e) { } renderWersje(); ['tMecze', 'tTyg', 'tBench', 'tWer'].forEach(id => sortable($(id))); podepnijSesje(); }
   renderAll();
 
   // ---------- v26: skok z panelu końcowego / powiadomienia: #m=<plik łącza>&nr=<mecz> albo #<sekcja> ----------

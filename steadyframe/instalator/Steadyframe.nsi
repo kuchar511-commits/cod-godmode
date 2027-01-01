@@ -22,11 +22,12 @@ RequestExecutionLevel user
   !define ARG      "--nazwa SfProba"
 !endif
 !ifndef VER
-  !define VER  "2.7"
+  !define VER  "2.7.1"
 !endif
 !ifndef VERFULL
-  !define VERFULL "2.7.0.0"
+  !define VERFULL "2.7.1.0"
 !endif
+!searchparse "${VERFULL}" "" VER1 "." VER2 "." VER3 "."
 !define UNKEY  "Software\Microsoft\Windows\CurrentVersion\Uninstall\${KLUCZ}"
 !define UNKEY2 "Software\Microsoft\Windows\CurrentVersion\Uninstall\${KLUCZ2}"
 !define SKR    "03_Skrypty_i_narzedzia"
@@ -187,7 +188,7 @@ Caption "${APP} ${VER}"
         WriteRegStr HKCU "${UNKEY}" "DisplayVersion" "$POPRZ"
         CreateDirectory "${LOKALNE}"
         FileOpen $2 "${LOKALNE}\wycofana.txt" w
-        FileWrite $2 "${VER}"
+        FileWrite $2 "${VER1}.${VER2}.${VER3}"
         FileClose $2
         Call Uruchom
       ${EndIf}

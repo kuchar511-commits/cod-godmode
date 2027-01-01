@@ -81,7 +81,7 @@ namespace Steadyframe.Core
             else { m.Hero = czas; m.HeroOpis = "czas gry"; m.Prawo1 = zm ?? "Ustawienia zgodne"; m.Prawo2 = p2 ?? lat ?? (s.Przywrocone ? "OneDrive · iCloud przywrócone" : "Synchronizacja bez zmian"); }
             if (s.Rekordy != null && s.Rekordy.Lista.Count > 0) ln.Add("★ " + string.Join(" · ", s.Rekordy.Lista.Select(Ocena.Duza))); if (s.TrendKarty != null && s.TrendKarty.Stan != "ok") ln.Add(s.TrendKarty.Tytul + ": " + s.TrendKarty.Tekst); m.Mecze = string.Join("\n", ln.Where(x => !string.IsNullOrEmpty(x)));
             List<Mecz> mm = k != null ? s.Mecze.Where(x => x.JestMeczem && x.NaCelu.HasValue).ToList() : new List<Mecz>(), bez = mm.Where(x => !x.Instancja).ToList(); Mecz a = bez.Count >= 2 ? PoSesji.Najlepszy(bez) : null, b = bez.Count >= 2 ? PoSesji.Najslabszy(bez) : null; m.PasekCel = cel; m.Pasek = mm.Select(x => new MeczPaska { Lim = x.NaCelu.Value, Opozn = x.Opozn, Od = PoSesji.Godzina(x.Od), Do = PoSesji.Godzina(x.Do), Nr = x.Nr, Instancja = x.Instancja, Naj = x == a ? "best" : x == b ? "worst" : "" }).ToList();
-            if (s.Minuty >= 5) { m.Tagi = new[] { "ranked", "luźna", "ze znajomymi", "krótka" }; string t; ZapisSesji.Tagi(h.Katalog).TryGetValue(s.Plik, out t); m.Tag = t ?? ""; } return m;
+            return m;
         }
 
         static string Gra(string t) { return string.IsNullOrEmpty(t) || t == "COD HQ" ? "Call of Duty" : t; }

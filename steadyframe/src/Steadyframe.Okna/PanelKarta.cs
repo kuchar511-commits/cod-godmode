@@ -130,11 +130,11 @@ namespace Steadyframe.Okna
   </Border>
 </Grid>";
         const string PlatynowyPrzycisk = @"<ControlTemplate xmlns=""http://schemas.microsoft.com/winfx/2006/xaml/presentation"" xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"" TargetType=""Button""><Grid><Grid x:Name=""Ch"" IsHitTestVisible=""False""/><Border x:Name=""B"" CornerRadius=""4"" Background=""{TemplateBinding Background}"" Padding=""{TemplateBinding Padding}""><ContentPresenter HorizontalAlignment=""Center"" VerticalAlignment=""Center""/></Border></Grid><ControlTemplate.Triggers><Trigger Property=""IsMouseOver"" Value=""True""><Setter TargetName=""B"" Property=""Opacity"" Value=""0.92""/></Trigger><Trigger Property=""IsPressed"" Value=""True""><Setter TargetName=""B"" Property=""Opacity"" Value=""0.8""/></Trigger></ControlTemplate.Triggers></ControlTemplate>";
-        public readonly Grid Root; readonly Marka marka; readonly Jezyk jezyk; readonly Wyglad wyg; readonly bool ruch; string stan, sygKafli, sygUwag, sygSesji, sygPaska = ""; StackPanel uwagi, sesje, pasek; WrapPanel tagi; readonly Brush opisDomyslny;
+        public readonly Grid Root; readonly Marka marka; readonly Jezyk jezyk; readonly Wyglad wyg; readonly bool ruch; string stan, sygKafli, sygUwag, sygSesji, sygPaska = ""; StackPanel uwagi, sesje, pasek; readonly Brush opisDomyslny;
         /// <summary>Akcja z wiersza uwagi albo kafla; wynik = napis na przycisku (null = ✓).</summary>
         public Func<WierszPanelu, string> Wykonaj = delegate { return null; };
         public Action<WierszPanelu> Zamknij = delegate { };
-        public Action<string> Oznacz = delegate { }; public Action<MeczPaska> KlikMeczu = delegate { };
+        public Action<MeczPaska> KlikMeczu = delegate { };
         public readonly List<Button> Przyciski = new List<Button>();
 
         T E<T>(string n) where T : class { return Root.FindName(n) as T; } static T Kol<T>(T e, int k) where T : UIElement { Grid.SetColumn(e, k); return e; }
@@ -170,7 +170,7 @@ namespace Steadyframe.Okna
             E<TextBlock>("Tytul").Text = m.Tytul; E<TextBlock>("Podtytul").Text = m.Podtytul; E<TextBlock>("PillTekst").Text = m.StanTekst; E<TextBlock>("Hero").Text = m.Hero; TextBlock ho = E<TextBlock>("HeroOpis"); ho.Text = Styl.Twarde(m.HeroOpis); ho.Foreground = m.HeroOpisStan != null ? Styl.P(Styl.Stan(m.HeroOpisStan), 255) : opisDomyslny;
             E<TextBlock>("Prawo1").Text = Styl.Twarde(m.Prawo1); E<TextBlock>("Prawo2").Text = Styl.Twarde(m.Prawo2); Slupki(m.Sesje); E<TextBlock>("StopkaTekst").Text = m.Stopka; TextBlock mz = E<TextBlock>("Mecze"); mz.Text = Styl.Twarde(m.Mecze); mz.Visibility = string.IsNullOrEmpty(m.Mecze) ? Visibility.Collapsed : Visibility.Visible;
             string s = string.Join("#", m.Kafle.Select(k => string.Join("|", k.L, k.V, k.U, k.St, k.S, k.Naprawa != null ? k.Naprawa.B + k.Naprawa.Opis : "", k.Prog, k.Wykres != null ? string.Join(",", k.Wykres) : ""))); if (s != sygKafli) { sygKafli = s; UniformGrid g = E<UniformGrid>("Kafle"); g.Children.Clear(); foreach (Kafel k in m.Kafle) g.Children.Add(NowyKafel(k)); }
-            Pasek(m, mz); if (m.Tagi != null && tagi == null) { tagi = Tagi(m); Panel rt = (Panel)mz.Parent; rt.Children.Insert(rt.Children.IndexOf(mz) + 1, tagi); }
+            Pasek(m, mz);
             s = string.Join("#", m.Uwagi.Select(u => string.Join("|", u.T, u.B, u.St, u.Ile))); if (s != sygUwag) { sygUwag = s; Panel rodzic = (Panel)mz.Parent; if (uwagi != null) { rodzic.Children.Remove(uwagi); uwagi = null; } if (m.Uwagi.Count > 0) { uwagi = new StackPanel { Margin = new Thickness(0, 8, 0, 0) }; foreach (WierszPanelu u in m.Uwagi) { FrameworkElement e = u.Postep.HasValue ? Postep(u) : Uwaga(u); if (u.Postep.HasValue && uwagi.Children.Count > 0) e.Margin = new Thickness(0, 8, 0, 4); uwagi.Children.Add(e); } rodzic.Children.Insert(rodzic.Children.IndexOf(mz) + 1, uwagi); } }
             Styl.Tlumacz(Root, jezyk);
         }
@@ -219,15 +219,6 @@ namespace Steadyframe.Okna
                 c.Children.Add(new TextBlock { Text = x.Od, FontFamily = Styl.Tekst, FontSize = 9.5, Foreground = Styl.P("#FFFFFF", 130), HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 2, 0, 0) }); c.ToolTip = "Mecz " + x.Nr + " · " + x.Od + "–" + x.Do + " · " + m.PasekCel + " " + proc + "%" + (x.Opozn.HasValue ? " · opóźn. " + Liczby.Ms(x.Opozn) + " ms" : "") + (x.Naj == "best" ? " · najlepszy" : x.Naj == "worst" ? " · najsłabszy" : x.Instancja ? " · zmiana instancji" : "") + " · klik: raport"; c.MouseLeftButtonUp += delegate(object o, MouseButtonEventArgs e) { e.Handled = true; KlikMeczu(x); }; w.Children.Add(c);
             }
             pasek.Children.Add(w); rodzic.Children.Insert(rodzic.Children.IndexOf(mz), pasek);
-        }
-
-        const string PigulkaXaml = @"<ControlTemplate xmlns=""http://schemas.microsoft.com/winfx/2006/xaml/presentation"" TargetType=""Button""><Border CornerRadius=""10"" Background=""{TemplateBinding Background}"" BorderBrush=""{TemplateBinding BorderBrush}"" BorderThickness=""{TemplateBinding BorderThickness}"" Padding=""{TemplateBinding Padding}""><ContentPresenter HorizontalAlignment=""Center"" VerticalAlignment=""Center""/></Border></ControlTemplate>";
-        /// <summary>Tag sesji – nieobowiązkowy; drugie kliknięcie wybranego zdejmuje go.</summary>
-        WrapPanel Tagi(ModelPanelu m)
-        {
-            WrapPanel w = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) }; w.Children.Add(new TextBlock { Text = "Oznacz sesję:", FontFamily = Styl.Tekst, FontSize = 11.5, Foreground = Styl.P("#FFFFFF", 150), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 4) }); string wybrany = m.Tag ?? ""; List<Button> l = new List<Button>(); ControlTemplate ct = (ControlTemplate)XamlReader.Parse(PigulkaXaml);
-            Action kolory = delegate { foreach (Button b in l) { bool on = (string)b.Tag == wybrany; b.Background = Styl.P(Styl.Akcent, on ? 200 : 18); b.Foreground = Styl.P(on ? "#000000" : "#FFFFFF", on ? 255 : 215); } };
-            foreach (string t in m.Tagi) { Button b = new Button { Content = t, Tag = t, FontFamily = Styl.Tekst, FontSize = 11.5, Padding = new Thickness(10, 2, 10, 2), Margin = new Thickness(0, 0, 6, 4), Cursor = Cursors.Hand, BorderBrush = Styl.P(Styl.Akcent, 110), BorderThickness = new Thickness(1), Template = ct }; b.Click += delegate { wybrany = wybrany == (string)b.Tag ? "" : (string)b.Tag; Oznacz(wybrany); kolory(); }; l.Add(b); w.Children.Add(b); } kolory(); return w;
         }
 
         FrameworkElement Postep(WierszPanelu u)
