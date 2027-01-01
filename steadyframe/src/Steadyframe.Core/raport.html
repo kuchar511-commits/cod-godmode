@@ -636,7 +636,7 @@ const celS = f => { if (!f || Math.abs(f - CELN) <= 10) return (D && D.cel) || '
     // v43: 4 główne liczby, 6 pomiarów, reszta po kliknięciu (ostrzeżenia, których nie ma wyżej, zawsze widoczne)
     const pmG = przycMecze(s), wh = pmG && pmG.wh != null ? pmG : null, CELT = celS(s.fLim);
     $('sgl').innerHTML = [
-      ['Przycięcia w walce', wh ? nf(wh.wn) : '—', '', wh ? 'w ' + dur(wh.wmin) + ' walki · norma do ' + nf(prU(s)) + '/h' : 'brak pomiaru', wh && wh.wh >= prU(s)],
+      ['Przycięcia w walce', wh ? nf(wh.wh, 1) : '—', '/h', wh ? nf(wh.wn) + ' w ' + dur(wh.wmin) + ' walki · norma do ' + nf(prU(s)) + '/h' : 'brak pomiaru', wh && wh.wh >= prU(s)],
       [s.fLim && s.fLim < CELN - 10 && !bezFg(s) ? 'Czas na limicie klatek' : 'Czas na ' + CELT, s.fLimP != null ? nf(s.fLimP) : '—', '%', s.fReal != null ? 'prawdziwe klatki ' + nf(s.fReal) + '/s' : '', s.fLimP != null && s.fLimP < 40],
       ['Opóźnienie PC', s.lat != null ? nf(s.lat, 1) : '—', 'ms', s.lat99 != null ? 'najgorszy 1% ' + nf(s.lat99, 1) + ' ms' : '', false],
       ['Karta graficzna', s.gT != null ? nf(s.gT) : '—', '°C', s.gTMax != null ? 'maks. ' + nf(s.gTMax) + ' °C' : '', s.gTMax >= 90]

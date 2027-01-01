@@ -47,9 +47,11 @@ namespace Steadyframe.Core
             Dictionary<string, string> nz = new Dictionary<string, string> { { "tlo", "program w tle" }, { "gpu", "karta na 95–100%" }, { "moc", "limit mocy karty" }, { "cpu", "procesor na 95–100%" }, { "ping", "skoki pingu" }, { "dpc", "sterowniki (przerwania)" } }; string kto = "silnik gry albo doczytywanie mapy";
             if (k.Przyczyny != null) { string pk = nz.Keys.OrderByDescending(x => k.Przyczyny[x]).First(); if (k.Przyczyny[pk] >= Math.Max(1, Math.Ceiling(o.N * 0.4))) kto = nz[pk]; } if (an != null && an.Winne.Count > 0) kto = an.Winne[0].Nazwa; else if (an != null && an.Okres > 0) kto = "program działający co " + an.Okres + " s"; else if (an != null && an.Chwile && an.N >= 8) kto = "silnik gry"; Dodaj(start, "przyciecia", "Przycięcia w walce – " + kto, o.N.ToString(Liczby.IC) + " " + Liczby.Odmiana((int)o.N, "przycięcie", "przycięcia", "przycięć") + " w " + o.Min + " min walki." + (an != null && an.Przyczyna.Length > 0 ? " " + Ocena.Duza(an.Przyczyna) + "." : ""), plikLacza);
         }
+        /// <summary>Wpis o przycięciach sprzed osobnych progów dla trybów: sesja, która mieści się w normie swojego trybu, nie jest problemem.</summary>
+        bool WNormie(string plik) { if (string.IsNullOrEmpty(plik)) return false; Wiersz s = h.Sesje.LastOrDefault(x => string.Equals(x.T("plik_lacza"), plik, StringComparison.OrdinalIgnoreCase)); double? w = s != null ? h.WalkaGodz(s) : null; return w.HasValue && w < h.ProgSesji(plik, Progi.Uwaga); }
         public List<Zdarzenie> Lista(int dni, int ile)
         {
-            DateTime od = h.Teraz.Date.AddDays(-dni + 1); List<Zdarzenie> w = Wpisy().Select(r => new Zdarzenie { T = Czas.Minuta(r["data"] + " " + r["czas"]).Value, Tytul = r.T("tytul"), Opis = r.T("opis"), Stan = r["rodzaj"] == "discord" ? "info" : "warn" }).Where(x => x.T >= od).ToList();
+            DateTime od = h.Teraz.Date.AddDays(-dni + 1); List<Zdarzenie> w = Wpisy().Where(r => !(r["rodzaj"] == "przyciecia" && WNormie(r["plik_lacza"]))).Select(r => new Zdarzenie { T = Czas.Minuta(r["data"] + " " + r["czas"]).Value, Tytul = r.T("tytul"), Opis = r.T("opis"), Stan = r["rodzaj"] == "discord" ? "info" : "warn" }).Where(x => x.T >= od).ToList();
             Dictionary<string, GrupaAwarii> gr = aw.Grupy().ToDictionary(g => g.Klucz, StringComparer.OrdinalIgnoreCase); Dictionary<string, int> lp = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             foreach (Awaria a in aw.Lista.OrderBy(x => x.T))
             {
@@ -146,7 +148,7 @@ namespace Steadyframe.Core
         public void PoSesji(string plikLacza)
         {
             StanAutopilota s = StanAutopilota.Wczytaj(Plik); TestAutopilota t = s.Test; if (t == null || string.IsNullOrEmpty(plikLacza) || t.Sesje.Count == 0 || !string.IsNullOrEmpty(t.Sesje[t.Sesje.Count - 1].Plik)) return; t.Sesje[t.Sesje.Count - 1].Plik = plikLacza; s.Zapisz(Plik); WynikTestu w = Autopilot.Wynik(historia(), t); int cel = 2 * Autopilot.Rajdy;
-            log("Autopilot: " + t.Nazwa + " – rajdy " + (Math.Min(w.NA, Autopilot.Rajdy) + Math.Min(w.NB, Autopilot.Rajdy)) + " z " + cel + (w.Decyzja.Length == 0 ? " · " + w.Stan : "") + (w.NA > 0 && w.NB > 0 ? " · opóźnienie A " + Liczby.Ms(w.OpoznA) + " / B " + Liczby.Ms(w.OpoznB) + " ms" : "")); if (w.Decyzja.Length > 0) Zakoncz(w.Decyzja, w.Powod, w);
+            log("Autopilot: " + t.Nazwa + " – rajdy " + w.Policzone + " z " + cel + (w.Decyzja.Length == 0 ? " · " + w.Stan : "") + (w.NA > 0 && w.NB > 0 ? " · opóźnienie A " + Liczby.Ms(w.OpoznA) + " / B " + Liczby.Ms(w.OpoznB) + " ms" : "")); if (w.Decyzja.Length > 0) Zakoncz(w.Decyzja, w.Powod, w);
         }
         static string F(double? v) { return v.HasValue ? Math.Round(v.Value, 1).ToString(Liczby.IC).Replace('.', ',') : ""; }
         /// <summary>decyzja: zostaw | cofnij | przerwany – wzorzec, historia testów, porządek w stanie.</summary>

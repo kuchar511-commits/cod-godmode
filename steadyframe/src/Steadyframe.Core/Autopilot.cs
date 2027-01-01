@@ -8,7 +8,7 @@ using System.Text.RegularExpressions;
 namespace Steadyframe.Core
 {
     public sealed class Propozycja { public string Id, Nazwa, Klucz, A, B, Opis; public bool Szybciej; }
-    public sealed class WynikTestu { public int NA, NB, Brakuje; public int? Pewnosc; public string Stan = ""; public string Decyzja = "", Powod = ""; public double? OpoznA, OpoznB, CelA, CelB, PrawdzA, PrawdzB, Karta95A, Karta95B, WalkaA, WalkaB; }
+    public sealed class WynikTestu { public int NA, NB, Brakuje, Policzone; public int? Pewnosc; public string Stan = ""; public string Decyzja = "", Powod = ""; public double? OpoznA, OpoznB, CelA, CelB, PrawdzA, PrawdzB, Karta95A, Karta95B, WalkaA, WalkaB; }
 
     public static class Autopilot
     {
@@ -55,7 +55,12 @@ namespace Steadyframe.Core
             Dictionary<string, double> sr = new Dictionary<string, double>(); double suma = 0; int n = 0; foreach (string t in w[0].Select(m => m.Tryb).Distinct().ToList()) { double? a = Liczby.Srednia(w[0].Where(m => m.Tryb == t).Select(czytaj)), b = Liczby.Srednia(w[1].Where(m => m.Tryb == t).Select(czytaj)); if (!a.HasValue || !b.HasValue) continue; sr[t] = (a.Value + b.Value) / 2; int k = w[0].Concat(w[1]).Count(m => m.Tryb == t && czytaj(m).HasValue); suma += sr[t] * k; n += k; }
             if (n == 0) return; double cel = suma / n; foreach (MeczH m in w[0].Concat(w[1])) { double? v = czytaj(m); double s; if (!v.HasValue) continue; zapisz(m, sr.TryGetValue(m.Tryb, out s) ? Math.Max(0, v.Value - s + cel) : (double?)null); }
         }
-        public static WynikTestu Wynik(Historia h, TestAutopilota t) { List<MeczH>[] g = Porownywalne(Grupy(h, t)); return Ocen(g[0], g[1], t.Kierunek == "ladniej"); }
+        public static WynikTestu Wynik(Historia h, TestAutopilota t) { List<MeczH>[] g = Porownywalne(Grupy(h, t)); WynikTestu w = Ocen(g[0], g[1], t.Kierunek == "ladniej"); w.Policzone = Math.Min(w.NA, Rajdy) + Math.Min(w.NB, Rajdy); if (w.Decyzja.Length > 0) return w; List<MeczH>[] p = Pokaz(h, t); int ile = Math.Min(p[0].Count, Rajdy) + Math.Min(p[1].Count, Rajdy); if (ile > w.Policzone) { w.Policzone = ile; w.Brakuje = 2 * Rajdy - ile; w.Stan = "za wcześnie na ocenę · brakuje " + w.Brakuje + " " + Liczby.Odmiana(w.Brakuje, "meczu", "meczów", "meczów"); } return w; }
+        /// <summary>Mecze do pokazania postępu: porównywalne, a zanim będą – z trybu, w którym test jest najdalej.</summary>
+        public static List<MeczH>[] Pokaz(Historia h, TestAutopilota t)
+        {
+            List<MeczH>[] g = Grupy(h, t), p = Porownywalne(g); Func<List<MeczH>[], int> ile = x => Math.Min(x[0].Count, Rajdy) + Math.Min(x[1].Count, Rajdy); List<MeczH>[] n = g[0].Concat(g[1]).Select(m => m.Tryb).Distinct().Select(tr => g.Select(l => l.Where(m => m.Tryb == tr).ToList()).ToArray()).OrderByDescending(ile).FirstOrDefault(); return n != null && ile(n) > ile(p) ? n : p;
+        }
         /// <summary>Nazwy grup ustawień, które Autopilot może zmieniać: { id, nazwa }.</summary>
         public static IEnumerable<string[]> DoWyboru { get { return Lista.Select(x => new[] { x[0], x[1] }); } }
 

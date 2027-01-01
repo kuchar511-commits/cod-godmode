@@ -1,4 +1,4 @@
-﻿Steadyframe 2.7.3 – game mode, measurements and reports for Call of Duty
+﻿Steadyframe 2.7.4 – game mode, measurements and reports for Call of Duty
 Successor to COD Godmode. Author: Marcin · code: claude-opus-5-6 · MIT license · no ads, account or fees
 
 FIRST STEPS

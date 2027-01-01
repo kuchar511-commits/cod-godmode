@@ -117,7 +117,7 @@ namespace Steadyframe.Core
                 }
                 if (k.Limit > 0 && cel.HasValue && !bezFg) { if (cel >= 60 && g != null && g.PelneProc < 10) d(25, "info", "gra przez " + cel + "% meczu stała na limicie " + k.Limit + " FPS, karta ma zapas."); else if (cel < 20 && g != null && g.PelneProc >= 20) d(35, "info", "limit " + k.Limit + " FPS osiągany tylko przez " + cel + "% meczu – nie odciąża karty; zostaje DLSS 33%."); }
             }
-            ProgramTla t0 = tlo != null ? tlo.FirstOrDefault() : null; if (t0 != null && (t0.Proc >= 3 || (cpuOgr && t0.Proc >= 1.5))) d(cpuOgr ? 55 : 35, "warn", "w tle najwięcej procesora brał " + t0.Nazwa + " (" + L(t0.Proc) + "% całego CPU) – dodaj go w Ustawieniach COD Godmode (programy zamykane na czas gry).");
+            ProgramTla t0 = tlo != null ? tlo.FirstOrDefault() : null; if (t0 != null && (t0.Proc >= 3 || (cpuOgr && t0.Proc >= 1.5))) d(cpuOgr ? 55 : 35, "warn", "w tle najwięcej procesora brał " + t0.Nazwa + " (" + L(t0.Proc) + "% całego CPU) – dodaj go w Ustawieniach Steadyframe (programy zamykane na czas gry).");
             if (r.Count == 0)
             {
                 List<string> cz = new List<string>(); if (k != null) cz.Add("klatki " + k.Fps + " fps (1% low " + k.Low1 + ", przycięć ≥50 ms" + (k.P50Walka.HasValue ? " w walce: " + k.P50Walka : k.P50Mecze.HasValue ? " w meczach: " + k.P50Mecze : k.P50Gra.HasValue ? " w grze: " + k.P50Gra : ": " + k.P50) + ")");

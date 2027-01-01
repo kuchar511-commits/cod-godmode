@@ -4791,6 +4791,38 @@
 ],
 "wz": [
 [
+"^(\\d+) w (\\d+) min walki · norma do (\\d+)/h$",
+"$1 in $2 min of combat · target up to $3/h"
+],
+[
+"^(\\d+) w (\\d+) min walki( · .+ bez przycięć)?$",
+"$1 in $2 min of combat$T3"
+],
+[
+"^ · (\\d+) (?:mecz|mecze|meczów) bez przycięć$",
+" · $1 matches without stutters"
+],
+[
+"^(\\d+) w (.+) walki · norma do (\\d+)/h$",
+"$1 in $2 of combat · target up to $3/h"
+],
+[
+"^teraz · rekord (\\d+) (?:mecz|mecze|meczów) \\(mecze ≥5 min walki\\)$",
+"now · record $1 (matches with ≥5 min of combat)"
+],
+[
+"(?i)^czas gry · (\\d+) dni$",
+"Play time · $1 days"
+],
+[
+"^Lekki wzrost: (.+) °C przy tej samej mocy względem początku okresu – obserwuj\\.$",
+"Slight rise: $1 °C at the same power vs the start of the period – keep an eye on it."
+],
+[
+"^Tydzień ([\\d.–-]+): ([\\d.,]+) h gry( \\(.+\\))?$",
+"Week $1: $2 h played$3"
+],
+[
 "^norma do (\\d+)/h$",
 "target up to $1/h"
 ],

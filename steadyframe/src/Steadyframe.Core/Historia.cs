@@ -79,6 +79,12 @@ namespace Steadyframe.Core
         public string TrybSesji(string plik) { string g; return graSesji.TryGetValue(plik ?? "", out g) ? SladyTrybu.ZOpisu(g) : ""; }
         /// <summary>Tryby meczów sesji w kolejności grania; bez meczów – z opisu sesji.</summary>
         public List<string> TrybySesji(string plik) { List<string> l = Mecze.Where(m => Rowne(m.Plik, plik) && m.Tryb.Length > 0).Select(m => m.Tryb).Distinct().ToList(); string t = TrybSesji(plik); if (l.Count == 0 && t.Length > 0) l.Add(t); return l; }
+        /// <summary>Przycięcia w walce na godzinę – jedna liczba dla całego programu: z meczów sesji, a bez nich z zapisu sesji.</summary>
+        public double? WalkaGodz(Wiersz s)
+        {
+            double? m = s.L("walka_min"), p = s.L("przyc50_walka"); if (!p.HasValue || !(m >= 5)) return null; string plik = s.T("plik_lacza"); List<MeczH> l = plik.Length > 0 ? Mecze.Where(x => Rowne(x.Plik, plik) && x.P50Walka.HasValue && x.MinWalki > 0).ToList() : new List<MeczH>(); double w = l.Sum(x => x.MinWalki.Value);
+            return Math.Round(l.Count > 0 && Math.Abs(w - m.Value) <= 2 ? l.Sum(x => x.P50Walka.Value * x.MinWalki.Value) / w : p.Value * 60.0 / m.Value, 1);
+        }
         /// <summary>Próg przycięć w walce dla sesji, według trybów jej meczów.</summary>
         public double ProgSesji(string plik, Func<string, double> prog) { List<MeczH> l = Mecze.Where(m => Rowne(m.Plik, plik) && m.MinWalki > 0).ToList(); return l.Count > 0 ? Progi.Wazony(l, m => m.Tryb, m => m.MinWalki.Value, prog) : prog(TrybSesji(plik).Length > 0 || Tryb != "wz" ? TrybSesji(plik) : Tryb); }
         string TrybWiersza(Wiersz r) { string t = r.T("tryb"); return t.Length > 0 ? t : TrybSesji(r.T("plik_lacza")); }

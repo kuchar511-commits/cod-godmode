@@ -109,7 +109,8 @@ namespace Steadyframe.Core
         /// <summary>Uwagi o sieci i antenie z gotowych pomiarów.</summary>
         public static void UwagiSieci(Gotowosc g, StanAnteny a, bool starlink)
         {
-            if (g.Utrata >= 3) g.Uwagi.Add("utrata pakietów przed grą: " + g.Utrata + " z 10 pingów – sprawdź " + (starlink ? "Starlink" : "router") + " i kabel"); else if (g.Wahania >= 15) g.Uwagi.Add("duże wahania pingu przed grą (" + g.Wahania + " ms) – ktoś w domu mocno używa łącza?"); if (a == null) return;
+            g.Starlink = starlink;
+            if (g.Utrata >= 3) g.Uwagi.Add("utrata pakietów przed grą: " + g.Utrata + " z 10 pingów – sprawdź " + (starlink ? "Starlink" : "router") + " i kabel"); else if (g.Wahania >= Gotowosc.ProgWahan(starlink)) g.Uwagi.Add("duże wahania pingu przed grą (" + g.Wahania + " ms) – ktoś w domu mocno używa łącza?"); if (a == null) return;
             if (a.Przeszkody >= 0.5) g.Uwagi.Add("antena Starlink zasłonięta " + a.Przeszkody.ToString("0.0", Pl) + "% czasu – sprawdź przeszkody w aplikacji Starlink"); if (a.Alarmy.Count > 0) (a.Alarmy.All(x => x == "słabszy sygnał niż zwykle") && g.Utrata < 3 && (g.Wahania ?? 0) < 15 ? g.Info : g.Uwagi).Add("alarm anteny Starlink: " + string.Join(", ", a.Alarmy)); if (a.Aktualizacja.Length > 0 && a.Aktualizacja != "IDLE") g.Info.Add("antena Starlink: aktualizacja oprogramowania (" + a.Aktualizacja + ")");
         }
         /// <summary>Nowy sterownik albo gra od ostatniego uruchomienia trybu gry.</summary>
@@ -143,7 +144,7 @@ namespace Steadyframe.Core
         /// <summary>Ostatnia sesja, awarie, benchmark po zmianie wersji – z plików historii.</summary>
         public static void Historia(Gotowosc g, string katalog, string folderGry, Ustawienia u)
         {
-            ImportAwarii.Aktualizuj(katalog, Path.Combine(Path.GetDirectoryName(folderGry), "crash_reports")); Historia h = new Historia(katalog, PlikGry.Wczytaj(Path.Combine(folderGry, "s.1.0.cod26.txt")), u.TrybGry, DateTime.Now); Func<Wiersz, double?> wa = delegate(Wiersz s) { double? m = s.L("walka_min"), p = s.L("przyc50_walka"); return p.HasValue && m >= 5 ? Math.Round(p.Value * 60.0 / m.Value, 1) : (double?)null; };
+            ImportAwarii.Aktualizuj(katalog, Path.Combine(Path.GetDirectoryName(folderGry), "crash_reports")); Historia h = new Historia(katalog, PlikGry.Wczytaj(Path.Combine(folderGry, "s.1.0.cod26.txt")), u.TrybGry, DateTime.Now); Func<Wiersz, double?> wa = h.WalkaGodz;
             List<Wiersz> l = h.Sesje.Where(s => s.T("fps_limit_proc").Length > 0 && Liczby.Parse0(s["minuty"]) >= 10 && !(s.T("benchmark").Length > 0 && Liczby.Parse0(s["mecze_min"]) < 5)).ToList();   // sam benchmark to nie sesja gry
             g.Sesje = l.Skip(Math.Max(0, l.Count - 8)).Select(s => { string d = s.T("data"); return new SesjaSlupek { D = d.Length >= 10 ? d.Substring(8, 2) + "." + d.Substring(5, 2) : d, Lim = s.L("fps_limit_proc"), Cel = h.Etykieta(s["fps_limit"]), Walka = wa(s), Prog = h.ProgSesji(s.T("plik_lacza"), Progi.Uwaga), Tryb = string.Join("+", h.TrybySesji(s.T("plik_lacza")).Select(SladyTrybu.Krotko)) }; }).ToList();
             if (l.Count > 0) { Wiersz s = l[l.Count - 1]; g.MaOstatnia = true; g.OstData = s.T("data"); g.OstStart = s.T("start"); g.OstLim = s.L("fps_limit_proc"); g.OstCel = h.Etykieta(s["fps_limit"]); g.OstOpozn = s.L("opozn_sr"); g.OstWalka = wa(s); g.OstProg = h.ProgSesji(s.T("plik_lacza"), Progi.Uwaga); }
