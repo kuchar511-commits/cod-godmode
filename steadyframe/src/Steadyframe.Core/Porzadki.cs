@@ -27,7 +27,7 @@ namespace Steadyframe.Core
         /// <summary>Podsumowania starych sesji zostają w historii; do Kosza idą tylko surowe pomiary.</summary>
         public static int Pomiary(string katalog, int dni, DateTime teraz)
         {
-            string k = Path.Combine(katalog, "logi_lacza"); if (!Directory.Exists(k)) return 0; return new DirectoryInfo(k).GetFiles("*.csv").Where(f => Regex.IsMatch(f.Name, "^(lacze|starlink|tryby)_", RegexOptions.IgnoreCase) && f.LastWriteTime < teraz.AddDays(-dni)).ToList().Count(f => DoKosza(f.FullName));
+            string k = Path.Combine(katalog, "logi_lacza"); if (!Directory.Exists(k)) return 0; return new DirectoryInfo(k).GetFiles("*.csv").Where(f => Regex.IsMatch(f.Name, "^(lacze|starlink|tryby|chwile)_", RegexOptions.IgnoreCase) && f.LastWriteTime < teraz.AddDays(-dni)).ToList().Count(f => DoKosza(f.FullName));
         }
     }
 }

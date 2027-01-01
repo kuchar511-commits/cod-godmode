@@ -1,4 +1,4 @@
-﻿Steadyframe 2.6 – tryb gry, pomiary i raport dla Call of Duty
+﻿Steadyframe 2.7 – tryb gry, pomiary i raport dla Call of Duty
 Następca COD Godmode. Autor: Marcin · kod: claude-opus-5-6 · licencja MIT · bez reklam, konta i opłat
 
 PIERWSZE KROKI
@@ -15,6 +15,7 @@ CO ROBI
 • Mierzy klatki, przycięcia, opóźnienie, łącze (także Starlink), kartę i procesor. Nie wstrzykuje niczego do gry i nie otwiera jej procesu.
 • Po sesji pokazuje podsumowanie i tworzy raport, który działa bez internetu.
 • Autopilot (za Twoją zgodą) sprawdza na Twoich meczach jedno ustawienie naraz i zostawia lepsze.
+• Ustawienia → Diagnostyka i kopie: kopia historii po każdej sesji do wybranego folderu (domyślnie wyłączona).
 
 PRYWATNOŚĆ
 Dane zostają na Twoim komputerze. Program łączy się tylko z: 1.1.1.1 i 8.8.8.8 (pomiar pingu), anteną Starlink w Twojej sieci

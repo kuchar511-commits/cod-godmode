@@ -39,7 +39,7 @@ namespace Steadyframe.Core
     public sealed class Otoczenie
     {
         public DateTime Teraz = DateTime.Now; public string Komputer = "", CelGry = "", Platforma = "steam", PlatformaNazwa = "Steam"; public bool Sprawdzam, GraDziala, LegionToolkit, OptLegion = true, PomocnikStary, Zasilacz = true, MaBaterie; public int? Bateria;
-        public string ApNazwa; public int ApN, ApCel; public double ApF; public Dictionary<string, string> Ukryte = new Dictionary<string, string>();
+        public string ApNazwa, ApStan; public int ApN, ApCel; public double ApF; public Dictionary<string, string> Ukryte = new Dictionary<string, string>();
     }
 
     public sealed class OcenaGotowosci
@@ -113,7 +113,7 @@ namespace Steadyframe.Core
             List<string> uw = Uwagi; string st = Stan; m.Stan = StanPanelu; m.StanTekst = StanTekst;
             if (uw.Count > 0) { m.Hero = uw.Count + " " + Liczby.Odmiana(uw.Count, "uwaga", "uwagi", "uwag"); m.HeroOpis = "szczegóły niżej"; m.HeroOpisStan = st == "brak" ? "crit" : "warn"; } else { m.Hero = "Gotowy"; m.HeroOpis = "wszystko sprawdzone"; m.HeroOpisStan = "ok"; }
             if (g.MaOstatnia) { DateTime? d = Czas.Minuta(g.OstData + " " + g.OstStart); m.Prawo1 = "ostatnio " + CelOstatniej + " " + (g.OstLim.HasValue ? I(g.OstLim) + "%" : "—"); m.Prawo2 = (g.OstOpozn.HasValue ? "opóźn. " + Liczby.Ms(g.OstOpozn) + " ms · " : "") + (g.OstWalka.HasValue ? "w walce " + Liczby.Ms(g.OstWalka) + "/h · " : "") + (d.HasValue ? d.Value.ToString(g.OstWalka.HasValue ? "dd.MM" : "dd.MM HH:mm", Liczby.IC) : ""); }
-            if (g.Sesje.Count >= 2) m.Sesje = g.Sesje; m.Uwagi = UwagiZNaprawa(); if (o.ApNazwa != null) m.Uwagi.Add(new WierszPanelu { T = "Autopilot: " + o.ApNazwa, Ile = o.ApN + " z " + o.ApCel + " meczów", Postep = o.ApF, St = "info", Opis = "Szczegóły w głównym oknie", Akcja = "autopilot" });
+            if (g.Sesje.Count >= 2) m.Sesje = g.Sesje; m.Uwagi = UwagiZNaprawa(); if (o.ApNazwa != null) m.Uwagi.Add(new WierszPanelu { T = "Autopilot: " + o.ApNazwa, Ile = o.ApN + " z " + o.ApCel + " meczów", Postep = o.ApF, St = "info", Opis = string.IsNullOrEmpty(o.ApStan) ? "Szczegóły w głównym oknie" : Ocena.Duza(o.ApStan), Akcja = "autopilot" });
 
             if (g.MaUstawienia && g.BrakWzorca) K(m, "Ustawienia gry", "—", "", "warn", "brak wzorca"); else if (g.MaUstawienia && g.Razem > 0) { int n = g.Roznice.Count; K(m, "Ustawienia gry", (g.Razem - n) + "/" + g.Razem, "", n > 0 ? "warn" : "ok", n > 0 ? n + " do poprawy – Graj poprawi" : "zgodne z wzorcem"); } else K(m, "Ustawienia gry", "—", "", "off", "brak odczytu");
             bool nowy = M(g.Aktualizacja, "sterownik"), nv = g.UwagiUstawien.Any(x => M(x, "NVIDIA")); DateTime? od = Czas.Minuta(g.SterownikOd); K(m, "Sterownik", g.Sterownik.Length > 0 ? g.Sterownik : "—", "", nowy || nv ? "warn" : "ok", nowy ? "nowy – shadery ok. 2 min" : nv ? "zmienione ustawienie" : Producent + (od.HasValue ? " · od " + od.Value.ToString("dd.MM", Liczby.IC) : ""));

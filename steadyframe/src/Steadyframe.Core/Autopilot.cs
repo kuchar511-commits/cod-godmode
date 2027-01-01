@@ -8,7 +8,7 @@ using System.Text.RegularExpressions;
 namespace Steadyframe.Core
 {
     public sealed class Propozycja { public string Id, Nazwa, Klucz, A, B, Opis; public bool Szybciej; }
-    public sealed class WynikTestu { public int NA, NB; public string Decyzja = "", Powod = ""; public double? OpoznA, OpoznB, CelA, CelB, PrawdzA, PrawdzB, Karta95A, Karta95B, WalkaA, WalkaB; }
+    public sealed class WynikTestu { public int NA, NB, Brakuje; public int? Pewnosc; public string Stan = ""; public string Decyzja = "", Powod = ""; public double? OpoznA, OpoznB, CelA, CelB, PrawdzA, PrawdzB, Karta95A, Karta95B, WalkaA, WalkaB; }
 
     public static class Autopilot
     {
@@ -59,30 +59,47 @@ namespace Steadyframe.Core
         /// <summary>Nazwy grup ustawień, które Autopilot może zmieniać: { id, nazwa }.</summary>
         public static IEnumerable<string[]> DoWyboru { get { return Lista.Select(x => new[] { x[0], x[1] }); } }
 
+        // ---------- miary odporne na jeden nietypowy mecz ----------
+        sealed class Seria { public double Srednia, Wariancja; public int N; }
+        /// <summary>Średnia ważona czasem walki. Wartości dalekie od mediany są przycięte do 3 odchyleń, a jeden długi mecz waży najwyżej 2 razy tyle co typowy.</summary>
+        static Seria Solidna(List<MeczH> l, Func<MeczH, double?> p, double podloga)
+        {
+            List<MeczH> m = l.Where(x => p(x).HasValue).ToList(); if (m.Count == 0) return null; List<double> v = m.Select(x => p(x).Value).ToList(), w = m.Select(x => x.MinWalki > 0 ? x.MinWalki.Value : x.Min > 0 ? x.Min.Value : 1).ToList(); double mw = Liczby.Mediana(w.Select(x => (double?)x)).Value; w = w.Select(x => Math.Max(0.5 * mw, Math.Min(2 * mw, x))).ToList();
+            if (v.Count >= 3) { double me = Liczby.Mediana(v.Select(x => (double?)x)).Value, gr = 3 * Math.Max(podloga, 1.4826 * Liczby.Mediana(v.Select(x => (double?)Math.Abs(x - me))).Value); v = v.Select(x => Math.Max(me - gr, Math.Min(me + gr, x))).ToList(); }
+            double sw = w.Sum(), sr = 0, w2 = 0, wa = 0; for (int i = 0; i < v.Count; i++) { sr += v[i] * w[i] / sw; w2 += w[i] * w[i] / (sw * sw); } for (int i = 0; i < v.Count; i++) wa += w[i] / sw * (v[i] - sr) * (v[i] - sr); return new Seria { Srednia = sr, N = v.Count, Wariancja = v.Count > 1 && w2 < 1 ? wa / (1 - w2) * w2 : 0 };
+        }
+        public sealed class Roznica { public double? A, B; public double D, T; public int Pewnosc; public bool Jest; }
+        static Roznica Porownaj(List<MeczH> a, List<MeczH> b, Func<MeczH, double?> p, double podloga)
+        {
+            Seria x = Solidna(a, p, podloga), y = Solidna(b, p, podloga); Roznica r = new Roznica { A = x != null ? x.Srednia : (double?)null, B = y != null ? y.Srednia : (double?)null }; if (x == null || y == null) return r; r.Jest = true; r.D = y.Srednia - x.Srednia; if (x.N < 3 || y.N < 3) return r;
+            double s = Math.Sqrt(x.Wariancja + y.Wariancja + 1e-12); r.T = s > 1e-5 ? r.D / s : Math.Abs(r.D) < 1e-9 ? 0 : 99 * Math.Sign(r.D); r.Pewnosc = Historia.Pewnosc(r.T, x.N + y.N - 2); return r;
+        }
+        static string Ma(double v, string f) { return (v > 0 ? "+" : "−") + Math.Abs(v).ToString(f, Liczby.IC).Replace('.', ','); }
+
         public static WynikTestu Ocen(List<MeczH> a, List<MeczH> b, bool ladniej)
         {
-            Func<List<MeczH>, Func<MeczH, double?>, double?> sr = (l, p) => Liczby.Srednia(l.Select(p)); Func<double?, double?, double> rz = (x, y) => x.HasValue && y.HasValue ? y.Value - x.Value : 0.0; Func<WynikWelcha, bool> pewna = x => x != null && Math.Abs(x.T) >= 2;
-            WynikTestu w = new WynikTestu { NA = a.Count, NB = b.Count, OpoznA = sr(a, m => m.Opozn), OpoznB = sr(b, m => m.Opozn), CelA = sr(a, m => m.NaCelu), CelB = sr(b, m => m.NaCelu), PrawdzA = sr(a, m => m.Prawdz), PrawdzB = sr(b, m => m.Prawdz), Karta95A = sr(a, m => m.Karta95), Karta95B = sr(b, m => m.Karta95),
-                WalkaA = sr(a.Where(m => m.MinWalki >= 5).ToList(), m => m.P50Walka), WalkaB = sr(b.Where(m => m.MinWalki >= 5).ToList(), m => m.P50Walka) };
-            bool bez = a.Concat(b).Any(m => m.Bez); double dR = bez ? rz(w.PrawdzA, w.PrawdzB) : 0.0, dC = rz(w.CelA, w.CelB), dO = rz(w.OpoznA, w.OpoznB), dP = rz(w.WalkaA, w.WalkaB);
-            Action<string, string> d = (x, p) => { w.Decyzja = x; w.Powod = p; };
-            if (w.NA >= 1 && w.NB >= 1 && dC <= -40) d("cofnij", "wyraźnie mniej czasu na limicie klatek");
-            else if (w.NA >= 3 && w.NB >= 3 && dC <= -20) d("cofnij", "mniej czasu na limicie klatek");
-            else if (w.NA >= 3 && w.NB >= 3 && dO >= 3) d("cofnij", "wyraźnie wyższe opóźnienie");
+            Roznica o = Porownaj(a, b, m => m.Opozn, 0.5), c = Porownaj(a, b, m => m.NaCelu, 5), r = Porownaj(a, b, m => m.Prawdz, 4), g = Porownaj(a, b, m => m.Karta95, 10), p = Porownaj(a.Where(m => m.MinWalki >= 5).ToList(), b.Where(m => m.MinWalki >= 5).ToList(), m => m.P50Walka, 2); bool bez = a.Concat(b).Any(m => m.Bez); Func<Roznica, bool> pewna = x => Math.Abs(x.T) >= 2;
+            WynikTestu w = new WynikTestu { NA = a.Count, NB = b.Count, OpoznA = o.A, OpoznB = o.B, CelA = c.A, CelB = c.B, PrawdzA = r.A, PrawdzB = r.B, Karta95A = g.A, Karta95B = g.B, WalkaA = p.A, WalkaB = p.B }; double dR = bez ? r.D : 0.0, dC = c.D, dO = o.D, dP = p.D;
+            Action<string, string, Roznica> d = (x, q, z) => { w.Decyzja = x; w.Powod = q; if (z != null && z.Pewnosc > 0) w.Pewnosc = z.Pewnosc; };
+            if (w.NA >= 2 && w.NB >= 2 && dC <= -40 && b.All(m => !(m.NaCelu > c.A - 25))) d("cofnij", "wyraźnie mniej czasu na limicie klatek", c);   // jeden mecz nie kończy testu
+            else if (w.NA >= 3 && w.NB >= 3 && dC <= -20) d("cofnij", "mniej czasu na limicie klatek", c);
+            else if (w.NA >= 3 && w.NB >= 3 && dO >= 3) d("cofnij", "wyraźnie wyższe opóźnienie", o);
             else if (w.NA >= Rajdy && w.NB >= Rajdy)
             {
-                bool pO = pewna(Historia.Welch(a.Select(m => m.Opozn), b.Select(m => m.Opozn))), pC = pewna(Historia.Welch(a.Select(m => m.NaCelu), b.Select(m => m.NaCelu))), pR = bez && pewna(Historia.Welch(a.Select(m => m.Prawdz), b.Select(m => m.Prawdz)));
-                if (dP >= 3) d("cofnij", "więcej przycięć w walce");
-                else if (dO >= 0.5 && pO) d("cofnij", "wyższe opóźnienie");
-                else if (dC <= -4 && pC) d("cofnij", "mniej czasu na limicie klatek");
-                else if (dR <= -3 && pR) d("cofnij", "mniej prawdziwych klatek");
-                else if (ladniej) { if (dO < 1 && dC > -6) d("zostaw", "ładniejszy obraz bez straty"); else d("cofnij", "możliwa strata – zostaje stare"); }
-                else if (dO <= -0.5 && pO) d("zostaw", "niższe opóźnienie");
-                else if (dR >= 3 && pR) d("zostaw", "więcej prawdziwych klatek");
-                else if (dC >= 4 && pC) d("zostaw", "więcej czasu na limicie klatek");
-                else d("cofnij", "bez wyraźnej różnicy – zostaje stare");
+                if (dP >= 3 && Math.Abs(p.T) >= 1.5) d("cofnij", "więcej przycięć w walce", p);
+                else if (dO >= 0.5 && pewna(o)) d("cofnij", "wyższe opóźnienie", o);
+                else if (dC <= -4 && pewna(c)) d("cofnij", "mniej czasu na limicie klatek", c);
+                else if (dR <= -3 && pewna(r)) d("cofnij", "mniej prawdziwych klatek", r);
+                else if (ladniej) { if (dO < 1 && dC > -6) d("zostaw", "ładniejszy obraz bez straty", null); else d("cofnij", "możliwa strata – zostaje stare", null); }
+                else if (dO <= -0.5 && pewna(o)) d("zostaw", "niższe opóźnienie", o);
+                else if (dR >= 3 && pewna(r)) d("zostaw", "więcej prawdziwych klatek", r);
+                else if (dC >= 4 && pewna(c)) d("zostaw", "więcej czasu na limicie klatek", c);
+                else d("cofnij", "bez wyraźnej różnicy – zostaje stare", null);
             }
-            return w;
+            w.Brakuje = Math.Max(0, Rajdy - w.NA) + Math.Max(0, Rajdy - w.NB); if (w.Decyzja.Length > 0) return w;
+            // stan w trakcie: najbardziej znacząca różnica, jej pewność i liczba brakujących meczów
+            var l = new[] { new { R = o, Z = -1, P = 0.3, N = "opóźnienie " + Ma(dO, "0.0") + " ms" }, new { R = c, Z = 1, P = 2.0, N = "czas na celu " + Ma(dC, "0") + " pkt %" }, new { R = r, Z = 1, P = bez ? 2.0 : 1e9, N = "prawdziwe klatki " + Ma(dR, "0") }, new { R = p, Z = -1, P = 2.0, N = "przycięcia w walce " + Ma(dP, "0") + "/h" } }.Where(x => x.R.Pewnosc >= 70 && Math.Abs(x.R.D) >= x.P).OrderByDescending(x => x.R.Pewnosc).FirstOrDefault();
+            if (l != null) w.Pewnosc = l.R.Pewnosc; w.Stan = (w.NA < 3 || w.NB < 3 ? "za wcześnie na ocenę" : l == null ? "na razie bez różnicy" : "nowe na razie " + (Math.Sign(l.R.D) == l.Z ? "lepiej" : "gorzej") + ": " + l.N + ", pewność " + l.R.Pewnosc + "%") + " · brakuje " + w.Brakuje + " " + Liczby.Odmiana(w.Brakuje, "meczu", "meczów", "meczów"); return w;
         }
     }
 }

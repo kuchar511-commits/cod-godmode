@@ -22,10 +22,10 @@ RequestExecutionLevel user
   !define ARG      "--nazwa SfProba"
 !endif
 !ifndef VER
-  !define VER  "2.6"
+  !define VER  "2.7"
 !endif
 !ifndef VERFULL
-  !define VERFULL "2.6.0.0"
+  !define VERFULL "2.7.0.0"
 !endif
 !define UNKEY  "Software\Microsoft\Windows\CurrentVersion\Uninstall\${KLUCZ}"
 !define UNKEY2 "Software\Microsoft\Windows\CurrentVersion\Uninstall\${KLUCZ2}"
@@ -33,12 +33,16 @@ RequestExecutionLevel user
 !define PS     "$SYSDIR\WindowsPowerShell\v1.0\powershell.exe"
 !define ZEGAR  "${KLUCZ} - ikona przy zegarze.lnk"
 !define P      "program\"
+!ifndef CZEKAJ
+  !define CZEKAJ 120   ; tyle sekund nowa wersja ma na poprawny start po cichej aktualizacji
+!endif
 
 Var DANE
 Var DOLACZ
 Var PROBA   ; "1" = /BEZSKROTOW
 Var NOWY    ; "1" = pierwsza instalacja Steadyframe na tym koncie
 Var Z20
+Var POPRZ   ; wersja sprzed cichej aktualizacji; jej pliki czekają w „poprzednia”
 Var MIAL20  ; "1" = był COD Godmode 2.0
 
 Name "${APP}"
@@ -160,6 +164,37 @@ Caption "${APP} ${VER}"
   SetErrorLevel ${KOD}
   Abort
 !macroend
+; nowa wersja po starcie zapisuje „uruchomiona.txt”; gdy jej nie ma, wracają pliki poprzedniej
+!macro PilnujStartu
+  ${If} $POPRZ != ""
+    StrCpy $0 0
+    ${DoWhile} $0 < ${CZEKAJ}
+      ${If} ${FileExists} "${LOKALNE}\uruchomiona.txt"
+        ${Break}
+      ${EndIf}
+      Sleep 1000
+      IntOp $0 $0 + 1
+    ${Loop}
+    ${IfNot} ${FileExists} "${LOKALNE}\uruchomiona.txt"
+      ExecWait '"$INSTDIR\poprzednia\Steadyframe.exe" --zamknij ${ARG} --lokalne "${LOKALNE}"' $1
+      ${If} $1 == 1   ; zawieszona nowa wersja: tylko proces z folderu programu
+        nsExec::Exec `"${PS}" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "Get-Process Steadyframe -ErrorAction SilentlyContinue | Where-Object { $$_.Path -eq '$INSTDIR\Steadyframe.exe' } | Stop-Process -Force"`
+        Pop $2
+        Sleep 1000
+      ${EndIf}
+      ${If} $1 != 2   ; przy działającej grze nic nie jest ruszane
+        CopyFiles /SILENT "$INSTDIR\poprzednia\*.*" "$INSTDIR"
+        WriteRegStr HKCU "${UNKEY}" "DisplayVersion" "$POPRZ"
+        CreateDirectory "${LOKALNE}"
+        FileOpen $2 "${LOKALNE}\wycofana.txt" w
+        FileWrite $2 "${VER}"
+        FileClose $2
+        Call Uruchom
+      ${EndIf}
+    ${EndIf}
+    RMDir /r "$INSTDIR\poprzednia"
+  ${EndIf}
+!macroend
 ; ikona przy zegarze 2.0 to PowerShell ze skryptem Zasobnik_COD – zamykany jest tylko on
 !macro Zamknij20
   nsExec::Exec `"${PS}" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "Get-CimInstance Win32_Process -Filter 'Name=''powershell.exe''' | Where-Object { $$_.CommandLine -match 'Zasobnik_COD' } | ForEach-Object { Stop-Process -Id $$_.ProcessId -Force }"`
@@ -186,6 +221,22 @@ Section "$(S_Program)" SecProgram
 
   ${If} $DANE == ""
     StrCpy $DANE "$INSTDIR\dane"
+  ${EndIf}
+  StrCpy $POPRZ ""
+  ${If} ${Silent}
+  ${AndIf} $PROBA != "1"
+  ${AndIf} $NOWY == "0"
+  ${AndIf} ${FileExists} "$INSTDIR\Steadyframe.exe"
+    ReadRegStr $POPRZ HKCU "${UNKEY}" "DisplayVersion"
+    RMDir /r "$INSTDIR\poprzednia"
+    CreateDirectory "$INSTDIR\poprzednia"
+    ClearErrors
+    CopyFiles /SILENT "$INSTDIR\Steadyframe.exe" "$INSTDIR\poprzednia"
+    CopyFiles /SILENT "$INSTDIR\Steadyframe.Core.dll" "$INSTDIR\poprzednia"
+    CopyFiles /SILENT "$INSTDIR\Steadyframe.Okna.dll" "$INSTDIR\poprzednia"
+    ${If} ${Errors}
+      StrCpy $POPRZ ""
+    ${EndIf}
   ${EndIf}
   SetOutPath "$INSTDIR"
   !insertmacro PlikiProgramu
@@ -288,7 +339,10 @@ SectionEnd
 Section "-Koniec"
   ${If} ${Silent}
   ${AndIf} $PROBA != "1"
+    Delete "${LOKALNE}\uruchomiona.txt"
+    Delete "${LOKALNE}\wycofana.txt"
     Call Uruchom   ; cicha aktualizacja: program wraca sam
+    !insertmacro PilnujStartu
   ${EndIf}
 SectionEnd
 
@@ -394,6 +448,7 @@ Section "Uninstall"
       WriteRegStr HKCU "Software\${KLUCZ}" "Dane" $R7
     ${EndIf}
   ${EndIf}
+  RMDir /r "$INSTDIR\poprzednia"
   Delete "$INSTDIR\Steadyframe.exe"
   Delete "$INSTDIR\Steadyframe.Core.dll"
   Delete "$INSTDIR\Steadyframe.Okna.dll"

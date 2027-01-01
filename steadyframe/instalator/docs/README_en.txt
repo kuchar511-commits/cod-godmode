@@ -1,4 +1,4 @@
-﻿Steadyframe 2.6 – game mode, measurements and reports for Call of Duty
+﻿Steadyframe 2.7 – game mode, measurements and reports for Call of Duty
 Successor to COD Godmode. Author: Marcin · code: claude-opus-5-6 · MIT license · no ads, account or fees
 
 FIRST STEPS
@@ -15,6 +15,7 @@ WHAT IT DOES
 • It measures frames, stutters, latency, network (Starlink too), GPU and CPU. It injects nothing into the game and never opens its process.
 • After a session it shows a summary and builds a report that works offline.
 • Autopilot (with your consent) tests one setting at a time on your own matches and keeps the better one.
+• Settings → Logs & backups: a history backup after every session to a folder you choose (off by default).
 
 PRIVACY
 Your data stays on your computer. The program connects only to: 1.1.1.1 and 8.8.8.8 (ping), the Starlink dish in your network and

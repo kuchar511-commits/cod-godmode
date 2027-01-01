@@ -4643,9 +4643,273 @@
 [
 "oznacz sesję w panelu końcowym (ranked, luźna, ze znajomymi, krótka) – tu pojawi się porównanie",
 "tag a session in the end panel (ranked, casual, with friends, short) – the comparison appears here"
+],
+[
+"Kopia historii po każdej sesji",
+"History backup after every session"
+],
+[
+"Jeden plik zip z historią i ustawieniami; zostaje 10 najnowszych. Folder:",
+"One zip file with history and settings; the 10 newest are kept. Folder:"
+],
+[
+"Wybierz folder…",
+"Choose folder…"
+],
+[
+"Folder na kopię historii",
+"Folder for the history backup"
+],
+[
+"Gorzej niż zwykle",
+"Worse than usual"
+],
+[
+"Przyczyna jeszcze nieznana – sprawdzam dalej.",
+"Cause not known yet – still checking."
+],
+[
+"Aktualizacja wycofana",
+"Update rolled back"
+],
+[
+"za wcześnie na ocenę",
+"too early to judge"
+],
+[
+"na razie bez różnicy",
+"no difference so far"
+],
+[
+"w chwilach przycięć nic się nie wyróżnia (mapa, dysk, karta, procesor, ping, programy w tle) – najpewniej silnik gry",
+"nothing stands out at the moments of the stutters (map, disk, GPU, CPU, ping, background programs) – most likely the game engine"
+],
+[
+"karta zwalniała z gorąca",
+"the GPU slowed down from heat"
+],
+[
+"karta częściej na 95–100% (cięższe sceny)",
+"GPU more often at 95–100% (heavier scenes)"
+],
+[
+"nowy sterownik karty",
+"new GPU driver"
+],
+[
+"aktualizacja Windows",
+"Windows update"
+],
+[
+"zmienione ustawienia grafiki",
+"changed graphics settings"
+],
+[
+"zmienione pole widzenia",
+"changed field of view"
+],
+[
+"zmienione wentylatory",
+"changed fan setting"
+],
+[
+"Przycięcia w walce – doczytywanie mapy",
+"Stutters in combat – map streaming"
+],
+[
+"Przycięcia w walce – odczyt z dysku",
+"Stutters in combat – disk reads"
+],
+[
+"Przycięcia w walce – wolny odczyt z dysku",
+"Stutters in combat – slow disk reads"
+],
+[
+"Przycięcia w walce – karta na 95–100%",
+"Stutters in combat – GPU at 95–100%"
+],
+[
+"Przycięcia w walce – limit mocy karty",
+"Stutters in combat – GPU power limit"
+],
+[
+"Przycięcia w walce – rdzeń procesora na 95–100%",
+"Stutters in combat – CPU core at 95–100%"
+],
+[
+"Przycięcia w walce – skok pingu",
+"Stutters in combat – ping spike"
+],
+[
+"Przycięcia w walce – program w tle",
+"Stutters in combat – background program"
+],
+[
+"Przycięcia w walce – przerwania sterowników",
+"Stutters in combat – driver interrupts"
+],
+[
+"Przycięcia w walce – spadek zegara karty",
+"Stutters in combat – GPU clock drop"
+],
+[
+"Przycięcia w walce – silnik gry",
+"Stutters in combat – game engine"
+],
+[
+"pewność",
+"certainty"
+],
+[
+"brakuje meczów",
+"matches to go"
+],
+[
+"Dziennik diagnostyczny",
+"Diagnostic log"
 ]
 ],
 "wz": [
+[
+"^(.+) – za mało porównywalnych meczów \\((\\d+) przed, (\\d+) po, potrzeba po 5; brakuje (\\d+)\\)$",
+"$T1 – not enough comparable matches ($2 before, $3 after, 5 each needed; $4 to go)"
+],
+[
+"^(.+) \\(mecze: (\\d+) przed, (\\d+) po, pewność (\\d+)%\\)$",
+"$T1 (matches: $2 before, $3 after, $4% certain)"
+],
+[
+"^[Pp]rzycięcia wracają co (\\d+) s – wygląda na program działający w tle\\.?$",
+"stutters come back every $1 s – looks like a background program"
+],
+[
+"^Przycięcia w walce – program działający co (\\d+) s$",
+"Stutters in combat – a program running every $1 s"
+],
+[
+"^[Bb]rakuje (\\d+) (?:meczu|meczów)\\.?$",
+"$1 matches to go"
+],
+[
+"^[Nn]owe na razie lepiej: (.+), pewność (\\d+)%$",
+"new is better so far: $T1, $2% certain"
+],
+[
+"^[Nn]owe na razie gorzej: (.+), pewność (\\d+)%$",
+"new is worse so far: $T1, $2% certain"
+],
+[
+"^(.+) \\(pewność (\\d+)%\\)$",
+"$T1 ($2% certain)"
+],
+[
+"^opóźnienie ([+−][\\d.,]+) ms$",
+"latency $1 ms"
+],
+[
+"^czas na celu ([+−]\\d+) pkt %$",
+"time at target $1 pts"
+],
+[
+"^prawdziwe klatki ([+−]\\d+)$",
+"real frames $1"
+],
+[
+"^przycięcia w walce ([+−]\\d+)/h$",
+"stutters in combat $1/h"
+],
+[
+"^(BR|DMZ|Multi): (.+)$",
+"$1: $T2"
+],
+[
+"^[Oo]późnienie ([\\d.,]+) ms zamiast ([\\d.,]+) ms$",
+"latency $1 ms instead of $2 ms"
+],
+[
+"^[Cc]zas na celu klatek (\\d+)% zamiast (\\d+)%$",
+"time at the frame target $1% instead of $2%"
+],
+[
+"^[Pp]rzycięcia w walce (\\d+)/h zamiast (\\d+)/h$",
+"stutters in combat $1/h instead of $2/h"
+],
+[
+"^Gorzej niż zwykle – (.+)$",
+"Worse than usual – $T1"
+],
+[
+"^(.+)\\. Prawdopodobna przyczyna: (.+)\\.$",
+"$T1. Probable cause: $T2."
+],
+[
+"^Prawdopodobna przyczyna: (.+)\\.$",
+"Probable cause: $T1."
+],
+[
+"^(.+)\\. Przyczyna jeszcze nieznana – sprawdzam dalej\\.$",
+"$T1. Cause not known yet – still checking."
+],
+[
+"^sprawdzane ustawienie Autopilota \\((.+)\\)$",
+"the setting Autopilot is testing ($T1)"
+],
+[
+"^program w tle: (.+)$",
+"background program: $1"
+],
+[
+"^Nowa wersja nie uruchomiła się poprawnie\\. Działa poprzednia: (.+)\\.$",
+"The new version did not start properly. The previous one is running: $1."
+],
+[
+"^(\\d+) przed, (\\d+) po, potrzeba po 5; brakuje (\\d+)$",
+"$1 before, $2 after, 5 each needed; $3 to go"
+],
+[
+"^(\\d+) (?:przycięcie|przycięcia|przycięć) w (\\d+) min walki\\. (.+)\\.$",
+"$1 stutters in $2 min of combat. $T3."
+],
+[
+"^[Dd]oczytywanie mapy przy (\\d+)% przycięć \\(zwykle (<?\\d+)% czasu\\)$",
+"map streaming at $1% of stutters (usually $2% of the time)"
+],
+[
+"^[Oo]dczyt z dysku przy (\\d+)% przycięć \\(zwykle (<?\\d+)% czasu\\)$",
+"disk reads at $1% of stutters (usually $2% of the time)"
+],
+[
+"^[Ww]olny odczyt z dysku przy (\\d+)% przycięć \\(zwykle (<?\\d+)% czasu\\)$",
+"slow disk reads at $1% of stutters (usually $2% of the time)"
+],
+[
+"^[Kk]arta na 95–100% przy (\\d+)% przycięć \\(zwykle (<?\\d+)% czasu\\)$",
+"GPU at 95–100% at $1% of stutters (usually $2% of the time)"
+],
+[
+"^[Ll]imit mocy karty przy (\\d+)% przycięć \\(zwykle (<?\\d+)% czasu\\)$",
+"GPU power limit at $1% of stutters (usually $2% of the time)"
+],
+[
+"^[Rr]dzeń procesora na 95–100% przy (\\d+)% przycięć \\(zwykle (<?\\d+)% czasu\\)$",
+"CPU core at 95–100% at $1% of stutters (usually $2% of the time)"
+],
+[
+"^[Ss]kok pingu przy (\\d+)% przycięć \\(zwykle (<?\\d+)% czasu\\)$",
+"ping spike at $1% of stutters (usually $2% of the time)"
+],
+[
+"^[Pp]rogram w tle przy (\\d+)% przycięć \\(zwykle (<?\\d+)% czasu\\)$",
+"background program at $1% of stutters (usually $2% of the time)"
+],
+[
+"^[Pp]rzerwania sterowników przy (\\d+)% przycięć \\(zwykle (<?\\d+)% czasu\\)$",
+"driver interrupts at $1% of stutters (usually $2% of the time)"
+],
+[
+"^[Ss]padek zegara karty przy (\\d+)% przycięć \\(zwykle (<?\\d+)% czasu\\)$",
+"GPU clock drop at $1% of stutters (usually $2% of the time)"
+],
 [
 "^★ (.+)$",
 "★ $T1"

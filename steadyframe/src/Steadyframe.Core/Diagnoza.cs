@@ -39,13 +39,13 @@ namespace Steadyframe.Core
             if (!string.IsNullOrEmpty(plikLacza) && Wpisy().Any(r => string.Equals(r["rodzaj"], rodzaj, StringComparison.OrdinalIgnoreCase) && string.Equals(r["plik_lacza"], plikLacza, StringComparison.OrdinalIgnoreCase))) return false;
             Pliki.DopiszCsv(plik, Kol, new Dictionary<string, string> { { "data", t.ToString("yyyy-MM-dd", Liczby.IC) }, { "czas", t.ToString("HH:mm", Liczby.IC) }, { "rodzaj", rodzaj }, { "tytul", tytul }, { "opis", opis }, { "plik_lacza", plikLacza } }); return true;
         }
-        public void PoSesji(DateTime start, string plikLacza, RwanyGlos glos, LaczeSesji l, KlatkiSesji k, Zwalnianie z)
+        public void PoSesji(DateTime start, string plikLacza, RwanyGlos glos, LaczeSesji l, KlatkiSesji k, Zwalnianie z, AnalizaPrzyciec an)
         {
             if (glos != null) Dodaj(glos.Od, "discord", "Dźwięk na Discordzie rwał – serwer głosowy Discorda", glos.N + " zerwania połączenia od " + glos.Od.ToString("HH:mm", Liczby.IC) + " do " + glos.Do.ToString("HH:mm", Liczby.IC) + ". " + (l != null && l.Przerwy == 0 ? "Twoje łącze było w normie. " : "") + "Pomaga zmiana regionu kanału.", plikLacza);
             if (l != null && l.Przerwy > 0 && l.PrzerwySek >= 3) { bool lok = l.AntenaPrzerwy > 0; Dodaj(start, "lacze", lok ? "Przerwa w łączu – kabel, router lub zasilanie anteny" : "Przerwa w łączu – po stronie dostawcy", l.Przerwy + " " + Liczby.Odmiana(l.Przerwy, "przerwa", "przerwy", "przerw") + ", razem " + (int)Math.Round(l.PrzerwySek) + " s. " + (lok ? "Lokalna sieć też nie odpowiadała." : "Lokalna sieć odpowiadała."), plikLacza); }
             if (z != null) Dodaj(start, "karta", "Karta zwalniała z gorąca", Ocena.Duza(z.Tekst) + ". " + Ocena.Duza(z.Rada) + ".", plikLacza); if (k == null) return; OcenaPrzyciec o = k.Przyciecia(); if (o.Gdzie != "w walce" || !o.Uwaga) return;
             Dictionary<string, string> nz = new Dictionary<string, string> { { "tlo", "program w tle" }, { "gpu", "karta na 95–100%" }, { "moc", "limit mocy karty" }, { "cpu", "procesor na 95–100%" }, { "ping", "skoki pingu" }, { "dpc", "sterowniki (przerwania)" } }; string kto = "silnik gry albo doczytywanie mapy";
-            if (k.Przyczyny != null) { string pk = nz.Keys.OrderByDescending(x => k.Przyczyny[x]).First(); if (k.Przyczyny[pk] >= Math.Max(1, Math.Ceiling(o.N * 0.4))) kto = nz[pk]; } Dodaj(start, "przyciecia", "Przycięcia w walce – " + kto, o.N.ToString(Liczby.IC) + " " + Liczby.Odmiana((int)o.N, "przycięcie", "przycięcia", "przycięć") + " w " + o.Min + " min walki.", plikLacza);
+            if (k.Przyczyny != null) { string pk = nz.Keys.OrderByDescending(x => k.Przyczyny[x]).First(); if (k.Przyczyny[pk] >= Math.Max(1, Math.Ceiling(o.N * 0.4))) kto = nz[pk]; } if (an != null && an.Winne.Count > 0) kto = an.Winne[0].Nazwa; else if (an != null && an.Okres > 0) kto = "program działający co " + an.Okres + " s"; else if (an != null && an.Chwile && an.N >= 8) kto = "silnik gry"; Dodaj(start, "przyciecia", "Przycięcia w walce – " + kto, o.N.ToString(Liczby.IC) + " " + Liczby.Odmiana((int)o.N, "przycięcie", "przycięcia", "przycięć") + " w " + o.Min + " min walki." + (an != null && an.Przyczyna.Length > 0 ? " " + Ocena.Duza(an.Przyczyna) + "." : ""), plikLacza);
         }
         public List<Zdarzenie> Lista(int dni, int ile)
         {
@@ -146,7 +146,7 @@ namespace Steadyframe.Core
         public void PoSesji(string plikLacza)
         {
             StanAutopilota s = StanAutopilota.Wczytaj(Plik); TestAutopilota t = s.Test; if (t == null || string.IsNullOrEmpty(plikLacza) || t.Sesje.Count == 0 || !string.IsNullOrEmpty(t.Sesje[t.Sesje.Count - 1].Plik)) return; t.Sesje[t.Sesje.Count - 1].Plik = plikLacza; s.Zapisz(Plik); WynikTestu w = Autopilot.Wynik(historia(), t); int cel = 2 * Autopilot.Rajdy;
-            log("Autopilot: " + t.Nazwa + " – rajdy " + (Math.Min(w.NA, Autopilot.Rajdy) + Math.Min(w.NB, Autopilot.Rajdy)) + " z " + cel + (w.NA > 0 && w.NB > 0 ? " · opóźnienie A " + Liczby.Ms(w.OpoznA) + " / B " + Liczby.Ms(w.OpoznB) + " ms" : "")); if (w.Decyzja.Length > 0) Zakoncz(w.Decyzja, w.Powod, w);
+            log("Autopilot: " + t.Nazwa + " – rajdy " + (Math.Min(w.NA, Autopilot.Rajdy) + Math.Min(w.NB, Autopilot.Rajdy)) + " z " + cel + (w.Decyzja.Length == 0 ? " · " + w.Stan : "") + (w.NA > 0 && w.NB > 0 ? " · opóźnienie A " + Liczby.Ms(w.OpoznA) + " / B " + Liczby.Ms(w.OpoznB) + " ms" : "")); if (w.Decyzja.Length > 0) Zakoncz(w.Decyzja, w.Powod, w);
         }
         static string F(double? v) { return v.HasValue ? Math.Round(v.Value, 1).ToString(Liczby.IC).Replace('.', ',') : ""; }
         /// <summary>decyzja: zostaw | cofnij | przerwany – wzorzec, historia testów, porządek w stanie.</summary>
@@ -155,7 +155,7 @@ namespace Steadyframe.Core
             StanAutopilota s = StanAutopilota.Wczytaj(Plik); TestAutopilota t = s.Test; if (t == null) return; if (StanAutopilota.UstawWariant(Wzorzec, t.Zmiany, decyzja == "zostaw") == "reczna") powod = "ustawienie zmienione ręcznie – zostaje Twoje"; w = w ?? Autopilot.Wynik(historia(), t);
             string d = decyzja == "zostaw" ? "zostawiony" : decyzja == "cofnij" ? "cofnięty" : "przerwany", st = t.Start.Replace('T', ' '); if (st.Length == 19) st = st.Substring(0, 16);
             Pliki.DopiszCsv(Path.Combine(katalog, "historia_testow.csv"), Kol, new Dictionary<string, string> { { "start", st }, { "koniec", DateTime.Now.ToString("yyyy-MM-dd HH:mm", Liczby.IC) }, { "nazwa", "Autopilot: " + t.Nazwa }, { "zmiany", string.Join(", ", t.Zmiany.Select(z => z.K + "=" + z.A + "→" + z.B)) }, { "decyzja", d }, { "wynik", powod }, { "mecze_a", w.NA.ToString(Liczby.IC) }, { "mecze_b", w.NB.ToString(Liczby.IC) }, { "lim_a", F(w.CelA) }, { "lim_b", F(w.CelB) }, { "lat_a", F(w.OpoznA) }, { "lat_b", F(w.OpoznB) }, { "real_a", F(w.PrawdzA) }, { "real_b", F(w.PrawdzB) }, { "gu95_a", F(w.Karta95A) }, { "gu95_b", F(w.Karta95B) }, { "p50w_a", F(w.WalkaA) }, { "p50w_b", F(w.WalkaB) } });
-            s.Test = null; s.Info = t.Nazwa + " – " + d + ": " + powod; s.Zapisz(Plik); log("Autopilot: " + s.Info + " (rajdy: " + w.NA + " A, " + w.NB + " B)");
+            s.Test = null; s.Info = t.Nazwa + " – " + d + ": " + powod + (w.Pewnosc.HasValue && decyzja != "przerwany" && !powod.StartsWith("bez wyraźnej") ? " (pewność " + w.Pewnosc + "%)" : ""); s.Zapisz(Plik); log("Autopilot: " + s.Info + " (rajdy: " + w.NA + " A, " + w.NB + " B)");
         }
     }
 }

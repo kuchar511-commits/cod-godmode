@@ -108,10 +108,10 @@ namespace Steadyframe.Core
             sl = new StarlinkSesji(start, StarlinkSesji.PlikObok(Plik)); u.Log("Starlink: odczyt anteny włączony (utrata pakietów, przerwy łącza satelitarnego, przeszkody)"); do CzytajAntene(); while (!stop.WaitOne(300000));
         }
         // ---------- tryb gry (Warzone, DMZ, multi) po plikach, które gra wczytuje ----------
-        volatile SladyTrybu slady; public string TrybTeraz { get { SladyTrybu s = slady; return s != null ? s.Teraz : ""; } }
+        ZapisChwil chwile; volatile SladyTrybu slady; public string TrybTeraz { get { SladyTrybu s = slady; return s != null ? s.Teraz : ""; } }
         void Tryby(int nr)
         {
-            if (nr == 0) { try { string f = SladyTrybu.Folder(u.Instalacja); if (f != null) slady = new SladyTrybu(f, Plik, start); } catch (Exception e) { u.Log("Tryb gry: nie rozpoznam – " + e.Message); } return; }
+            if (nr == 0) { try { string f = SladyTrybu.Folder(u.Instalacja); if (f != null) { slady = new SladyTrybu(f, Plik, start); if (klatki != null) chwile = new ZapisChwil(Plik, f, klatki.Licznik.Chwile, () => WGrze, u.Log); } } catch (Exception e) { u.Log("Tryb gry: nie rozpoznam – " + e.Message); } return; }
             if (slady != null && nr % 4 == 0) slady.Sprawdz(start);
         }
         void CzytajAntene() { try { sl.Dodaj(Antena.Zapytaj(Grpc, "get_history", 6), DateTime.Now); } catch (IOException e) { u.Log("Starlink: " + e.Message); } }
@@ -137,7 +137,7 @@ namespace Steadyframe.Core
                     nast += 5000; double ile = nast - zegar.ElapsedMilliseconds; if (ile < -20000) { nast = zegar.ElapsedMilliseconds; ile = 0; } if (stop.WaitOne((int)Math.Max(0, ile))) break;   // równe okna po 5 s; po uśpieniu od nowa
                     try { Probka(DateTime.Now, nr++, karta, ping, procesor, gra, ref tloWiersz); ostBlad = ""; } catch (Exception e) { if (e.Message != ostBlad) { ostBlad = e.Message; u.Log("Pomiar: " + e.GetType().Name + " – " + e.Message); } }   // jedna nieudana próbka nie kończy pomiaru
                 }
-                if (klatki != null) { klatki.Dispose(); Thread.Sleep(300); klatki.Licznik.Okno(WGrze); }
+                if (chwile != null) chwile.Dispose(); if (klatki != null) { klatki.Dispose(); Thread.Sleep(300); klatki.Licznik.Okno(WGrze); }
             }
             licz.Join(10000); if (procesor != null) procesor.Dispose();
         }

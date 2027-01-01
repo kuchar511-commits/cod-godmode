@@ -14,7 +14,7 @@
 - **After the game** – time at your FPS goal, real FPS with frame generation, 1% lows, stutters in combat, PC latency, a verdict for every match and an offline HTML report. **Share** puts a picture of your result on the clipboard.
 - **Autopilot** – tests one graphics change at a time on your own matches and keeps the better one; off until you turn it on.
 - **Knows the mode** – tells Warzone, DMZ and multiplayer apart in every match and compares matches only within the same mode.
-- **Diagnosis** – tells you whether it was the game, your connection, the GPU or Discord, and whether an update made things worse.
+- **Diagnosis** – tells you whether it was the game, your connection, the GPU or Discord, whether an update made things worse, and what happened at the moments of the stutters (map streaming, disk, GPU, ping, background programs).
 - **Stays out of the game** – nothing is injected and the game process is never opened; frames are measured by Intel PresentMon from Windows events, and the game mode is told from the last-used dates of the game files (use at your own risk).
 
 **PL** · Tryb gry, Autopilot ustawień i pomiar wydajności dla Call of Duty na PC. Dawniej COD Godmode. *Opis po polsku niżej.*

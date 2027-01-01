@@ -12,9 +12,10 @@ namespace Steadyframe.Core
         public DateTime T; public double? Min, NaCelu, Opozn, Prawdz, Karta95, P50Godz, P50Walka, MinWalki, P50Mapa; public string Rodzaj, Plik, Tryb = ""; public bool Bez;
     }
     public sealed class Norma { public int N; public double NaCelu; public double? Opozn; }
-    public sealed class WynikWelcha { public double A, B, D, T; }
+    public sealed class WynikWelcha { public double A, B, D, T; public int Pewnosc; }
     public sealed class Zmiana { public DateTime T; public string W, P, Opis; }
-    public sealed class Werdykt { public string Skladnik, Ocena = "malo", Opis = "", Inne = "", Klucz; public Zmiana Zmiana; public int NA, NB; public WynikWelcha Opozn, NaCelu, Przyciecia, Prawdz; }
+    public sealed class Werdykt { public string Skladnik, Ocena = "malo", Opis = "", Inne = "", Klucz; public Zmiana Zmiana; public int NA, NB; /// <summary>Pewność najmocniejszej z uznanych różnic; 0 = brak.</summary>
+        public int Pewnosc; public WynikWelcha Opozn, NaCelu, Przyciecia, Prawdz; }
     public sealed class Rekordy { public List<string> Lista = new List<string>(); public MeczH NajCel, NajOpozn; public int SeriaM, SeriaMMax, SeriaS, SeriaSMax; public bool Czysta; }
     public sealed class PorownanieZmiany { public string Skladnik, W; public double Przed, Po; public int NPrzed, NPo; }
     public sealed class Trend { public double NaCeluTeraz, NaCelu; public double? Opozn; public int N, NHist; }
@@ -182,11 +183,16 @@ namespace Steadyframe.Core
         }
 
         // ---------------------------------------------------------------- test Welcha, zmiany, werdykty
+        /// <summary>Z jaką pewnością (50–99%) kierunek różnicy jest prawdziwy: rozkład t w przybliżeniu normalnym.</summary>
+        public static int Pewnosc(double t, int stopnie)
+        {
+            t = Math.Abs(t); double n = Math.Max(1, stopnie), z = t * (1 - 1 / (4 * n)) / Math.Sqrt(1 + t * t / (2 * n)), k = 1 / (1 + 0.2316419 * z), f = Math.Exp(-z * z / 2) / Math.Sqrt(2 * Math.PI) * k * (0.319381530 + k * (-0.356563782 + k * (1.781477937 + k * (-1.821255978 + k * 1.330274429)))); return Math.Max(50, Math.Min(99, (int)Math.Round(100 * (1 - f))));
+        }
         public static WynikWelcha Welch(IEnumerable<double?> a, IEnumerable<double?> b)
         {
             double[] x = a.Where(v => v.HasValue).Select(v => v.Value).ToArray(), y = b.Where(v => v.HasValue).Select(v => v.Value).ToArray(); if (x.Length < 5 || y.Length < 5) return null;
             double sa = x.Sum() / x.Length, sb = y.Sum() / y.Length, va = 0, vb = 0; foreach (double v in x) va += (v - sa) * (v - sa); va /= x.Length - 1; foreach (double v in y) vb += (v - sb) * (v - sb); vb /= y.Length - 1;
-            double s = Math.Sqrt(va / x.Length + vb / y.Length), d = sb - sa; return new WynikWelcha { A = sa, B = sb, D = d, T = s > 1e-9 ? d / s : Math.Abs(d) < 1e-9 ? 0.0 : 99.0 * Math.Sign(d) };
+            double s = Math.Sqrt(va / x.Length + vb / y.Length), d = sb - sa; double tw = s > 1e-9 ? d / s : Math.Abs(d) < 1e-9 ? 0.0 : 99.0 * Math.Sign(d); return new WynikWelcha { A = sa, B = sb, D = d, T = tw, Pewnosc = Pewnosc(tw, x.Length + y.Length - 2) };
         }
         public Dictionary<string, List<Zmiana>> Zmiany()
         {
@@ -222,7 +228,7 @@ namespace Steadyframe.Core
                     List<bool> rodz = a.Concat(b).Select(m => m.Bez).Distinct().ToList(); if (rodz.Count > 1) r.NaCelu = null; if (rodz.Contains(true)) r.Prawdz = Welch(a.Select(m => m.Prawdz), b.Select(m => m.Prawdz));
                     int plus = 0, minus = 0; List<string> cz = new List<string>();
                     Ocena(r.Opozn, 0.5, -1, "opóźnienie {0} ms", "0.0", ref plus, ref minus, cz); Ocena(r.NaCelu, 3.0, 1, Etykieta(null) + " {0} pkt %", "0", ref plus, ref minus, cz); Ocena(r.Prawdz, 3.0, 1, "prawdziwe klatki {0}", "0", ref plus, ref minus, cz); Ocena(r.Przyciecia, 1.0, -1, "przycięcia w walce {0}/h", "0.0", ref plus, ref minus, cz);
-                    r.Ocena = plus > 0 && minus > 0 ? "mieszane" : plus > 0 ? "lepiej" : minus > 0 ? "gorzej" : "bez"; r.Opis = string.Join(", ", cz);
+                    r.Ocena = plus > 0 && minus > 0 ? "mieszane" : plus > 0 ? "lepiej" : minus > 0 ? "gorzej" : "bez"; r.Opis = string.Join(", ", cz); r.Pewnosc = new[] { new { W = r.Opozn, P = 0.5 }, new { W = r.NaCelu, P = 3.0 }, new { W = r.Prawdz, P = 3.0 }, new { W = r.Przyciecia, P = 1.0 } }.Where(x => x.W != null && Math.Abs(x.W.T) >= 2 && Math.Abs(x.W.D) >= x.P).Select(x => x.W.Pewnosc).DefaultIfEmpty(0).Max();
                 }
                 wyn.Add(r);
             }

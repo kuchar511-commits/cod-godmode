@@ -40,11 +40,14 @@ namespace Steadyframe
         }
         public bool WylaczPowiadomienia; public void PoZapisieTest() { PoZapisie(); }   // tylko testy
 
+        bool znak; /// <summary>Wersja, która po instalacji nie uruchomiła się poprawnie i została wycofana przez instalator; sama nie zainstaluje się ponownie.</summary>
+        string Wycofana { get { string p = Path.Combine(S.Lokalne, "wycofana.txt"); try { return File.Exists(p) ? File.ReadAllText(p).Trim() : ""; } catch (IOException) { return ""; } } }
         /// <summary>Raz na sekundę z zegara programu.</summary>
         void TaktUslug(DateTime t)
         {
+            if (!znak && (t - startU).TotalSeconds >= 4) { znak = true; try { Directory.CreateDirectory(S.Lokalne); File.WriteAllText(Path.Combine(S.Lokalne, "uruchomiona.txt"), Wersja); } catch (IOException e) { Log.Blad("znak uruchomienia", e); } catch (UnauthorizedAccessException e) { Log.Blad("znak uruchomienia", e); } }   // instalator czeka na ten plik; bez niego przywraca poprzednią wersję
             if (skrzynka == null) return; string a = wid.Klik(); if (a != null) { Log.Pisz("Widżet: " + a); Akcja(a); } if ((t - usl).TotalSeconds < 5) return; usl = t; if (wid.Jest) wid.Dane(Widzet.Tekst(got, Ocena(), HistoriaWidzetu(), TrwaSesja ? tryb.Wynik.Start == DateTime.MinValue ? DateTime.Now.ToString("HH:mm", Liczby.IC) : tryb.Wynik.Start.ToString("HH:mm", Liczby.IC) : null, jezyk));
-            if (gra || TrwaSesja) return; skrzynka.PoCiszy(); if (!Prawdziwy) return; if ((t - startU).TotalSeconds >= 4) WynikInstalacji(); if (aktTrwa || (t - startU).TotalSeconds < 120) return; if ((ust.Wl("aktualizacjeAuto") || ust.Wl("aktualizacjeSame")) && (t - aktSpr).TotalHours >= 24) SprawdzAktualizacje(false, false); else if (ust.Wl("aktualizacjeSame") && JestNowa) InstalujSama(t);
+            if (gra || TrwaSesja) return; skrzynka.PoCiszy(); if (!Prawdziwy) return; if ((t - startU).TotalSeconds >= 12) WynikInstalacji(); if (aktTrwa || (t - startU).TotalSeconds < 120) return; if ((ust.Wl("aktualizacjeAuto") || ust.Wl("aktualizacjeSame")) && (t - aktSpr).TotalHours >= 24) SprawdzAktualizacje(false, false); else if (ust.Wl("aktualizacjeSame") && JestNowa) InstalujSama(t);
         }
 
         // ---------- widżet ----------
@@ -73,7 +76,7 @@ namespace Steadyframe
             if (aktTrwa) return; aktSpr = DateTime.UtcNow; WTle("Sprawdzam GitHub…", Aktualizacje.Sprawdz, delegate(Wydanie w)
             {
                 akt = w; Directory.CreateDirectory(S.Lokalne); Pliki.ZapiszBezpiecznie(PlikAkt, w.Zapis(), false); Log.Pisz("Aktualizacje: " + (JestNowa ? "dostępna " + w.Wersja + " (zainstalowana " + Wersja + ")" : "najnowsza wersja " + w.Wersja + " – zainstalowana " + Wersja)); if (instaluj && JestNowa) { Instaluj(); return; }
-                if (JestNowa) { if (!reczne && ust.Wl("aktualizacjeSame") && !WeryfikujProbe(skrzynka.Kiedy("sama:" + w.Wersja), DateTime.Now)) return;   /* zainstaluje się sama */ if (!reczne && okno != null && okno.Strona == "Ustawienia") return; string k = "program:" + w.Wersja; DateTime? b = skrzynka.Kiedy(k); if (!reczne && ((b.HasValue && (DateTime.Now - b.Value).TotalHours < 20) || FiltrPowiadomien.Wolno(ust, "program", "info", DateTime.Now) != "ok")) return; skrzynka.Zapamietaj(k); Powiadom("program", "Steadyframe " + w.Wersja + " jest dostępny", Aktualizacje.OpisKrotki(w.Opis, 180, jezyk.En) + " Zainstalowana: " + Wersja + ".", "info", "aktinfo"); }
+                if (JestNowa) { if (!reczne && Wycofana == w.Wersja) return; if (!reczne && ust.Wl("aktualizacjeSame") && !WeryfikujProbe(skrzynka.Kiedy("sama:" + w.Wersja), DateTime.Now)) return;   /* zainstaluje się sama */ if (!reczne && okno != null && okno.Strona == "Ustawienia") return; string k = "program:" + w.Wersja; DateTime? b = skrzynka.Kiedy(k); if (!reczne && ((b.HasValue && (DateTime.Now - b.Value).TotalHours < 20) || FiltrPowiadomien.Wolno(ust, "program", "info", DateTime.Now) != "ok")) return; skrzynka.Zapamietaj(k); Powiadom("program", "Steadyframe " + w.Wersja + " jest dostępny", Aktualizacje.OpisKrotki(w.Opis, 180, jezyk.En) + " Zainstalowana: " + Wersja + ".", "info", "aktinfo"); }
                 else if (reczne) Powiadom("programok", "Steadyframe jest aktualny", "Masz najnowszą wersję " + Wersja + ".", "info", "");
             }, delegate(string b) { aktSpr = DateTime.UtcNow.AddHours(-23); if (reczne) Powiadom("programblad", instaluj ? "Aktualizacja nie powiodła się" : "Aktualizacje Steadyframe", (instaluj ? "" : "Nie udało się sprawdzić: ") + b + ".", "warn", ""); });
         }
@@ -81,7 +84,7 @@ namespace Steadyframe
         DateTime samaOd = DateTime.MinValue;
         void InstalujSama(DateTime t)
         {
-            if (t < samaOd || okno != null || PanelOkno.Otwarty) return; samaOd = t.AddMinutes(10);   // ponowna próba także po braku sieci
+            if (t < samaOd || okno != null || PanelOkno.Otwarty) return; samaOd = t.AddMinutes(10); if (Wycofana == akt.Wersja) return;   // ponowna próba także po braku sieci
             if (WeryfikujProbe(skrzynka.Kiedy("sama:" + akt.Wersja), DateTime.Now)) return;
             if ((t - aktSpr).TotalMinutes > 25) { SprawdzAktualizacje(false, false); return; }   // najpierw świeże dane wydania
             skrzynka.Zapamietaj("sama:" + akt.Wersja); Log.Pisz("Aktualizacje: automatyczna instalacja " + akt.Wersja); Instaluj();
@@ -100,7 +103,7 @@ namespace Steadyframe
         void WynikInstalacji()
         {
             if (!File.Exists(PlikWyniku)) return; if ((DateTime.Now - File.GetLastWriteTime(PlikWyniku)).TotalMinutes < 3 && aktTrwa) return; JObj j; try { j = Json.Obiekt(File.ReadAllText(PlikWyniku)); } catch (FormatException) { File.Delete(PlikWyniku); return; } string z = j.T("z"), na = j.T("na"); if (z == Wersja && (DateTime.Now - File.GetLastWriteTime(PlikWyniku)).TotalMinutes < 3) return;   // instalator jeszcze pracuje
-            File.Delete(PlikWyniku); string d = Path.Combine(S.Lokalne, "aktualizacja"); try { if (Directory.Exists(d)) Directory.Delete(d, true); } catch (IOException) { } catch (UnauthorizedAccessException) { } if (z != Wersja) { Log.Pisz("Aktualizacje: zainstalowano " + Wersja + " (było " + z + ")"); Powiadom("programinfo", "Zaktualizowano do " + Wersja, "Steadyframe " + z + " → " + Wersja + ". " + (akt != null ? Aktualizacje.OpisKrotki(akt.Opis, 150, jezyk.En) : ""), "info", ""); } else { Log.Pisz("Aktualizacje: instalacja " + na + " nieudana"); Powiadom("programblad", "Aktualizacja nie powiodła się", "Działa wersja " + Wersja + ".", "warn", ""); }
+            File.Delete(PlikWyniku); string d = Path.Combine(S.Lokalne, "aktualizacja"); try { if (Directory.Exists(d)) Directory.Delete(d, true); } catch (IOException) { } catch (UnauthorizedAccessException) { } if (z != Wersja) { Log.Pisz("Aktualizacje: zainstalowano " + Wersja + " (było " + z + ")"); Powiadom("programinfo", "Zaktualizowano do " + Wersja, "Steadyframe " + z + " → " + Wersja + ". " + (akt != null ? Aktualizacje.OpisKrotki(akt.Opis, 150, jezyk.En) : ""), "info", ""); } else if (na.Length > 0 && Wycofana == na) { Log.Pisz("Aktualizacje: wersja " + na + " nie uruchomiła się poprawnie – przywrócona " + Wersja); Powiadom("programblad", "Aktualizacja wycofana", "Nowa wersja nie uruchomiła się poprawnie. Działa poprzednia: " + Wersja + ".", "warn", ""); } else { Log.Pisz("Aktualizacje: instalacja " + na + " nieudana"); Powiadom("programblad", "Aktualizacja nie powiodła się", "Działa wersja " + Wersja + ".", "warn", ""); }
         }
 
         // ---------- zgłoszenie problemu ----------

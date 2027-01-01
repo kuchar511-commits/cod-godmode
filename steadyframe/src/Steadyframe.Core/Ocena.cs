@@ -47,7 +47,7 @@ namespace Steadyframe.Core
     public sealed class Ocena
     {
         static readonly CultureInfo PL = CultureInfo.GetCultureInfo("pl-PL"); readonly Historia h; public bool Starlink, LegionToolkit, Dlss33; public string PominPlik = ""; /// <summary>Tylko do porównania ze skryptami: przy remisie najpierw informacja.</summary>
-        public bool RemisInformacja; public Trend TrendTeraz;
+        public bool RemisInformacja; public Trend TrendTeraz; public string Analiza = "";
         public Ocena(Historia hist) { h = hist; }
 
         public string StanKlatek(double? naCelu, double limit, double? graMin, bool naZywo)
@@ -98,7 +98,7 @@ namespace Steadyframe.Core
                 if (o.Uwaga)
                 {
                     int[] z = { k.ZLacze, k.ZKarta, k.ZProcesor }; int zi = z[1] > z[0] ? (z[2] > z[1] ? 2 : 1) : z[2] > z[0] ? 2 : 0; string opis = k.Okna > 0 && z[zi] >= Math.Max(1, Math.Ceiling(k.Okna * 0.4)) ? "najczęściej razem " + Zbieg[new[] { "ping", "gpu", "cpu" }[zi]] : BezZwiazku;
-                    if ((o.Gdzie == "w meczach" || o.Gdzie == "w walce") && k.Przyczyny != null && o.N > 0) { string pk = Zbieg.Keys.OrderByDescending(x => k.Przyczyny.ContainsKey(x) ? k.Przyczyny[x] : 0).First(); opis = (k.Przyczyny.ContainsKey(pk) ? k.Przyczyny[pk] : 0) >= Math.Max(1, Math.Ceiling(o.N * 0.4)) ? "najczęściej razem " + Zbieg[pk] : BezZwiazku; }
+                    if ((o.Gdzie == "w meczach" || o.Gdzie == "w walce") && k.Przyczyny != null && o.N > 0) { string pk = Zbieg.Keys.OrderByDescending(x => k.Przyczyny.ContainsKey(x) ? k.Przyczyny[x] : 0).First(); opis = (k.Przyczyny.ContainsKey(pk) ? k.Przyczyny[pk] : 0) >= Math.Max(1, Math.Ceiling(o.N * 0.4)) ? "najczęściej razem " + Zbieg[pk] : BezZwiazku; } if (!string.IsNullOrEmpty(Analiza)) opis = Analiza;
                     string gd = o.Gdzie == "w grze" ? "w samej grze" : o.Gdzie.Length > 0 ? o.Gdzie : "w meczu"; if (gd == "w samej grze" && !k.P50GraGodz.HasValue) gd = "w meczu"; double nn = gd == "w samej grze" ? k.P50Gra.Value : gd == "w meczu" ? k.P50 : o.N; double? gh = gd == "w meczu" ? k.P50Godz : o.NaGodz;
                     d(75, "warn", nn.ToString(Liczby.IC) + " " + Liczby.Odmiana((int)nn, "przycięcie", "przycięcia", "przycięć") + " ≥50 ms " + gd + " (" + L(gh) + "/h), " + opis + ".");
                 }

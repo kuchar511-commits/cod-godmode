@@ -31,9 +31,15 @@ namespace Steadyframe.Core
             public readonly List<double> Ms = new List<double>(2048), Opozn = new List<double>(1024), Gra = new List<double>(1024), Czeka = new List<double>(); public int OdWejscia; public readonly int[] Rodzaj = new int[3]; public double Procesor = -1, Karta = -1;
             public void Nowe() { Ms.Clear(); Opozn.Clear(); Gra.Clear(); OdWejscia = 0; Rodzaj[0] = Rodzaj[1] = Rodzaj[2] = 0; }   // przycięcia czekające na klatkę gry przechodzą do następnego okna
         }
-        readonly object b = new object(); readonly Dictionary<string, Obraz> obrazy = new Dictionary<string, Obraz>(); readonly int limit, limitMenu; readonly TrybCelu tryb; readonly bool wejscie; int iSwap = -1, iDisp = -1, iLat = -1, iSim = -1, iIn = -1, iCpu = -1, iGpu = -1;
+        readonly object b = new object(); readonly Dictionary<string, Obraz> obrazy = new Dictionary<string, Obraz>(); readonly int limit, limitMenu; readonly TrybCelu tryb; readonly bool wejscie; int iCzas = -1, iQpc = -1, iSwap = -1, iDisp = -1, iLat = -1, iSim = -1, iIn = -1, iCpu = -1, iGpu = -1;
         readonly long[] hist = new long[2001], histG = new long[2001], histLat = new long[2001]; long nKl, nKlG, h25, h50, h50g, h25g, okienCel, okienLim, okienWszystkie, nLat, nWe, nSim, sP, sK, sW; double sumMs, sumMsG, maxMs, sumLat, sumSim;
         public LicznikKlatek(int limitFps, int limitMenuFps, TrybCelu cel, bool opoznienieOdMyszy) { limit = limitFps; limitMenu = limitMenuFps; tryb = cel; wejscie = opoznienieOdMyszy; }
+        sealed class Chwila { public string Lancuch; public double T, Ms; } readonly List<Chwila> chwile = new List<Chwila>(); double przes = double.NaN; string glowny = "";
+        /// <summary>Przycięcia (≥50 ms) obrazu gry od ostatniego pytania, z czasem zegarowym: z licznika QPC początku klatki, a bez niego z najmniejszej różnicy między nadejściem wiersza a czasem PresentMona.</summary>
+        public List<Przyciecie> Chwile()
+        {
+            lock (b) { List<Przyciecie> l = double.IsNaN(przes) ? new List<Przyciecie>() : chwile.Where(x => glowny.Length == 0 || x.Lancuch == glowny).Select(x => new Przyciecie { T = x.T + przes, Ms = x.Ms }).ToList(); chwile.Clear(); return l; }
+        }
         public int Limit { get { return limit; } } public long Klatki { get { lock (b) return nKl; } } public bool Cokolwiek { get { lock (b) return okienWszystkie > 0; } }
 
         static bool Pole(string[] k, int i, out double v) { v = 0; return i >= 0 && i < k.Length && double.TryParse(k[i], NumberStyles.Float, Liczby.IC, out v); } static double R(double v) { return Math.Round(v, 1); }
@@ -43,12 +49,12 @@ namespace Steadyframe.Core
         public void Linia(string l)
         {
             if (l.Length == 0) return; string[] k = l.Split(',');
-            if (k[0] == "Application") { Func<string, int> n = x => Array.IndexOf(k, x); lock (b) { iSwap = n("SwapChainAddress"); iDisp = n("MsBetweenDisplayChange"); iLat = n("MsPCLatency"); iSim = n("MsBetweenSimulationStart"); iIn = wejscie ? n("MsAllInputToPhotonLatency") : -1; iCpu = n("MsCPUBusy"); iGpu = n("MsGPUBusy"); } return; }
+            if (k[0] == "Application") { Func<string, int> n = x => Array.IndexOf(k, x); lock (b) { przes = double.NaN; chwile.Clear(); iCzas = n("TimeInMs"); iQpc = n("CPUStartQPCTimeInMs"); iSwap = n("SwapChainAddress"); iDisp = n("MsBetweenDisplayChange"); iLat = n("MsPCLatency"); iSim = n("MsBetweenSimulationStart"); iIn = wejscie ? n("MsAllInputToPhotonLatency") : -1; iCpu = n("MsCPUBusy"); iGpu = n("MsGPUBusy"); } return; }
             double ms, v; if (!Pole(k, iDisp, out ms) || ms <= 0 || ms > 5000) return;   // klatka niewyświetlona
             string s = iSwap >= 0 && iSwap < k.Length ? k[iSwap] : "";
             lock (b)
             {
-                Obraz o; if (!obrazy.TryGetValue(s, out o)) obrazy[s] = o = new Obraz(); o.Ms.Add(ms);
+                Obraz o; if (!obrazy.TryGetValue(s, out o)) obrazy[s] = o = new Obraz(); o.Ms.Add(ms); double cz; if (iQpc >= 0) { double za; if (ms >= 50 && chwile.Count < 5000 && Pole(k, iQpc, out cz) && (za = Stopwatch.GetTimestamp() * 1000.0 / Stopwatch.Frequency - cz) > -1000 && za < 30000) { przes = 0; chwile.Add(new Chwila { Lancuch = s, T = Czas.Unix(DateTime.Now) - za, Ms = ms }); } } else if (Pole(k, iCzas, out cz)) { double p0 = Czas.Unix(DateTime.Now) - cz; if (double.IsNaN(przes) || p0 < przes) przes = p0; if (ms >= 50 && chwile.Count < 5000) chwile.Add(new Chwila { Lancuch = s, T = cz, Ms = ms }); }
                 if (Pole(k, iLat, out v) && v > 0 && v < 1000) o.Opozn.Add(v); else if (Pole(k, iIn, out v) && v > 0 && v < 1000) { o.Opozn.Add(v); o.OdWejscia++; }   // bez znaczników Reflex: od myszy / klawiatury do obrazu
                 double gra; bool maGre = Pole(k, iSim, out gra) && gra > 0.2 && gra < 1000; if (maGre) o.Gra.Add(gra);
                 if (Pole(k, iCpu, out v) && v >= 0 && v < 5000) o.Procesor = v; if (Pole(k, iGpu, out v) && v >= 0 && v < 5000) o.Karta = v;
@@ -63,7 +69,7 @@ namespace Steadyframe.Core
         {
             lock (b)
             {
-                Obraz o = null; foreach (Obraz x in obrazy.Values) if (o == null || x.Ms.Count > o.Ms.Count) o = x;
+                Obraz o = null; foreach (KeyValuePair<string, Obraz> x in obrazy) if (o == null || x.Value.Ms.Count > o.Ms.Count) { o = x.Value; glowny = x.Key; }
                 try
                 {
                     if (o == null || o.Ms.Count < 5) return null; List<double> l = o.Ms; double suma = 0, mx = 0; int c25 = 0, c50 = 0; foreach (double ms in l) { suma += ms; if (ms > mx) mx = ms; if (ms >= 25) c25++; if (ms >= 50) c50++; } l.Sort();
@@ -99,7 +105,7 @@ namespace Steadyframe.Core
     /// <summary>Program PresentMon: zawsze na aktualnym procesie gry, po 3 błędach przestaje.</summary>
     public sealed class PomiarKlatek : IDisposable
     {
-        const string Sesja = "CodTrybGry"; readonly string exe; readonly LicznikKlatek licznik; readonly bool wejscie; readonly string[] gry; readonly StringBuilder err = new StringBuilder(); Process pm; int pid, bledy, kod; bool opoznienie = true;
+        const string Sesja = "CodTrybGry"; readonly string exe; readonly LicznikKlatek licznik; readonly bool wejscie; readonly string[] gry; readonly StringBuilder err = new StringBuilder(); Process pm; int pid, bledy, kod; bool opoznienie = true, qpc = true;
         public PomiarKlatek(string program, LicznikKlatek l, bool opoznienieOdMyszy, params string[] procesy) { exe = program; licznik = l; wejscie = opoznienieOdMyszy; gry = procesy.Length > 0 ? procesy : new[] { "cod", "sp26-cod", "cod25-cod", "cod24-cod" }; }
         public static string Znajdz(string katalog) { string p = Path.Combine(Narzedzia.Obok, "PresentMon"); if (!Directory.Exists(p)) p = Path.Combine(katalog, "PresentMon"); return Directory.Exists(p) ? Directory.GetFiles(p, "PresentMon-*-x64.exe").OrderBy(x => x, StringComparer.OrdinalIgnoreCase).LastOrDefault() : null; }
         public LicznikKlatek Licznik { get { return licznik; } } public bool Dziala { get { return pm != null; } }
@@ -114,7 +120,7 @@ namespace Steadyframe.Core
         bool Zyje(int p) { foreach (string n in gry) foreach (Process x in Process.GetProcessesByName(n)) using (x) if (x.Id == p) return true; return false; }
         void Start(int p)
         {
-            Process n = Process.Start(new ProcessStartInfo(exe, "--process_id " + p + " --output_stdout --no_console_stats" + (wejscie ? "" : " --no_track_input") + (opoznienie ? " --track_pc_latency" : "") + " --session_name " + Sesja + " --stop_existing_session") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true });
+            Process n = Process.Start(new ProcessStartInfo(exe, "--process_id " + p + " --output_stdout --no_console_stats" + (wejscie ? "" : " --no_track_input") + (opoznienie ? " --track_pc_latency" : "") + (qpc ? " --qpc_time_ms" : "") + " --session_name " + Sesja + " --stop_existing_session") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true });
             try { n.PriorityClass = ProcessPriorityClass.BelowNormal; } catch (InvalidOperationException) { } catch (System.ComponentModel.Win32Exception) { }
             n.ErrorDataReceived += delegate(object o, DataReceivedEventArgs e) { if (e.Data != null) lock (err) if (err.Length < 4000) err.AppendLine(e.Data); }; n.BeginErrorReadLine();
             new Thread(delegate() { try { string l; while ((l = n.StandardOutput.ReadLine()) != null) licznik.Linia(l); } catch (IOException) { } catch (ObjectDisposedException) { } catch (InvalidOperationException) { } }) { IsBackground = true, Priority = ThreadPriority.BelowNormal, Name = "PresentMon" }.Start(); pm = n; pid = p;
@@ -126,7 +132,7 @@ namespace Steadyframe.Core
         /// <summary>Wołane co okno: pilnuje, żeby pomiar szedł za grą (MP / Warzone / ponowne uruchomienie = nowy numer procesu).</summary>
         public void Pilnuj()
         {
-            if (pm != null && pm.HasExited) { kod = pm.ExitCode; if (kod != 0) { if (opoznienie && !licznik.Cokolwiek) opoznienie = false; else bledy++; } pm = null; pid = 0; }   // pierwszy błąd – ponów bez opóźnienia
+            if (pm != null && pm.HasExited) { kod = pm.ExitCode; if (kod != 0) { if (qpc && !licznik.Cokolwiek) qpc = false; else if (opoznienie && !licznik.Cokolwiek) opoznienie = false; else bledy++; } pm = null; pid = 0; }   // pierwszy błąd – ponów bez opóźnienia
             int g = Gra(); if (pm != null && (!Zyje(pid) || (g > 0 && g != pid))) Zatrzymaj(); if (pm != null || bledy >= 3 || g <= 0) return;
             try { Start(g); } catch (Exception e) { bledy++; lock (err) err.AppendLine(e.Message); }
         }

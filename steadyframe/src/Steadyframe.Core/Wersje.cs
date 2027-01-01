@@ -76,7 +76,7 @@ namespace Steadyframe.Core
         }
         public static string Tekst(Werdykt w, string producent)
         {
-            string n = Nazwa(w, producent); if (w.Ocena == "malo") return n + " – za mało porównywalnych meczów (" + w.NA + " przed, " + w.NB + " po, potrzeba po 5)"; return n + " – " + Nazwy[w.Ocena] + (w.Opis.Length > 0 ? ": " + w.Opis : "") + " (mecze: " + w.NA + " przed, " + w.NB + " po)" + (w.Inne.Length > 0 ? " · w tym samym czasie też: " + w.Inne : "");
+            string n = Nazwa(w, producent); if (w.Ocena == "malo") return n + " – za mało porównywalnych meczów (" + w.NA + " przed, " + w.NB + " po, potrzeba po 5; brakuje " + (Math.Max(0, 5 - w.NA) + Math.Max(0, 5 - w.NB)) + ")"; return n + " – " + Nazwy[w.Ocena] + (w.Opis.Length > 0 ? ": " + w.Opis : "") + " (mecze: " + w.NA + " przed, " + w.NB + " po" + (w.Pewnosc > 0 ? ", pewność " + w.Pewnosc + "%" : "") + ")" + (w.Inne.Length > 0 ? " · w tym samym czasie też: " + w.Inne : "");
         }
     }
 }

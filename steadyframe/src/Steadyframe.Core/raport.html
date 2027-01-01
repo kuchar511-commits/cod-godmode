@@ -563,6 +563,7 @@ const celS = f => { if (!f || Math.abs(f - CELN) <= 10) return (D && D.cel) || '
       let op = ok && zb[0] >= Math.max(1, Math.ceil(ok * 0.4)) ? 'najczęściej razem ' + zb[1] : 'bez związku z pingiem i obciążeniem – zwykle doczytywanie mapy lub shaderów';
       if (pmD && pmD.przycz && pmD.n > 0) { const pk = Object.keys(PRZR).sort((a, b) => (pmD.przycz[b] || 0) - (pmD.przycz[a] || 0))[0];   // v21: przyczyny z samych meczów
         op = (pmD.przycz[pk] || 0) >= Math.max(1, Math.ceil(pmD.n * 0.4)) ? 'najczęściej razem ' + PRZR[pk] + (pk === 'tlo' ? tloTxt(pmD.przTlo) : '') : 'bez związku z pingiem, łączem i obciążeniem – zwykle doczytywanie mapy lub shaderów'; }
+      if (s.an) op = s.an;   // analiza dokładnych chwil przycięć
       r.push({ w: 75, s: 'warn', t: pmD ? (pmD.wh != null ? `${pmD.wn} ${plural(pmD.wn, 'przycięcie', 'przycięcia', 'przycięć')} ≥50 ms w walce (${nf(pmD.wh, 1)}/h), ${op}.` : `${pmD.n} ${plural(pmD.n, 'przycięcie', 'przycięcia', 'przycięć')} ≥50 ms w meczach (${nf(pmD.h, 1)}/h), ${op}.`) : gH != null ? `${s.p50g} ${plural(s.p50g, 'przycięcie', 'przycięcia', 'przycięć')} ≥50 ms w samej grze (${nf(gH, 1)}/h), ${op}.` : `${s.p50} ${plural(s.p50, 'przycięcie', 'przycięcia', 'przycięć')} ≥50 ms w meczu (${nf(s.p50 * 60 / s.min, 1)}/h), ${op}.` });
     }
     if (s.fLim && s.fLimP != null && !bezFg(s)) {
@@ -806,7 +807,7 @@ const celS = f => { if (!f || Math.abs(f - CELN) <= 10) return (D && D.cel) || '
     const par = (a, b, j, d) => a == null || b == null ? '<span class="d">—</span>' : nf(a, d) + ' → ' + nf(b, d) + j;
     const kl = { lepiej: 'o', gorzej: 'w', mieszane: 'w' };
     t.innerHTML = '<thead><tr><th class="l">ZMIANA</th><th>OD</th><th class="l">WERDYKT</th><th>OPÓŹNIENIE</th><th>240 HZ</th><th>PRZYCIĘCIA W WALCE</th><th>MECZE PRZED / PO</th></tr></thead><tbody>' +
-      w.map(x => `<tr><td class="l">${esc(x.n)}${x.i ? '<br><span class="d">w tym samym czasie też: ' + esc(x.i) + '</span>' : ''}</td><td>${esc(x.t)}</td><td class="l"><b class="${kl[x.o] || 'd'}">${esc(x.on)}</b></td><td>${par(x.la, x.lb, ' ms', 1)}</td><td>${par(x.ga, x.gb, '%', 0)}</td><td>${par(x.pa, x.pb, '/h', 1)}</td><td>${x.nA} / ${x.nB}</td></tr>`).join('') + '</tbody>';
+      w.map(x => `<tr><td class="l">${esc(x.n)}${x.i ? '<br><span class="d">w tym samym czasie też: ' + esc(x.i) + '</span>' : ''}</td><td>${esc(x.t)}</td><td class="l"><b class="${kl[x.o] || 'd'}">${esc(x.on)}</b>${x.o === 'malo' ? `<br><span class="d">brakuje meczów: ${Math.max(0, 5 - x.nA) + Math.max(0, 5 - x.nB)}</span>` : x.pe ? `<br><span class="d">pewność: ${x.pe}%</span>` : ''}</td><td>${par(x.la, x.lb, ' ms', 1)}</td><td>${par(x.ga, x.gb, '%', 0)}</td><td>${par(x.pa, x.pb, '/h', 1)}</td><td>${x.nA} / ${x.nB}</td></tr>`).join('') + '</tbody>';
   }
   // ---------- ZMIANY WERSJI (v21) ----------
   function renderWersje() {

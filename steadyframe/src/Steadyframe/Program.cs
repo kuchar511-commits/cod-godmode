@@ -60,7 +60,7 @@ namespace Steadyframe
             if (otoczenie == null)
             {
                 Historia h = new Historia(S.Katalog, PlikGry.Wczytaj(Path.Combine(S.Gra, "s.1.0.cod26.txt")), ust.TrybGry, DateTime.Now); otoczenie = new Otoczenie { Komputer = komputer, CelGry = h.Etykieta(null), Platforma = pl.Id, PlatformaNazwa = pl.Nazwa, LegionToolkit = File.Exists(Sprawdzenie.LegionExe), OptLegion = ust.Wl("optLegion"), Ukryte = ukryte };
-                StanAutopilota a = StanAutopilota.Wczytaj(S.Autopilot); if (a.Wl && a.Test != null) { WynikTestu n = Autopilot.Wynik(h, a.Test); otoczenie.ApNazwa = a.Test.Nazwa; otoczenie.ApCel = 2 * Autopilot.Rajdy; otoczenie.ApN = Math.Min(n.NA, Autopilot.Rajdy) + Math.Min(n.NB, Autopilot.Rajdy); otoczenie.ApF = otoczenie.ApN / (double)otoczenie.ApCel; }
+                StanAutopilota a = StanAutopilota.Wczytaj(S.Autopilot); if (a.Wl && a.Test != null) { WynikTestu n = Autopilot.Wynik(h, a.Test); otoczenie.ApNazwa = a.Test.Nazwa; otoczenie.ApStan = n.Stan; otoczenie.ApCel = 2 * Autopilot.Rajdy; otoczenie.ApN = Math.Min(n.NA, Autopilot.Rajdy) + Math.Min(n.NB, Autopilot.Rajdy); otoczenie.ApF = otoczenie.ApN / (double)otoczenie.ApCel; }
             }
             bool b; int? p; otoczenie.Zasilacz = Komputer.Zasilacz(out b, out p); otoczenie.MaBaterie = b; otoczenie.Bateria = p; otoczenie.Teraz = DateTime.Now; otoczenie.Sprawdzam = sprawdzam; otoczenie.GraDziala = gra; return otoczenie;
         }
@@ -116,7 +116,7 @@ namespace Steadyframe
         OknoUstawienia NoweUstawienia(Action<int, bool> chroma)
         {
             SrodowiskoUstawien s = new SrodowiskoUstawien { Katalog = S.Katalog, FolderGry = S.Gra, Komputer = komputer, OpisPlatformy = Platforma.Opis(pl), TrybLegion = got != null ? got.LegionTryb : "", TrybZasilania = Zasilanie.Teraz(), Legion = File.Exists(Sprawdzenie.LegionExe), Glosniki = EdycjaWzorca.Glosniki(), Pomocnik = Pom, Start = new StartZWindows(Application.ExecutablePath, Environment.GetFolderPath(Environment.SpecialFolder.Startup)), Log = Log.Pisz, Blad = Log.Blad, Gra = GraDziala_, Wolne = () => !gra, StanWzorca = StanWzorca, Akcja = AkcjaUstawien, PoZapisie = PoZapisie };
-            s.Info = "Folder: " + Path.GetDirectoryName(S.Katalog) + "\nDane: historia sesji, meczów, benchmarków i wersji w " + Path.GetFileName(S.Katalog) + "; raport w 07_Call_of_Duty_MW4.\nAutor: Marcin · program: claude-opus-5-6"; s.Akt = StanAkt;
+            s.Info = "Folder: " + Path.GetDirectoryName(S.Katalog) + "\nDane: historia sesji, meczów, benchmarków i wersji w " + Path.GetFileName(S.Katalog) + "; raport w 07_Call_of_Duty_MW4.\nAutor: Marcin · program: claude-opus-5-6"; s.Akt = StanAkt; s.Folder = f => { using (FolderBrowserDialog o = new FolderBrowserDialog { Description = jezyk.Tr("Folder na kopię historii"), SelectedPath = Directory.Exists(f) ? f : Path.GetDirectoryName(f) ?? "" }) return o.ShowDialog() == DialogResult.OK ? o.SelectedPath : null; };
             s.Wzorzec = z =>
             {
                 WynikKontroli k = WzorzecGry(z); if (k.Pominieto) return new KeyValuePair<bool, string>(false, "Gra działa – zapis i przywracanie po zamknięciu gry"); if (Zle(k)) return new KeyValuePair<bool, string>(false, "Nie udało się – szczegóły w dzienniku"); int n = z ? k.Wpisy.Count(x => x.StartsWith("Zmiana", StringComparison.Ordinal) || x.StartsWith("Nowy klucz", StringComparison.Ordinal)) : k.Korekty.Count;

@@ -419,6 +419,10 @@
             <TextBlock Style="{StaticResource Ik}" Text="&#xE8A5;"/>
             <WrapPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Style="{StaticResource WTytul}" Text="Dzienniki" VerticalAlignment="Center" Margin="0,0,12,0"/><Button x:Name="OtworzDiag" Style="{StaticResource Link}" Content="Dziennik diagnostyczny"/><Button x:Name="OtworzLog" Style="{StaticResource Link}" Content="Dziennik trybu gry"/><Button x:Name="OtworzLogZ" Style="{StaticResource Link}" Content="Dziennik ikony"/></WrapPanel></Grid></Border>
           <TextBlock Text="Kopie zapasowe" Style="{StaticResource Grupa}"/>
+          <Border Style="{StaticResource Wiersz}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <TextBlock Style="{StaticResource Ik}" Text="&#xE74E;"/>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Style="{StaticResource WTytul}" Text="Kopia historii po każdej sesji"/><TextBlock Style="{StaticResource WOpis}" Text="Jeden plik zip z historią i ustawieniami; zostaje 10 najnowszych. Folder:"/><TextBlock x:Name="KopiaFolderOpis" Style="{StaticResource WOpis}"/></StackPanel>
+            <Button x:Name="KopiaWybierz" Grid.Column="2" Style="{StaticResource Btn}" Content="Wybierz folder…" VerticalAlignment="Center" Margin="16,0,0,0"/><CheckBox x:Name="KopiaPo" Grid.Column="3" Margin="16,0,0,0"/></Grid></Border>
           <Border Style="{StaticResource Wiersz}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
             <TextBlock Style="{StaticResource Ik}" Text="&#xE8C8;"/>
             <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock Style="{StaticResource WTytul}" Text="Najnowszych kopii każdego pliku"/><TextBlock Style="{StaticResource WOpis}" Text="Starsze kopie trafiają do _kopie_zapasowe\archiwum_kopii.zip – nic nie ginie."/></StackPanel>
